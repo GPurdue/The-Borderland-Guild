@@ -1,12 +1,15 @@
 extends Node2D
 # The Borderland Guild prototype: flags, roads, carriers, a woodcutter -> sawmill chain,
 # and foresters that plant new trees. Drag to pan, pinch or scroll to zoom.
-# Everything is drawn in code (no art assets). Written for Godot 4.x.
+# Pixel art is drawn in code (art.gd) and shown at 2x. Written for Godot 4.x.
+
+const Art = preload("res://art.gd")
 
 const GW = 30
 const GH = 40
-const CELL = 34.0
-const ORIGIN = Vector2(17, 17)   # world position of node (0, 0)
+const CELL = 32.0
+const ORIGIN = Vector2(16, 16)   # world position of node (0, 0)
+const PIX = 2.0                  # world pixels per art pixel
 const HQ_POS = Vector2i(15, 17)
 const CARRIER_SPEED = 3.0
 const FLAG_CAP = 6
@@ -26,7 +29,8 @@ const GROW_TIME = 30.0
 const TOP_BAR = 64.0
 const BOTTOM_BAR = 88.0
 const ZOOM_MIN = 0.5
-const ZOOM_MAX = 2.0
+const ZOOM_MAX = 3.0
+const ZOOM_START = 1.5
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
 const COSTS = {
@@ -34,20 +38,19 @@ const COSTS = {
 	"forester": {"plank": 2},
 	"sawmill": {"plank": 2, "log": 1},
 }
-const NAMES = {"hq": "HQ", "woodcutter": "W", "forester": "F", "sawmill": "S"}
-const COLORS = {
-	"hq": Color(0.75, 0.2, 0.2),
-	"woodcutter": Color(0.55, 0.4, 0.2),
-	"forester": Color(0.16, 0.45, 0.4),
-	"sawmill": Color(0.3, 0.45, 0.75),
-}
-const GOOD_COLORS = {"log": Color(0.4, 0.25, 0.1), "plank": Color(0.95, 0.82, 0.5)}
+const UI_DARK = Color("2a1d1a")
+const UI_WOOD = Color("5b3a22")
+const UI_WOOD_LIGHT = Color("7a5233")
+const UI_TEXT = Color("f3e2b8")
+const UI_GOLD = Color("f2c94c")
+# Where goods wait around a flag (top-left of each 16x8 sprite, relative to the flag).
+const GOOD_SLOTS = [Vector2(4, 0), Vector2(-20, 0), Vector2(4, -8), Vector2(-20, -8), Vector2(4, -16), Vector2(-20, -16)]
 const HINTS = {
 	"road": "Road: tap a flag or road, then another",
 	"flag": "Flag: tap an empty spot, or a road to split it",
-	"woodcutter": "Woodcutter: tap an empty spot near trees",
-	"forester": "Forester: tap an empty spot; plants trees nearby",
-	"sawmill": "Sawmill: tap an empty spot",
+	"woodcutter": "Woodcutter (2 planks): build near trees",
+	"forester": "Forester (2 planks): plants trees around it",
+	"sawmill": "Sawmill (2 planks, 1 log): logs into planks",
 }
 
 var occ = {}        # Vector2i -> "tree" | "sapling" | "building" | "flag" | "road"
@@ -68,10 +71,20 @@ var dispatch_timer = 0.0
 var fixed_seed = -1   # set before adding to the tree for a repeatable map (tests)
 
 var cam: Camera2D
+var art
+var ground_tex: ImageTexture
+var road_img: Image
+var road_tex: ImageTexture
+var anim_t = 0.0
+var font_regular: FontFile
+var font_bold: FontFile
 var top_panel: ColorRect
 var bottom_bar: HBoxContainer
-var stock_label: Label
+var log_label: Label
+var plank_label: Label
+var tree_label: Label
 var msg_label: Label
+var style_selected: StyleBoxFlat
 
 # Touch and mouse state for tap / pan / pinch.
 var touches = {}        # touch index -> screen position
@@ -88,7 +101,14 @@ func _ready() -> void:
 		seed(fixed_seed)
 	else:
 		randomize()
-	RenderingServer.set_default_clear_color(Color(0.1, 0.13, 0.1))
+	RenderingServer.set_default_clear_color(Color("16261a"))
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art = Art.new()
+	art.build()
+	ground_tex = ImageTexture.create_from_image(art.ground(GW, GH))
+	road_img = Image.create(GW * Art.TILE, GH * Art.TILE, false, Image.FORMAT_RGBA8)
+	road_tex = ImageTexture.create_from_image(road_img)
+	_load_fonts()
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -97,7 +117,8 @@ func _ready() -> void:
 	var hq = _add_building("hq", HQ_POS, true)
 	hq.stock = {"log": 4, "plank": 12}
 	hq_id = hq.id
-	cam.position = _node_pos(HQ_POS + Vector2i(0, 4))
+	cam.zoom = Vector2(ZOOM_START, ZOOM_START)
+	cam.position = _node_pos(HQ_POS + Vector2i(0, 3))
 	_clamp_cam()
 	_set_mode("road")
 	_toast("Drag to move the map, pinch to zoom. Build a woodcutter!")
@@ -105,58 +126,127 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- setup
 
+func _load_fonts() -> void:
+	font_regular = load("res://fonts/PixelifySans-Regular.woff")
+	font_bold = load("res://fonts/PixelifySans-Bold.woff")
+	for f in [font_regular, font_bold]:
+		f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		f.hinting = TextServer.HINTING_NONE
+		f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+
+
+func _box(bg: Color, border: Color, width: int) -> StyleBoxFlat:
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(width)
+	sb.anti_aliasing = false
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 4
+	return sb
+
+
+func _make_theme() -> Theme:
+	var th = Theme.new()
+	th.default_font = font_regular
+	th.default_font_size = 16
+	th.set_stylebox("normal", "Button", _box(UI_WOOD, UI_DARK, 2))
+	th.set_stylebox("hover", "Button", _box(UI_WOOD_LIGHT, UI_DARK, 2))
+	th.set_stylebox("pressed", "Button", _box(Color("4a2e1b"), UI_DARK, 2))
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		th.set_color(c, "Button", UI_TEXT)
+	th.set_font_size("font_size", "Button", 14)
+	th.set_color("font_color", "Label", UI_TEXT)
+	style_selected = _box(UI_WOOD_LIGHT, UI_GOLD, 3)
+	return th
+
+
+func _stock(parent: Control, icon: Texture2D) -> Label:
+	var tr = TextureRect.new()
+	tr.texture = icon
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	tr.custom_minimum_size = Vector2(36, 28)
+	parent.add_child(tr)
+	var lb = Label.new()
+	lb.add_theme_font_override("font", font_bold)
+	lb.add_theme_font_size_override("font_size", 20)
+	lb.custom_minimum_size = Vector2(44, 0)
+	parent.add_child(lb)
+	return lb
+
+
 func _build_ui() -> void:
 	var layer = CanvasLayer.new()
 	add_child(layer)
+	var ui = Control.new()
+	ui.anchor_right = 1.0
+	ui.anchor_bottom = 1.0
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.theme = _make_theme()
+	layer.add_child(ui)
 
 	top_panel = ColorRect.new()
-	top_panel.color = Color(0.1, 0.13, 0.1, 0.92)
+	top_panel.color = Color(UI_DARK, 0.94)
 	top_panel.anchor_right = 1.0
 	top_panel.offset_bottom = TOP_BAR
-	layer.add_child(top_panel)
-	stock_label = Label.new()
-	stock_label.position = Vector2(16, 6)
-	stock_label.add_theme_font_size_override("font_size", 20)
-	top_panel.add_child(stock_label)
+	ui.add_child(top_panel)
+	var edge = ColorRect.new()
+	edge.color = UI_WOOD
+	edge.anchor_right = 1.0
+	edge.offset_top = TOP_BAR - 3
+	edge.offset_bottom = TOP_BAR
+	top_panel.add_child(edge)
+	var row = HBoxContainer.new()
+	row.position = Vector2(8, 4)
+	row.add_theme_constant_override("separation", 2)
+	top_panel.add_child(row)
+	log_label = _stock(row, art.scaled("log", 3))
+	plank_label = _stock(row, art.scaled("plank", 3))
+	tree_label = _stock(row, art.scaled("sapling2", 2))
 	msg_label = Label.new()
-	msg_label.position = Vector2(16, 36)
+	msg_label.position = Vector2(14, 36)
 	msg_label.add_theme_font_size_override("font_size", 15)
-	msg_label.add_theme_color_override("font_color", Color(1, 1, 0.7))
+	msg_label.add_theme_color_override("font_color", UI_GOLD)
 	top_panel.add_child(msg_label)
 
 	var bar_bg = ColorRect.new()
-	bar_bg.color = Color(0.1, 0.13, 0.1)
+	bar_bg.color = UI_DARK
 	bar_bg.anchor_right = 1.0
 	bar_bg.anchor_top = 1.0
 	bar_bg.anchor_bottom = 1.0
 	bar_bg.offset_top = -BOTTOM_BAR
-	layer.add_child(bar_bg)
+	ui.add_child(bar_bg)
 
 	bottom_bar = HBoxContainer.new()
-	layer.add_child(bottom_bar)
+	ui.add_child(bottom_bar)
 	# Pin the bar to the bottom edge (a preset here would use a zero height and push it off-screen).
 	bottom_bar.anchor_left = 0.0
 	bottom_bar.anchor_right = 1.0
 	bottom_bar.anchor_top = 1.0
 	bottom_bar.anchor_bottom = 1.0
-	bottom_bar.offset_top = -BOTTOM_BAR
-	bottom_bar.offset_bottom = 0.0
+	bottom_bar.offset_top = -BOTTOM_BAR + 3
+	bottom_bar.offset_bottom = -2.0
+	bottom_bar.offset_left = 2.0
+	bottom_bar.offset_right = -2.0
 	bottom_bar.add_theme_constant_override("separation", 3)
 	var defs = [
-		["road", "Road"],
-		["flag", "Flag"],
-		["woodcutter", "Wood\n2 pl"],
-		["forester", "Forest\n2 pl"],
-		["sawmill", "Saw\n2pl 1log"],
-		["speed", "Speed\nx1"],
+		["road", "Road", art.scaled("road_icon", 2)],
+		["flag", "Flag", art.scaled("flag0", 3)],
+		["woodcutter", "Wood", art.scaled("woodcutter", 2)],
+		["forester", "Forest", art.scaled("forester", 2)],
+		["sawmill", "Saw", art.scaled("sawmill", 2)],
+		["speed", "x1", art.scaled("hourglass", 4)],
 	]
 	for d in defs:
 		var btn = Button.new()
 		btn.text = d[1]
+		btn.icon = d[2]
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 15)
 		btn.pressed.connect(_on_btn.bind(d[0]))
 		bottom_bar.add_child(btn)
 		if d[0] == "speed":
@@ -193,7 +283,7 @@ func _on_btn(key: String) -> void:
 			Engine.time_scale = 6.0
 		else:
 			Engine.time_scale = 1.0
-		speed_btn.text = "Speed\nx%d" % int(Engine.time_scale)
+		speed_btn.text = "x%d" % int(Engine.time_scale)
 	else:
 		_set_mode(key)
 
@@ -202,7 +292,11 @@ func _set_mode(key: String) -> void:
 	mode = key
 	sel_flag = null
 	for k in buttons:
-		buttons[k].modulate = Color(1, 1, 0.5) if k == key else Color.WHITE
+		for state in ["normal", "hover", "pressed"]:
+			if k == key:
+				buttons[k].add_theme_stylebox_override(state, style_selected)
+			else:
+				buttons[k].remove_theme_stylebox_override(state)
 	_toast(HINTS[key])
 
 
@@ -291,6 +385,8 @@ func _add_road(path: Array) -> void:
 	var r = _new_road(roads.size(), path)
 	for i in range(1, path.size() - 1):
 		occ[path[i]] = "road"
+	art.paint_road(road_img, path)
+	road_tex.update(road_img)
 	roads.append(r)
 	flags[r.a].roads.append(r.id)
 	flags[r.b].roads.append(r.id)
@@ -605,13 +701,16 @@ func _process(delta: float) -> void:
 		_dispatch_from_hq()
 		_flush_outputs()
 	msg_time -= delta
+	anim_t += delta
 	_update_hud()
 	queue_redraw()
 
 
 func _update_hud() -> void:
 	var hq = buildings[hq_id]
-	stock_label.text = "Logs: %d   Planks: %d   Trees: %d" % [hq.stock.get("log", 0), hq.stock.get("plank", 0), trees.size()]
+	log_label.text = str(hq.stock.get("log", 0))
+	plank_label.text = str(hq.stock.get("plank", 0))
+	tree_label.text = str(trees.size())
 	msg_label.text = msg if msg_time > 0.0 else ""
 
 
@@ -887,69 +986,111 @@ func _path_point(path: Array, t: float) -> Vector2:
 	return _node_pos(path[i]).lerp(_node_pos(path[i + 1]), frac)
 
 
+# Draws a sprite with its bottom centre at `foot` (world position), snapped to the art pixel grid.
+func _spr(name: String, foot: Vector2, flip := false) -> void:
+	var t: Texture2D = art.tex[name]
+	var size = t.get_size() * PIX
+	var pos = ((foot - Vector2(size.x / 2.0, size.y)) / PIX).round() * PIX
+	draw_texture_rect(t, Rect2(pos, Vector2(-size.x, size.y) if flip else size), false)
+
+
+func _label(text: String, at: Vector2, col: Color) -> void:
+	draw_string_outline(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, UI_DARK)
+	draw_string(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, col)
+
+
+func _bar(center: Vector2, frac: float) -> void:
+	var r = Rect2((center - Vector2(15, 3)).round(), Vector2(30, 6))
+	draw_rect(r, UI_DARK)
+	draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(26.0 * clampf(frac, 0.0, 1.0), 2)).abs(), UI_GOLD)
+
+
 func _draw() -> void:
-	var font = ThemeDB.fallback_font
-	draw_rect(Rect2(ORIGIN - Vector2(CELL / 2.0, CELL / 2.0), Vector2(GW * CELL, GH * CELL)), Color(0.33, 0.55, 0.28))
-	for x in GW:
-		for y in GH:
-			draw_circle(_node_pos(Vector2i(x, y)), 1.5, Color(0, 0, 0, 0.15))
+	var map_rect = Rect2(ORIGIN - Vector2(CELL, CELL) / 2.0, Vector2(GW, GH) * CELL)
+	draw_rect(map_rect.grow(4.0), Color("0f1c12"))
+	draw_texture_rect(ground_tex, map_rect, false)
+	draw_texture_rect(road_tex, map_rect, false)
+	if sel_flag != null:
+		var c = _node_pos(sel_flag)
+		var pulse = 2.0 * (int(anim_t * 4.0) % 2)
+		draw_texture_rect(art.tex["cursor"], Rect2(c - Vector2(16 + pulse, 16 + pulse), Vector2(32 + 2 * pulse, 32 + 2 * pulse)), false)
 
-	for r in roads:
-		var pts = PackedVector2Array()
-		for p in r.path:
-			pts.append(_node_pos(p))
-		draw_polyline(pts, Color(0.78, 0.66, 0.45), 7.0)
-
+	# Everything standing on the map, drawn back to front.
+	var items = []
 	for t in trees:
-		var p = _node_pos(t)
-		draw_rect(Rect2(p + Vector2(-2, 2), Vector2(4, 8)), Color(0.35, 0.22, 0.1))
-		draw_circle(p + Vector2(0, -3), 9.0, Color(0.12, 0.38, 0.14))
-
-	for s in saplings:
-		var p = _node_pos(s)
-		var grown = clampf(saplings[s] / GROW_TIME, 0.0, 1.0)
-		draw_line(p + Vector2(0, 8), p + Vector2(0, 1), Color(0.35, 0.22, 0.1), 2.0)
-		draw_circle(p + Vector2(0, -1), 3.0 + 4.0 * grown, Color(0.3, 0.62, 0.25))
+		items.append([_node_pos(t).y + 12.0, 0, t])
+	for sp in saplings:
+		items.append([_node_pos(sp).y + 10.0, 1, sp])
+	for id in buildings:
+		items.append([_node_pos(buildings[id].pos).y + 14.0, 2, buildings[id]])
+	for fp in flags:
+		items.append([_node_pos(fp).y + 6.0, 3, fp])
+	for r in roads:
+		items.append([_path_point(r.path, r.t).y + 7.0, 4, r])
+	items.sort_custom(func(a, b): return a[0] < b[0])
+	for it in items:
+		match it[1]:
+			0:
+				var p = _node_pos(it[2])
+				_spr("shadow_s", p + Vector2(0, 14))
+				_spr("tree_pine" if art._hash(it[2].x, it[2].y) % 3 == 0 else "tree_round", p + Vector2(0, 12))
+			1:
+				var stage = mini(2, int(saplings[it[2]] / GROW_TIME * 3.0))
+				_spr("sapling%d" % stage, _node_pos(it[2]) + Vector2(0, 10))
+			2:
+				_draw_building(it[2])
+			3:
+				_draw_flag(it[2])
+			4:
+				_draw_carrier(it[2])
 
 	for id in buildings:
 		var b = buildings[id]
-		var p = _node_pos(b.pos)
-		var col = COLORS[b.type]
-		if not b.built:
-			col = Color(col.r, col.g, col.b, 0.5)
-		draw_rect(Rect2(p - Vector2(13, 13), Vector2(26, 26)), col)
-		draw_string(font, p + Vector2(-8, 6), NAMES[b.type], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
-		if not b.built:
-			var frac = 0.0
-			if b.constructing:
-				frac = 0.5 + 0.5 * (1.0 - b.timer / BUILD_TIME)
-			else:
-				var got = 0
-				var need = 0
-				for t in COSTS[b.type]:
-					got += mini(b.have.get(t, 0), COSTS[b.type][t])
-					need += COSTS[b.type][t]
-				frac = 0.5 * float(got) / float(need)
-			draw_rect(Rect2(p + Vector2(-13, -21), Vector2(26, 4)), Color(0, 0, 0, 0.6))
-			draw_rect(Rect2(p + Vector2(-13, -21), Vector2(26.0 * frac, 4)), Color(1, 0.9, 0.2))
-		elif b.status == "no trees" or b.status == "no room":
-			draw_string(font, p + Vector2(-26, -17), b.status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.6, 0.5))
+		if b.built and (b.status == "no trees" or b.status == "no room"):
+			_label(b.status, _node_pos(b.pos) + Vector2(-40, -38), Color("ffb0a0"))
 
-	for fp in flags:
-		var f = flags[fp]
-		var p = _node_pos(fp)
-		draw_line(p, p + Vector2(0, -14), Color.WHITE, 2.0)
-		draw_rect(Rect2(p + Vector2(0, -14), Vector2(8, 6)), Color(0.9, 0.15, 0.15))
-		draw_circle(p, 3.0, Color.WHITE)
-		for i in f.goods.size():
-			var gp = p + Vector2(7 + (i % 3) * 7, 2 + floori(i / 3.0) * 7)
-			draw_rect(Rect2(gp, Vector2(6, 6)), GOOD_COLORS[f.goods[i].type])
 
-	if sel_flag != null:
-		draw_arc(_node_pos(sel_flag), 12.0, 0.0, TAU, 24, Color(1, 1, 0.2), 3.0)
+func _draw_building(b: Dictionary) -> void:
+	var p = _node_pos(b.pos)
+	var foot = p + Vector2(0, 14)
+	_spr("shadow_l", foot + Vector2(0, 3))
+	if b.built:
+		_spr(b.type, foot)
+		return
+	# Under construction: the building rises out of its scaffold.
+	var t: Texture2D = art.tex[b.type]
+	var frac = 0.0
+	if b.constructing:
+		frac = 1.0 - b.timer / BUILD_TIME
+	var h = int(round(t.get_height() * frac))
+	if h > 0:
+		var size = Vector2(t.get_width(), h) * PIX
+		var pos = ((foot - Vector2(size.x / 2.0, size.y)) / PIX).round() * PIX
+		draw_texture_rect_region(t, Rect2(pos, size), Rect2(0, t.get_height() - h, t.get_width(), h))
+	_spr("scaffold", foot)
+	var got = 0
+	var need = 0
+	for k in COSTS[b.type]:
+		got += mini(b.have.get(k, 0), COSTS[b.type][k])
+		need += COSTS[b.type][k]
+	_bar(p + Vector2(0, -40), (0.5 + 0.5 * frac) if b.constructing else 0.5 * float(got) / float(need))
 
-	for r in roads:
-		var cp = _path_point(r.path, r.t)
-		draw_circle(cp, 5.0, Color(0.15, 0.25, 0.95))
-		if r.hand != null:
-			draw_rect(Rect2(cp + Vector2(-3, -12), Vector2(6, 6)), GOOD_COLORS[r.hand.type])
+
+func _draw_flag(fp: Vector2i) -> void:
+	var p = _node_pos(fp)
+	var frame = int(anim_t * 2.5 + fp.x * 0.7 + fp.y * 0.3) % 2
+	draw_texture_rect(art.tex["flag%d" % frame], Rect2(p + Vector2(-2, -14), Vector2(14, 20)), false)
+	var goods = flags[fp].goods
+	for i in mini(goods.size(), GOOD_SLOTS.size()):
+		draw_texture_rect(art.tex[goods[i].type], Rect2(p + GOOD_SLOTS[i], Vector2(16, 8)), false)
+
+
+func _draw_carrier(r: Dictionary) -> void:
+	var p = _path_point(r.path, r.t)
+	var moving = r.state != "idle"
+	var frame = int(r.t * 4.0) % 2 if moving else 1
+	var foot = p + Vector2(0, 7)
+	_spr("shadow_s", foot + Vector2(0, 2))
+	_spr("carrier%d" % frame, foot)
+	if r.hand != null:
+		_spr(r.hand.type, foot + Vector2(0, -22))

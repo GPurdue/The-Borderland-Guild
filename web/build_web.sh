@@ -6,6 +6,7 @@ GODOT="${1:-godot}"
 cd "$(dirname "$0")/.."
 mkdir -p export/web export/site
 touch export/.gdignore   # keep earlier exports out of the game data
+"$GODOT" --headless --import >/dev/null 2>&1 || true
 "$GODOT" --headless --export-release "Web" export/web/index.html
 cp web/play.html export/web/index.js export/web/index.audio.worklet.js export/site/
 gzip -9 -n -c export/web/index.wasm | base64 -w0 > export/site/index.wasm.gz.txt
