@@ -1,0 +1,131 @@
+<title>The Borderland Guild</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=Alegreya+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a game, quiet and earthy
+   IDEA the game's own world: meadow green, plank yellow, the HQ's red banner
+   PICTURE the running game canvas, filling the screen
+   COLOUR night meadow #1a211a ground, meadow #548c47, plank #f2d180, banner red #bf3333
+   TYPE Alegreya SC for the name, Alegreya Sans for the rest
+   LAYOUT one screen: the canvas fills it; while loading, a centred sign with progress */
+:root{color-scheme:dark;--bg:#1a211a;--meadow:#548c47;--plank:#f2d180;--red:#bf3333;--ink:#eef0e6;--mute:#b5bfab}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overscroll-behavior:none}
+#canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none;background:var(--bg)}
+#canvas:focus{outline:none}
+#sign{position:fixed;inset:0;display:grid;place-items:center;padding:24px max(5vw,16px);background:var(--bg)}
+.board{width:min(380px,100%);text-align:center}
+.banner{width:56px;height:72px;margin:0 auto 18px;position:relative}
+.banner::before{content:"";position:absolute;left:6px;top:0;width:4px;height:72px;background:var(--ink);border-radius:2px}
+.banner::after{content:"";position:absolute;left:10px;top:4px;width:40px;height:28px;background:var(--red);clip-path:polygon(0 0,100% 0,82% 50%,100% 100%,0 100%)}
+h1{font:700 clamp(32px,8vw,44px)/1.05 "Alegreya SC",Georgia,serif;letter-spacing:-.01em;margin:0 0 8px;color:var(--plank)}
+.sub{margin:0 0 22px;color:var(--mute)}
+.track{height:10px;border-radius:5px;background:#2c372b;overflow:hidden}
+.fill{height:100%;width:0;background:linear-gradient(90deg,var(--meadow),var(--plank));transition:width .2s}
+.note{margin:10px 0 0;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.err{margin:18px 0 0;padding:12px 14px;border-radius:8px;background:#3a1f1d;color:#ffd9d4;font-size:14px;text-align:left;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+
+<canvas id="canvas">Your browser does not support the game canvas.</canvas>
+
+<div id="sign" role="status" aria-live="polite">
+  <div class="board">
+    <div class="banner" aria-hidden="true"></div>
+    <h1>The Borderland Guild</h1>
+    <p class="sub">Build roads, move goods, grow the guild.</p>
+    <div class="track"><div class="fill" id="fill"></div></div>
+    <p class="note" id="note">Loading the game engine…</p>
+    <p class="err" id="err" hidden></p>
+  </div>
+</div>
+
+<script>
+{
+  // The engine and game data are published as base64 text (the raw engine is over the
+  // per-file size limit, and .pck is not a served type). Requests for them are answered
+  // from those files, decoded (and for the engine, unzipped) in the browser.
+  const FILES = {
+    'index.wasm': { src: 'index.wasm.gz.txt', size: 10663500, type: 'application/wasm', main: true },
+    'index.pck': { src: 'index.pck.txt', size: 23552, type: 'application/octet-stream' }
+  };
+  const fill = document.getElementById('fill');
+  const note = document.getElementById('note');
+  const errBox = document.getElementById('err');
+  const fmt = (n) => (n / 1048576).toFixed(1) + ' MB';
+  const showError = (msg) => {
+    errBox.textContent = msg;
+    errBox.hidden = false;
+    note.textContent = 'The game could not start.';
+  };
+
+  const fromBase64 = (text) => {
+    const bin = atob(text.replace(/\s+/g, ''));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+
+  const realFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const name = Object.keys(FILES).find((k) => new RegExp(k.replace('.', '\\.') + '(\\?|#|$)').test(url));
+    if (!name) return realFetch(input, init);
+    const f = FILES[name];
+    return realFetch(url.replace(name, f.src), init).then(async (res) => {
+      if (!res.ok) throw new Error('Download of ' + f.src + ' failed (' + res.status + ')');
+      const reader = res.body.getReader();
+      const parts = [];
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        got += value.length;
+        if (f.main) {
+          fill.style.width = (Math.min(1, got / f.size) * 90).toFixed(1) + '%';
+          note.textContent = 'Loading the game engine… ' + fmt(got) + ' of ' + fmt(f.size);
+        }
+      }
+      if (f.main) note.textContent = 'Unpacking…';
+      let blob = new Blob([fromBase64(await new Blob(parts).text())]);
+      const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+      if (head[0] === 0x1f && head[1] === 0x8b) {
+        blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+      }
+      if (f.main) {
+        fill.style.width = '95%';
+        note.textContent = 'Starting…';
+      }
+      return new Response(blob, { status: 200, headers: { 'Content-Type': f.type } });
+    });
+  };
+
+  const s = document.createElement('script');
+  s.src = 'index.js';
+  s.onerror = () => showError('Could not load index.js.');
+  s.onload = () => {
+    const config = {
+      args: [], canvasResizePolicy: 2, ensureCrossOriginIsolationHeaders: false,
+      executable: 'index', experimentalVK: false,
+      fileSizes: { 'index.pck': 17664, 'index.wasm': 35376909 },
+      focusCanvas: true, gdextensionLibs: []
+    };
+    const missing = Engine.getMissingFeatures({ threads: false });
+    if (missing.length) {
+      showError('This browser is missing: ' + missing.join(', ') + '.');
+      return;
+    }
+    const engine = new Engine(config);
+    engine.startGame({}).then(() => {
+      fill.style.width = '100%';
+      document.getElementById('sign').hidden = true;
+    }, (e) => showError(String(e && e.message ? e.message : e)));
+  };
+  document.body.appendChild(s);
+  document.getElementById('canvas').addEventListener('contextmenu', (e) => e.preventDefault());
+}
+</script>

@@ -25,5 +25,8 @@ SHOT_DIR=/some/folder godot --resolution 540x960 -s tests/playtest.gd
 
 On a machine without a screen, wrap it in `xvfb-run -a`.
 
+## Web build
+`export_presets.cfg` has a Web preset (no threads, so it runs without special server headers). `web/build_web.sh` exports it and packs it into `export/site/` for publishing with `web/play.html`. The engine is stored gzipped as base64 text, which `play.html` decodes in the browser, because the raw 35 MB `.wasm` is too large to host as one file. If the sizes the script prints change, update `FILES` and `fileSizes` in `play.html`.
+
 ## Android export
 Editor > Project > Install Android Build Template, set up the Android SDK, then Project > Export > Android.
