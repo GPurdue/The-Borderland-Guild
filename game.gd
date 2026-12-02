@@ -244,7 +244,7 @@ func _make_theme() -> Theme:
 	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		th.set_color(c, "Button", UI_TEXT)
-	th.set_font_size("font_size", "Button", 14)
+	th.set_font_size("font_size", "Button", 16)
 	th.set_color("font_color", "Label", UI_TEXT)
 	style_selected = _box(UI_WOOD_LIGHT, UI_GOLD, 3)
 	return th
@@ -293,7 +293,7 @@ func _build_ui() -> void:
 		stock_labels[g] = _stock(row, art.scaled(g, 2))
 	msg_label = Label.new()
 	msg_label.position = Vector2(14, 36)
-	msg_label.add_theme_font_size_override("font_size", 12)
+	msg_label.add_theme_font_size_override("font_size", 16)
 	msg_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	msg_label.clip_text = true
 	msg_label.add_theme_color_override("font_color", UI_GOLD)
@@ -371,7 +371,7 @@ func _build_ui() -> void:
 # A build menu button: the building, its name, what goes in and comes out, and its cost.
 func _build_button(t: String, pic_h: int) -> Button:
 	var btn = _icon_button("", null)
-	btn.custom_minimum_size = Vector2(0, 140)
+	btn.custom_minimum_size = Vector2(0, 152)
 	var box = VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	box.offset_top = 4
@@ -388,7 +388,7 @@ func _build_button(t: String, pic_h: int) -> Button:
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.custom_minimum_size = Vector2(0, pic_h)   # same height for all, so the rows line up
 	box.add_child(pic)
-	box.add_child(_small_label(TITLES[t], 12, UI_GOLD))
+	box.add_child(_small_label(TITLES[t], 16, UI_GOLD))
 	var chain = HBoxContainer.new()
 	chain.alignment = BoxContainer.ALIGNMENT_CENTER
 	chain.add_theme_constant_override("separation", 2)
@@ -402,9 +402,8 @@ func _build_button(t: String, pic_h: int) -> Button:
 	var cost = HBoxContainer.new()
 	cost.alignment = BoxContainer.ALIGNMENT_CENTER
 	cost.add_theme_constant_override("separation", 2)
-	cost.add_child(_small_label("Cost", 10, UI_TEXT))
 	for g in COSTS[t]:
-		cost.add_child(_small_label(" %d" % COSTS[t][g], 12, UI_TEXT))
+		cost.add_child(_small_label(" %d" % COSTS[t][g], 16, UI_TEXT))
 		cost.add_child(_chain_icon(g))
 	box.add_child(cost)
 	for row in [box, chain, cost]:
@@ -447,8 +446,7 @@ func _build_zoom_controls(ui: Control) -> void:
 	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	zoom_label.custom_minimum_size = Vector2(48, 26)
-	zoom_label.add_theme_font_override("font", font_bold)
-	zoom_label.add_theme_font_size_override("font_size", 12)
+	zoom_label.add_theme_font_size_override("font_size", 16)
 	zoom_label.add_theme_color_override("font_color", UI_GOLD)
 	var bg = StyleBoxFlat.new()
 	bg.bg_color = Color(UI_DARK, 0.94)
@@ -456,7 +454,7 @@ func _build_zoom_controls(ui: Control) -> void:
 	for b in [plus, minus]:
 		b.custom_minimum_size = Vector2(48, 44)
 		b.add_theme_font_override("font", font_bold)
-		b.add_theme_font_size_override("font_size", 24)
+		b.add_theme_font_size_override("font_size", 32)
 	plus.pressed.connect(func(): _zoom_at(ZOOM_STEP, _view_size() / 2.0))
 	minus.pressed.connect(func(): _zoom_at(1.0 / ZOOM_STEP, _view_size() / 2.0))
 	zoom_box.add_child(plus)
@@ -951,14 +949,24 @@ func _nearest(list, pos: Vector2i, radius: int) -> Variant:
 func _layout() -> void:
 	var win = get_window()
 	var dpr = maxf(DisplayServer.screen_get_scale(), 1.0)
-	var css = Vector2(win.size) / dpr
-	var base = int(clampf(minf(css.x, css.y), 540.0, 760.0))
-	if win.content_scale_size != Vector2i(base, base):
-		win.content_scale_size = Vector2i(base, base)
+	# Aim for a layout about 540-760 units across the short side, then round the scale to a
+	# half step: with every font size a multiple of 16, each pixel of the pixel font then
+	# covers a whole number of screen pixels. Only windows smaller than the layout shrink
+	# by an exact fraction.
+	var short_side = float(mini(win.size.x, win.size.y))
+	var base = clampf(short_side / dpr, 540.0, 760.0)
+	var scale = short_side / base
+	if scale >= 1.0:
+		scale = maxf(1.0, roundf(scale * 2.0) / 2.0)
+		if short_side / scale < 480.0:
+			scale = maxf(1.0, scale - 0.5)
+	if win.content_scale_size != win.size or absf(win.content_scale_factor - scale) > 0.001:
+		win.content_scale_size = win.size
+		win.content_scale_factor = scale
 		_layout.call_deferred()   # lay out again once the view has its new size
 		return
 	var vs = _view_size()
-	msg_label.size = Vector2(vs.x - 28.0, 20.0)
+	msg_label.size = Vector2(vs.x - 28.0, 24.0)
 	# Bottom bar: full width on phones, no wider than 720 on big screens.
 	var bar_w = minf(vs.x - 4.0, 720.0)
 	bottom_bar.anchor_left = 0.5
@@ -976,7 +984,7 @@ func _layout() -> void:
 	build_panel.anchor_right = 0.5
 	build_panel.offset_left = -panel_w / 2.0
 	build_panel.offset_right = panel_w / 2.0
-	build_panel.offset_top = -BOTTOM_BAR - (rows * 144.0 + 14.0)
+	build_panel.offset_top = -BOTTOM_BAR - (rows * 156.0 + 14.0)
 	_clamp_cam()
 
 
@@ -1730,9 +1738,14 @@ func _spr_sway(name: String, foot: Vector2, lean: int) -> void:
 		draw_texture_rect_region(t, dst, src)
 
 
+# Map text centred on world point `at`, drawn at screen scale on whole screen pixels
+# whatever the zoom, so the pixel font stays crisp.
 func _label(text: String, at: Vector2, col: Color) -> void:
-	draw_string_outline(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 10, 4, UI_DARK)
-	draw_string(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 10, col)
+	var sp = _world_to_screen(at).round()
+	draw_set_transform(_screen_to_world(sp), 0.0, Vector2.ONE / cam.zoom)
+	draw_string_outline(font_bold, Vector2(-100, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 200, 16, 4, UI_DARK)
+	draw_string(font_bold, Vector2(-100, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 200, 16, col)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _bar(center: Vector2, frac: float) -> void:
@@ -1835,7 +1848,7 @@ func _draw() -> void:
 	for id in buildings:
 		var b = buildings[id]
 		if b.built and b.status in STATUS_SHOWN:
-			_label(b.status, _node_pos(b.pos) + Vector2(-60, -38), Color("ffb0a0"))
+			_label(b.status, _node_pos(b.pos) + Vector2(0, -38), Color("ffb0a0"))
 
 
 func _draw_building(b: Dictionary) -> void:
