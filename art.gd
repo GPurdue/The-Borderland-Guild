@@ -369,16 +369,6 @@ const POND = [
 	"..........",
 ]
 
-const HOURGLASS = [
-	"kkkkkkk",
-	".kpppk.",
-	"..kyk..",
-	"...k...",
-	"..kak..",
-	".kaaak.",
-	"kkkkkkk",
-]
-
 var tex = {}      # name -> ImageTexture at 1x
 var imgs = {}     # name -> Image at 1x
 
@@ -446,8 +436,10 @@ func build() -> void:
 	var icon: Image = imgs["mill"].duplicate()
 	blit(icon, imgs["mill_sails2"], 0, 0)
 	_add("mill_icon", icon)
-	_add("build_icon", _hammer())
-	_add("hourglass", grid(HOURGLASS))
+	_add("build_icon", _build_icon())
+	_add("flag_icon", _flag_icon())
+	for n in [1, 2, 3]:
+		_add("speed%d" % n, _speed_icon(n))
 	# The "makes" arrow on build buttons.
 	_add("arrow", grid(["....y..", "....yy.", "yyyyyyy", "....yy.", "....y.."]))
 	_add("hq", _hq())
@@ -824,17 +816,6 @@ func _mill_sails(a: float) -> Image:
 	return img
 
 
-func _hammer() -> Image:
-	var img = Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	for i in 10:
-		px(img, 4 + i, 13 - i, "W")
-		px(img, 5 + i, 13 - i, "w")
-	fill(img, 8, 1, 14, 4, "M")
-	fill(img, 8, 1, 14, 1, "m")
-	outline(img)
-	return img
-
-
 # A boulder half sunk in the ground: a lumpy dome on a flat base, darker where it meets the
 # earth, with grass tufts growing up over its foot. Big ones get a smaller stone beside them.
 func _rock(w: int, h: int, seed_n: int, style := "plain") -> Image:
@@ -1108,22 +1089,122 @@ func _cursor(ch: String) -> Image:
 	return img
 
 
-func _remove_icon() -> Image:
-	var img = Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	for i in range(2, 14):
-		for w in 2:
-			px(img, i + w - 1, i, "f")
-			px(img, 15 - i - w + 1, i, "f")
+# ---------------------------------------------------------------- toolbar icons (18x18)
+
+func _thick(img: Image, a: Vector2, b: Vector2, ch: String, r := 0) -> void:
+	var n = int(maxf(absf(b.x - a.x), absf(b.y - a.y)))
+	for i in n + 1:
+		var p = a.lerp(b, float(i) / maxf(n, 1))
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				px(img, int(round(p.x)) + dx, int(round(p.y)) + dy, ch)
+
+
+# A little pennant on a dark post whose foot is at (x, y).
+func _mini_flag(img: Image, x: int, y: int) -> void:
+	fill(img, x, y - 6, x, y, "w")
+	fill(img, x + 1, y - 6, x + 3, y - 4, "f")
+	px(img, x + 3, y - 4, "F")
+	px(img, x + 1, y - 6, "R")
+
+
+# A dirt road winding across a patch of meadow, with a flag where it ends.
+func _road_icon() -> Image:
+	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	fill(img, 1, 6, 16, 16, "G")
+	fill(img, 1, 6, 16, 6, "l")
+	for c in [Vector2i(1, 6), Vector2i(16, 6), Vector2i(1, 16), Vector2i(16, 16)]:
+		img.set_pixel(c.x, c.y, Color(0, 0, 0, 0))
+	for p in [Vector2i(3, 9), Vector2i(14, 12), Vector2i(4, 14), Vector2i(13, 8)]:
+		px(img, p.x, p.y, "g")
+	for y in range(6, 17):
+		var t = (y - 6) / 10.0
+		var half = 0.8 + t * 3.2
+		var cx = 8.5 + sin(t * 3.4 - 0.6) * 2.4
+		var l = int(round(cx - half))
+		var r = int(round(cx + half))
+		fill(img, l, y, r, y, "a")
+		px(img, l, y, "P")
+		px(img, r, y, "P")
+		if y % 3 == 1:
+			px(img, int(round(cx)), y, "p")
+	_mini_flag(img, 9, 6)
 	outline(img)
 	return img
 
 
-func _road_icon() -> Image:
-	var img = Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	for y in 16:
-		var cx = 8 + int(round(sin(y * 0.45) * 3.0))
-		for x in range(cx - 3, cx + 3):
-			img.set_pixel(x, y, PAL["a"] if (x + y) % 5 else PAL["p"])
+# A red banner waving on a wooden pole with a gold finial, set in a stone.
+func _flag_icon() -> Image:
+	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	fill(img, 4, 3, 4, 14, "W")
+	fill(img, 5, 3, 5, 14, "w")
+	fill(img, 4, 1, 5, 2, "y")
+	for x in range(6, 16):
+		var off = int(round(sin((x - 6) * 0.7) * 1.2))
+		var y0 = 3 + off
+		var y1 = 9 + off - (1 if x == 15 else 0)
+		fill(img, x, y0, x, y1, "f")
+		px(img, x, y0, "R")
+		px(img, x, y1, "F")
+		if cos((x - 6) * 0.7) < -0.4:
+			fill(img, x, y0 + 1, x, y1 - 1, "F")
+	fill(img, 2, 15, 7, 16, "s")
+	fill(img, 3, 15, 6, 15, "S")
+	outline(img)
+	return img
+
+
+# A cottage with a red roof and a hammer leaning against it.
+func _build_icon() -> Image:
+	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	fill(img, 2, 8, 11, 15, "i")
+	fill(img, 2, 15, 11, 15, "I")
+	fill(img, 4, 11, 6, 15, "w")
+	px(img, 6, 13, "y")
+	fill(img, 8, 10, 9, 11, "o")
+	for y in range(1, 8):
+		fill(img, 7 - y, y, 6 + y, y, "r" if y % 2 else "q")
+		px(img, 7 - y, y, "R")
+	fill(img, 6, 1, 7, 1, "R")
+	fill(img, 13, 10, 14, 16, "W")
+	fill(img, 14, 10, 14, 16, "w")
+	fill(img, 12, 7, 16, 9, "M")
+	fill(img, 12, 7, 16, 7, "m")
+	outline(img)
+	return img
+
+
+# A pickaxe: a wooden haft with a curved iron head, for knocking things down.
+func _remove_icon() -> Image:
+	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	_thick(img, Vector2(2, 16), Vector2(11, 7), "W")
+	_thick(img, Vector2(3, 16), Vector2(12, 7), "w")
+	for i in 13:
+		var t = i / 12.0
+		var p = Vector2(4, 5).bezier_interpolate(Vector2(8, 1), Vector2(13, 1), Vector2(16, 9), t)
+		px(img, int(round(p.x)), int(round(p.y)), "M")
+		px(img, int(round(p.x)), int(round(p.y)) + 1, "M")
+		if t > 0.15 and t < 0.85:
+			px(img, int(round(p.x)), int(round(p.y)), "m")
+	fill(img, 10, 5, 12, 7, "d")
+	px(img, 10, 5, "s")
+	outline(img)
+	return img
+
+
+# Gold arrows for the game speed: one, two or three of them.
+func _speed_icon(n: int) -> Image:
+	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	var w = 6
+	var step = 4
+	var x0 = int((18 - (w + step * (n - 1))) / 2.0)
+	for k in n:
+		var x = x0 + k * step
+		for c in w:
+			var hh = 6 - c
+			fill(img, x + c, 9 - hh, x + c, 8 + hh, "y")
+			px(img, x + c, 9 - hh, "Z")
+			px(img, x + c, 8 + hh, "Y")
 	outline(img)
 	return img
 

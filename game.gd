@@ -326,10 +326,10 @@ func _build_ui() -> void:
 	bottom_bar.add_theme_constant_override("separation", 3)
 	var defs = [
 		["road", "Road", art.scaled("road_icon", 2)],
-		["flag", "Flag", art.scaled("flag0", 3)],
+		["flag", "Flag", art.scaled("flag_icon", 2)],
 		["build", "Build", art.scaled("build_icon", 2)],
 		["remove", "Remove", art.scaled("remove_icon", 2)],
-		["speed", "x1", art.scaled("hourglass", 4)],
+		["speed", "x1", art.scaled("speed1", 2)],
 	]
 	for d in defs:
 		var btn = _icon_button(d[1], d[2])
@@ -577,6 +577,7 @@ func _on_btn(key: String) -> void:
 		speed_idx = (speed_idx + 1) % SPEEDS.size()
 		Engine.time_scale = SPEEDS[speed_idx][0]
 		speed_btn.text = SPEEDS[speed_idx][1]
+		speed_btn.icon = art.scaled("speed%d" % (speed_idx + 1), 2)
 	elif key == "build":
 		build_panel.visible = not build_panel.visible
 	else:
