@@ -156,6 +156,19 @@ const CARRIER_CARRY = [
 	],
 ]
 
+# Sitting on the ground, knees out, hands on knees.
+const CARRIER_SIT = [
+	"..kkk..",
+	".knnnk.",
+	".khhhk.",
+	"..khk..",
+	".kcCck.",
+	".kcCck.",
+	"khCCChk",
+	"kCCkCCk",
+	"kkk.kkk",
+]
+
 const CARRIER = [
 	[
 		"..kkk..",
@@ -388,6 +401,16 @@ func build() -> void:
 		_add("carrier%d" % i, grid(CARRIER[i]))
 	for i in CARRIER_CARRY.size():
 		_add("carry%d" % i, grid(CARRIER_CARRY[i]))
+	# Resting: a breath (one row shorter, so the head dips), a stretch, and sitting.
+	var breath = CARRIER[1].duplicate()
+	breath.remove_at(7)
+	_add("rest_breath", grid(breath))
+	_add("rest_stretch", grid(CARRIER_CARRY[1]))
+	_add("rest_sit", grid(CARRIER_SIT))
+	var look = CARRIER_SIT.duplicate()
+	look[2] = ".knhhk."   # head turned: hair shows on one side
+	look[3] = "..kkh.."
+	_add("rest_look", grid(look))
 	for i in FLAG.size():
 		_add("flag%d" % i, grid(FLAG[i]))
 	_add("log", grid(LOG))
@@ -435,6 +458,7 @@ func build() -> void:
 		_ground_building(imgs[n])
 		tex[n] = ImageTexture.create_from_image(imgs[n])
 	_add("shadow_s", _shadow(14, 5))
+	_add("shadow_xs", _shadow(9, 3))
 	_add("shadow_l", _shadow(24, 7))
 	_add("cursor", _cursor("y"))
 	_add("cursor_red", _cursor("f"))

@@ -1669,6 +1669,7 @@ func _find_work(r: Dictionary) -> bool:
 
 
 func _tick_carrier(r: Dictionary, dt: float) -> void:
+	r.idle_t = r.get("idle_t", 0.0) + dt if r.state == "idle" else 0.0
 	var last = float(r.path.size() - 1)
 	match r.state:
 		"pick":
@@ -1892,12 +1893,31 @@ func _draw_carrier(r: Dictionary) -> void:
 	var moving = r.state != "idle"
 	var frame = int(r.t * 4.0) % 2 if moving else 1
 	var foot = p + Vector2(0, 7)
-	_spr("shadow_s", foot + Vector2(0, 2))
+	_spr("shadow_xs", foot + Vector2(0, 1))
 	if r.hand != null:
 		_spr("carry%d" % frame, foot)
 		_spr(r.hand.type, foot + Vector2(0, -22))
-	else:
+	elif moving:
 		_spr("carrier%d" % frame, foot)
+	else:
+		_draw_resting(r, foot)
+
+
+# A carrier with nothing to do breathes for a moment, stretches, then sits down and
+# looks about now and then until the next job.
+func _draw_resting(r: Dictionary, foot: Vector2) -> void:
+	var t: float = r.get("idle_t", 0.0)
+	var phase = r.id * 1.7
+	if t < 2.5:
+		_spr("rest_breath" if fmod(anim_t + phase, 1.6) < 0.8 else "carrier1", foot)
+	elif t < 3.3:
+		_spr("rest_stretch", foot)
+	else:
+		var look = fmod(t + phase, 7.0)
+		if look > 5.0 and look < 6.4:   # glances one way, then the other
+			_spr("rest_look", foot, look > 5.7)
+		else:
+			_spr("rest_sit", foot)
 
 
 # ---------------------------------------------------------------- wind
