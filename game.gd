@@ -151,6 +151,7 @@ var top_panel: ColorRect
 var bottom_bar: HBoxContainer
 var stock_labels = {}
 var build_panel: PanelContainer
+var build_grid: GridContainer
 var build_btn: Button
 var build_buttons = {}
 var msg_label: Label
@@ -191,11 +192,13 @@ func _ready() -> void:
 	var hq = _add_building("hq", HQ_POS, true)
 	hq.stock = {"log": 4, "plank": 16, "stone": 7, "bread": 4}
 	hq_id = hq.id
+	get_tree().root.size_changed.connect(_layout)
+	_layout()
 	cam.zoom = Vector2(ZOOM_START, ZOOM_START)
 	cam.position = _node_pos(HQ_POS + Vector2i(0, 3))
 	_clamp_cam()
 	_set_mode("road")
-	_toast("Drag to move the map, pinch to zoom. Build a woodcutter!")
+	_toast("Drag to move the map, pinch or scroll to zoom. Build a woodcutter!")
 
 
 # ---------------------------------------------------------------- setup
@@ -336,6 +339,7 @@ func _build_ui() -> void:
 	build_panel.visible = false
 	ui.add_child(build_panel)
 	var grid = GridContainer.new()
+	build_grid = grid
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
@@ -879,7 +883,57 @@ func _nearest(list, pos: Vector2i, radius: int) -> Variant:
 	return best
 
 
+# ---------------------------------------------------------------- layout
+
+# Fits the game to any window, upright or sideways, phone or desktop. The shorter side of the
+# window shows 540 to 760 UI pixels (more on big screens, so things aren't huge there), and the
+# view stretches along the longer side. The bars and build menu are re-laid out to match.
+func _layout() -> void:
+	var win = get_window()
+	var dpr = maxf(DisplayServer.screen_get_scale(), 1.0)
+	var css = Vector2(win.size) / dpr
+	var base = int(clampf(minf(css.x, css.y), 540.0, 760.0))
+	if win.content_scale_size != Vector2i(base, base):
+		win.content_scale_size = Vector2i(base, base)
+		_layout.call_deferred()   # lay out again once the view has its new size
+		return
+	var vs = _view_size()
+	# Bottom bar: full width on phones, no wider than 720 on big screens.
+	var bar_w = minf(vs.x - 4.0, 720.0)
+	bottom_bar.anchor_left = 0.5
+	bottom_bar.anchor_right = 0.5
+	bottom_bar.offset_left = -bar_w / 2.0
+	bottom_bar.offset_right = bar_w / 2.0
+	# Build menu: as many columns as fit (balanced across rows), centred above the bar.
+	var n = BUILDING_TYPES.size()
+	var max_cols = clampi(int((vs.x - 16.0) / 128.0), 4, n)
+	var rows = ceili(float(n) / max_cols)
+	var cols = ceili(float(n) / rows)
+	build_grid.columns = cols
+	var panel_w = minf(vs.x, cols * 150.0 + 20.0)
+	build_panel.anchor_left = 0.5
+	build_panel.anchor_right = 0.5
+	build_panel.offset_left = -panel_w / 2.0
+	build_panel.offset_right = panel_w / 2.0
+	build_panel.offset_top = -BOTTOM_BAR - (rows * 140.0 + 14.0)
+	_clamp_cam()
+
+
 # ---------------------------------------------------------------- camera
+
+# Arrow keys or WASD move the map (real time, whatever the game speed).
+func _key_pan(delta: float) -> void:
+	var d = Vector2.ZERO
+	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
+		d.x -= 1
+	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
+		d.x += 1
+	if Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W):
+		d.y -= 1
+	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
+		d.y += 1
+	if d != Vector2.ZERO:
+		_pan(-d.normalized() * 700.0 * delta / maxf(Engine.time_scale, 1.0))
 
 func _view_size() -> Vector2:
 	return get_viewport_rect().size
@@ -1001,6 +1055,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				mouse_down = false
 				if not drag_moved:
 					_tap_screen(event.position)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+				_zoom_at(1.25, _view_size() / 2.0)
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				_zoom_at(1.0 / 1.25, _view_size() / 2.0)
+			KEY_ESCAPE:
+				build_panel.visible = false
+				sel_flag = null
+				sel_building = -1
+				remove_pending = null
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if mouse_down and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			if not drag_moved and event.position.distance_to(press_pos) > DRAG_START:
@@ -1132,6 +1197,7 @@ func _draw_area(b: Dictionary, on_top: bool) -> void:
 # ---------------------------------------------------------------- simulation
 
 func _process(delta: float) -> void:
+	_key_pan(delta)
 	_grow_saplings(delta)
 	for f in fields:
 		fields[f].age = minf(fields[f].age + delta, FIELD_TIME)
