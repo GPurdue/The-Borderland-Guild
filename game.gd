@@ -1505,6 +1505,6 @@ func _draw_carrier(r: Dictionary) -> void:
 	_spr("shadow_s", foot + Vector2(0, 2))
 	if r.hand != null:
 		_spr("carry%d" % frame, foot)
-		_spr(r.hand.type, foot + Vector2(0, -24))
+		_spr(r.hand.type, foot + Vector2(0, -22))
 	else:
 		_spr("carrier%d" % frame, foot)
