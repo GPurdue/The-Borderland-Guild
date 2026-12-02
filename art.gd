@@ -1272,7 +1272,7 @@ void fragment() {
 			}
 		}
 		if (same(c, G_BASE) || same(c, G_DARK)) {
-			c = mix(c, G_LIGHT, g > 0.8 ? 0.45 : (g > 0.45 ? 0.2 : 0.0));
+			c = mix(c, G_LIGHT, g > 0.8 ? 0.55 : (g > 0.45 ? 0.3 : 0.0));
 		}
 	}
 	COLOR = vec4(c, src.a);
