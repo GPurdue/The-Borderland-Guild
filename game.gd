@@ -81,6 +81,7 @@ const GOOD_SLOTS = [Vector2(14, 7), Vector2(-12, 7), Vector2(14, -3), Vector2(-1
 const HINTS = {
 	"road": "Road: tap a flag or road, then another",
 	"flag": "Flag: tap an empty spot, or a road to split it",
+	"remove": "Remove: tap a building, flag or road, then again",
 }
 
 var occ = {}        # Vector2i -> "tree" | "sapling" | "building" | "flag" | "road"
@@ -101,6 +102,7 @@ var msg_time = 0.0
 var buttons = {}
 var speed_btn = null
 var dispatch_timer = 0.0
+var remove_pending = null   # what the first Remove tap picked: {kind, key, label, time}
 var fixed_seed = -1   # set before adding to the tree for a repeatable map (tests)
 
 var cam: Camera2D
@@ -268,6 +270,7 @@ func _build_ui() -> void:
 		["road", "Road", art.scaled("road_icon", 2)],
 		["flag", "Flag", art.scaled("flag0", 3)],
 		["build", "Build", art.scaled("build_icon", 2)],
+		["remove", "Remove", art.scaled("remove_icon", 2)],
 		["speed", "x1", art.scaled("hourglass", 4)],
 	]
 	for d in defs:
@@ -400,6 +403,7 @@ func _on_btn(key: String) -> void:
 func _set_mode(key: String) -> void:
 	mode = key
 	sel_flag = null
+	remove_pending = null
 	var selected = {}
 	for k in buttons:
 		selected[buttons[k]] = k == key
@@ -511,6 +515,7 @@ func _add_road(path: Array) -> void:
 	roads.append(r)
 	flags[r.a].roads.append(r.id)
 	flags[r.b].roads.append(r.id)
+	_reroute_waiting_goods()   # goods stuck without a route may have one now
 
 
 # Id of the road whose middle (not its end flags) runs through p, or -1.
@@ -559,8 +564,150 @@ func _split_road(p: Vector2i) -> void:
 # Recomputes the next road for every good waiting at a flag (after the network changes).
 func _reroute_waiting_goods() -> void:
 	for fpos in flags:
+		var arrived = []
 		for g in flags[fpos].goods:
-			g.road = _first_road(fpos, buildings[g.dest].flag)
+			if buildings[g.dest].flag == fpos:
+				arrived.append(g)
+			else:
+				g.road = _first_road(fpos, buildings[g.dest].flag)
+		for g in arrived:   # redirected to the building this flag belongs to
+			flags[fpos].goods.erase(g)
+			_deliver(g, buildings[g.dest])
+
+
+# ---------------------------------------------------------------- removing things
+
+func _building_at_flag(fp: Vector2i) -> Variant:
+	for id in buildings:
+		if buildings[id].flag == fp:
+			return buildings[id]
+	return null
+
+
+# What a Remove tap at p would remove, or {} for nothing.
+func _remove_target(p: Vector2i) -> Dictionary:
+	if occ.get(p) == "building":
+		for id in buildings:
+			if buildings[id].pos == p:
+				if buildings[id].hq:
+					return {"kind": "hq"}
+				return {"kind": "building", "key": id, "label": "the " + TITLES[buildings[id].type]}
+	if flags.has(p):
+		if p == buildings[hq_id].flag:
+			return {"kind": "hq"}
+		var b = _building_at_flag(p)
+		var label = "this flag"
+		if b != null:
+			label = "this flag and the " + TITLES[b.type]
+		elif not flags[p].roads.is_empty():
+			label = "this flag and its roads"
+		return {"kind": "flag", "key": p, "label": label}
+	if occ.get(p) == "road":
+		return {"kind": "road", "key": _road_at(p), "label": "this road"}
+	return {}
+
+
+# First tap picks and highlights a target; a second tap on the same target removes it.
+func _try_remove(p: Vector2i) -> void:
+	var target = _remove_target(p)
+	if target.is_empty():
+		remove_pending = null
+		_toast("Nothing to remove there")
+		return
+	if target.kind == "hq":
+		remove_pending = null
+		_toast("The HQ can't be removed")
+		return
+	if remove_pending != null and remove_pending.kind == target.kind and remove_pending.key == target.key:
+		remove_pending = null
+		match target.kind:
+			"building":
+				_remove_building(buildings[target.key], true)
+			"flag":
+				_remove_flag(target.key)
+			"road":
+				_remove_road(roads[target.key])
+		_after_network_change()
+		_toast("Removed " + target.label)
+		return
+	target.time = 4.0
+	remove_pending = target
+	_toast("Tap again to remove " + target.label)
+
+
+# A good that will never arrive: its destination orders a replacement.
+func _lose_good(g: Dictionary) -> void:
+	if not buildings.has(g.dest):
+		return
+	var b = buildings[g.dest]
+	if b.hq:
+		return
+	b.incoming[g.type] = b.incoming.get(g.type, 0) - 1
+	if not b.built:
+		b.req[g.type] = b.req.get(g.type, 0) + 1
+
+
+func _remove_building(b: Dictionary, refund: bool) -> void:
+	# Goods on their way here go to the HQ instead.
+	for fp in flags:
+		for g in flags[fp].goods:
+			if g.dest == b.id:
+				g.dest = hq_id
+	for r in roads:
+		if r.hand != null and r.hand.dest == b.id:
+			r.hand.dest = hq_id
+	for f in fields.keys():
+		if fields[f].farm == b.id:
+			fields.erase(f)
+			occ.erase(f)
+	occ.erase(b.pos)
+	buildings.erase(b.id)
+	if refund:   # delivered building materials and stock are carried back to the HQ
+		for src in [b.have, b.stock]:
+			for t in src:
+				for i in src[t]:
+					_spawn_good(t, hq_id, b.flag)
+
+
+func _remove_road(r: Dictionary) -> void:
+	if r.hand != null:   # the carrier drops what it holds at the nearer flag
+		var end: Vector2i = r.a if r.t <= (r.path.size() - 1) / 2.0 else r.b
+		flags[end].goods.append(r.hand)
+		r.hand = null
+	for i in range(1, r.path.size() - 1):
+		occ.erase(r.path[i])
+	roads.erase(r)
+
+
+func _remove_flag(fp: Vector2i) -> void:
+	var b = _building_at_flag(fp)
+	if b != null:
+		_remove_building(b, false)
+	for r in roads.duplicate():
+		if r.a == fp or r.b == fp:
+			_remove_road(r)
+	for g in flags[fp].goods:
+		_lose_good(g)
+	flags.erase(fp)
+	occ.erase(fp)
+
+
+# Renumbers roads, relinks flags, reroutes waiting goods and repaints the roads.
+func _after_network_change() -> void:
+	for i in roads.size():
+		roads[i].id = i
+	for fp in flags:
+		flags[fp].roads = []
+	for r in roads:
+		flags[r.a].roads.append(r.id)
+		flags[r.b].roads.append(r.id)
+	_reroute_waiting_goods()
+	road_img.fill(Color(0, 0, 0, 0))
+	for r in roads:
+		art.paint_road(road_img, r.path)
+	road_tex.update(road_img)
+	if sel_flag != null and not flags.has(sel_flag):
+		sel_flag = null
 
 
 # Returns the id of the first road to take from flag a towards flag b, or -1.
@@ -754,6 +901,8 @@ func _tap(p: Vector2i) -> void:
 				_add_flag(p)
 		"road":
 			_try_road(p)
+		"remove":
+			_try_remove(p)
 		_:
 			if mode in BUILDING_TYPES:
 				_try_building(mode, p)
@@ -832,6 +981,10 @@ func _process(delta: float) -> void:
 		_flush_outputs()
 	msg_time -= delta
 	anim_t += delta
+	if remove_pending != null:
+		remove_pending.time -= delta / maxf(Engine.time_scale, 1.0)
+		if remove_pending.time <= 0.0:
+			remove_pending = null
 	_update_hud()
 	queue_redraw()
 
@@ -1287,6 +1440,19 @@ func _draw() -> void:
 				_spr("shadow_s", p + Vector2(0, 11))
 				_spr("rock_big" if rocks[it[2]] > 2 else "rock_small", p + Vector2(0, 10))
 
+	if remove_pending != null:
+		var tiles = []
+		match remove_pending.kind:
+			"building":
+				tiles = [buildings[remove_pending.key].pos]
+			"flag":
+				tiles = [remove_pending.key]
+			"road":
+				tiles = roads[remove_pending.key].path.slice(1, -1)
+		for t in tiles:
+			var tall = 24.0 if remove_pending.kind == "building" else 0.0   # cover the building, not just its tile
+			draw_rect(Rect2(_node_pos(t) - Vector2(16, 16 + tall), Vector2(32, 32 + tall)), Color(0.85, 0.2, 0.15, 0.4))
+			draw_texture_rect(art.tex["cursor_red"], Rect2(_node_pos(t) - Vector2(16, 16), Vector2(32, 32)), false)
 	for id in buildings:
 		var b = buildings[id]
 		if b.built and b.status in STATUS_SHOWN:

@@ -329,7 +329,9 @@ func build() -> void:
 	_add("scaffold", _scaffold())
 	_add("shadow_s", _shadow(14, 5))
 	_add("shadow_l", _shadow(24, 7))
-	_add("cursor", _cursor())
+	_add("cursor", _cursor("y"))
+	_add("cursor_red", _cursor("f"))
+	_add("remove_icon", _remove_icon())
 	_add("road_icon", _road_icon())
 
 
@@ -706,12 +708,22 @@ func _shadow(w: int, h: int) -> Image:
 	return img
 
 
-func _cursor() -> Image:
+func _cursor(ch: String) -> Image:
 	var img = Image.create(16, 16, false, Image.FORMAT_RGBA8)
 	for i in 5:
 		for c in [Vector2i(i, 0), Vector2i(0, i), Vector2i(15 - i, 0), Vector2i(15, i),
 				Vector2i(i, 15), Vector2i(0, 15 - i), Vector2i(15 - i, 15), Vector2i(15, 15 - i)]:
-			img.set_pixel(c.x, c.y, PAL["y"])
+			img.set_pixel(c.x, c.y, PAL[ch])
+	return img
+
+
+func _remove_icon() -> Image:
+	var img = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for i in range(2, 14):
+		for w in 2:
+			px(img, i + w - 1, i, "f")
+			px(img, 15 - i - w + 1, i, "f")
+	outline(img)
 	return img
 
 

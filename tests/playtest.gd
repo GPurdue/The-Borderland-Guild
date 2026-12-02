@@ -195,6 +195,37 @@ func farm_room(q: Vector2i) -> int:
 	return n
 
 
+# Taps a tile twice in Remove mode (centring the view on it first).
+func remove_at(p: Vector2i) -> void:
+	game.cam.position = game._node_pos(p)
+	game._clamp_cam()
+	await process_frame
+	await tap_node(p)
+	await tap_node(p)
+
+
+# Every road joins two flags that list it, and every good is heading to a real building.
+func network_ok() -> bool:
+	for r in game.roads:
+		if not game.flags.has(r.a) or not game.flags.has(r.b):
+			return false
+		if not r.id in game.flags[r.a].roads or not r.id in game.flags[r.b].roads:
+			return false
+		if r.hand != null and not game.buildings.has(r.hand.dest):
+			return false
+	for fp in game.flags:
+		for rid in game.flags[fp].roads:
+			if rid >= game.roads.size():
+				return false
+		for g in game.flags[fp].goods:
+			if not game.buildings.has(g.dest):
+				return false
+	for id in game.buildings:
+		if not game.flags.has(game.buildings[id].flag):
+			return false
+	return true
+
+
 func status() -> String:
 	var hq = game.buildings[game.hq_id]
 	var s = "HQ logs=%d planks=%d trees=%d saplings=%d roads=%d flags=%d |" % [
@@ -348,6 +379,36 @@ func _run() -> void:
 	game.cam.position = game._node_pos(building("forester").pos)
 	game._clamp_cam()
 	await shot("05_forest")
+
+	# 7. Removing things: two taps each. A building (its flag stays), a road, a flag with its
+	#    building, and the HQ (refused). Then the economy keeps running without errors.
+	await tap_button("remove")
+	var bakery = building("bakery")
+	if not bakery.is_empty():
+		var n_before = game.buildings.size()
+		await remove_at(bakery.pos)
+		check(game.buildings.size() == n_before - 1 and game.flags.has(bakery.flag), "removing the bakery keeps its flag")
+	var target_road = null
+	for r in game.roads:
+		if r.path.size() >= 3 and r.a != hq_flag and r.b != hq_flag:
+			target_road = r
+	if target_road != null:
+		var roads_n = game.roads.size()
+		await remove_at(target_road.path[1])
+		check(game.roads.size() == roads_n - 1, "removing a road")
+	var well = building("well")
+	if not well.is_empty():
+		var n_before = game.buildings.size()
+		await remove_at(well.flag)
+		check(not game.flags.has(well.flag) and game.buildings.size() == n_before - 1, "removing a flag removes its building")
+	var n_before_hq = game.buildings.size()
+	await remove_at(hq.pos)
+	check(game.buildings.size() == n_before_hq and game.buildings.has(game.hq_id), "the HQ can't be removed")
+	await tap_button("road")
+	await wait_game(40.0)
+	check(network_ok(), "roads, flags and goods are consistent after removals")
+	print("t=285s ", status())
+	await shot("06_after_removal")
 	finish()
 
 
