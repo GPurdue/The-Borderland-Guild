@@ -376,7 +376,7 @@ func build() -> void:
 	_add("tree_pine3", _conifer(11, 18, 3, FOLIAGE.larch, 3))
 	_add("tree_pine4", _column(7, 22, FOLIAGE.cypress, 3))
 	_add("tree_round1", _broadleaf(16, 17, [[6, 6, 4.5], [11, 5, 4.5], [8.5, 8, 5.5], [4, 9, 3.5], [13, 9, 3.5]], FOLIAGE.oak, false))
-	_add("tree_round2", _broadleaf(11, 18, [[5.5, 5, 4.0], [3.8, 8.5, 3.3], [7.2, 8.5, 3.3], [5.5, 11, 3.0]], FOLIAGE.birch, true))
+	_add("tree_round2", _broadleaf(11, 18, [[5.5, 5, 4.0], [3.8, 8.5, 3.3], [7.2, 8.5, 3.3], [5.5, 11, 3.0]], FOLIAGE.birch, false))
 	_add("tree_round3", _broadleaf(14, 16, [[7, 6, 5.5], [3.8, 8.5, 3.5], [10.2, 8.5, 3.5]], FOLIAGE.beech, false))
 	_add("tree_round4", _broadleaf(15, 16, [[5, 5, 4.0], [10, 6, 4.5], [7.5, 9, 5.0]], FOLIAGE.lime, false))
 	for i in SAPLING.size():
