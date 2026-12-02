@@ -1,17 +1,33 @@
 extends SceneTree
-# Plays the game through real input events (taps on buttons and the map) and saves screenshots.
+# Plays the game through real input events (taps on buttons and the map, a mouse drag and
+# scroll-wheel zoom), checks what happened, and saves screenshots.
+# Run: godot --resolution 540x960 -s tests/playtest.gd   (SHOT_DIR sets where screenshots go)
 
 var out_dir: String
 var game
+var failures = []
+
 
 func _initialize() -> void:
 	out_dir = OS.get_environment("SHOT_DIR")
 	if out_dir == "":
 		out_dir = ProjectSettings.globalize_path("user://")
 	var scene = load("res://main.tscn").instantiate()
+	scene.fixed_seed = int(OS.get_environment("MAP_SEED")) if OS.get_environment("MAP_SEED") != "" else 1
 	root.add_child(scene)
 	game = scene
 	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	print(("PASS " if ok else "FAIL ") + what)
+	if not ok:
+		failures.append(what)
+
+
+func send(ev: InputEvent) -> void:
+	root.push_input(ev)
+	await process_frame
 
 
 func tap_at(pos: Vector2) -> void:
@@ -20,13 +36,42 @@ func tap_at(pos: Vector2) -> void:
 	down.pressed = true
 	down.position = pos
 	down.global_position = pos
-	root.push_input(down)
-	await process_frame
+	await send(down)
 	var up = down.duplicate()
 	up.pressed = false
-	root.push_input(up)
+	await send(up)
 	await process_frame
-	await process_frame
+
+
+func drag(from: Vector2, to: Vector2) -> void:
+	var down = InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = from
+	await send(down)
+	var steps = 8
+	var last = from
+	for i in range(1, steps + 1):
+		var p = from.lerp(to, float(i) / steps)
+		var mv = InputEventMouseMotion.new()
+		mv.position = p
+		mv.relative = p - last
+		mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+		await send(mv)
+		last = p
+	var up = down.duplicate()
+	up.pressed = false
+	up.position = to
+	await send(up)
+
+
+func wheel(pos: Vector2, up: bool, times: int) -> void:
+	for i in times:
+		var ev = InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN
+		ev.pressed = true
+		ev.position = pos
+		await send(ev)
 
 
 func tap_button(key: String) -> void:
@@ -35,19 +80,37 @@ func tap_button(key: String) -> void:
 
 
 func tap_node(p: Vector2i) -> void:
-	await tap_at(game._node_pos(p))
+	var sp = game._world_to_screen(game._node_pos(p))
+	if game._over_ui(sp) or not Rect2(Vector2.ZERO, game._view_size()).has_point(sp):
+		print("note: node ", p, " is off screen at ", sp)
+	await tap_at(sp)
 
 
-func free_site(near: Vector2i, need_trees: bool) -> Vector2i:
-	for r in range(0, 8):
+func on_screen(p: Vector2i) -> bool:
+	var sp = game._world_to_screen(game._node_pos(p))
+	return Rect2(Vector2(10, 74), game._view_size() - Vector2(20, 172)).has_point(sp)
+
+
+# A free building spot (with a free door spot) close to `near`, visible on screen.
+# If reach_from is a flag, the door must also be reachable by a new road from it.
+func free_site(near: Vector2i, need_trees: bool, reach_from = null) -> Vector2i:
+	for r in range(1, 10):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
 				var p = near + Vector2i(dx, dy)
 				var f = p + Vector2i(0, 1)
-				if not game._in_bounds(p) or not game._in_bounds(f):
+				if not game._in_bounds(p) or not game._in_bounds(f) or not on_screen(f):
 					continue
-				if game.occ.has(p) or game.occ.has(f):
+				if game.occ.has(f) or game._build_problem(p) != "":
 					continue
+				if reach_from != null:
+					game.occ[p] = "building"   # the building itself will block that tile
+					var blocked = game._find_path(reach_from, f).is_empty()
+					game.occ.erase(p)
+					if blocked:
+						continue
 				if need_trees and game._nearest_tree(p, 2) == null:
 					continue
 				return p
@@ -68,56 +131,119 @@ func wait_game(seconds: float) -> void:
 
 func status() -> String:
 	var hq = game.buildings[game.hq_id]
-	var s = "HQ logs=%d planks=%d trees=%d |" % [hq.stock.get("log", 0), hq.stock.get("plank", 0), game.trees.size()]
+	var s = "HQ logs=%d planks=%d trees=%d saplings=%d roads=%d flags=%d |" % [
+		hq.stock.get("log", 0), hq.stock.get("plank", 0), game.trees.size(),
+		game.saplings.size(), game.roads.size(), game.flags.size()]
 	for id in game.buildings:
 		var b = game.buildings[id]
-		if b.hq:
-			continue
-		s += " %s built=%s status=%s have=%s stock=%s;" % [b.type, b.built, b.status, b.have, b.stock]
+		if not b.hq:
+			s += " %s built=%s %s;" % [b.type, b.built, b.status]
 	return s
+
+
+func building(type: String) -> Dictionary:
+	for id in game.buildings:
+		if game.buildings[id].type == type:
+			return game.buildings[id]
+	return {}
 
 
 func _run() -> void:
 	await process_frame
 	await process_frame
 	await shot("01_start")
+	var hq = game.buildings[game.hq_id]
+	var hq_flag: Vector2i = hq.flag
 
-	# Woodcutter near the forest, then a road to it from the HQ flag.
+	# 1. Woodcutter in the nearest forest, with a road from the HQ.
 	await tap_button("woodcutter")
-	var wc = free_site(Vector2i(7, 7), true)
-	print("woodcutter at ", wc)
+	var wc = free_site(hq.pos + Vector2i(0, 5), true, hq_flag)
 	await tap_node(wc)
+	check(building("woodcutter").size() > 0, "woodcutter placed at %s" % wc)
 	await tap_button("road")
-	var hq_flag = game.buildings[game.hq_id].flag
 	await tap_node(hq_flag)
 	await tap_node(wc + Vector2i(0, 1))
-	print("roads after first road: ", game.roads.size())
-	await shot("02_woodcutter_and_road")
+	check(game.roads.size() == 1, "road from HQ to woodcutter")
+	if game.roads.is_empty():
+		finish()
+		return
 
-	# Speed x6.
-	await tap_button("speed")
-	await tap_button("speed")
-	print("time scale ", Engine.time_scale)
+	# 2. Split that road with a flag in the middle.
+	var road0: Array = game.roads[0].path
+	var flags_before = game.flags.size()
+	if road0.size() >= 3:
+		await tap_button("flag")
+		await tap_node(road0[road0.size() / 2])
+		check(game.roads.size() == 2 and game.flags.size() == flags_before + 1, "flag splits the road in two")
+	else:
+		print("note: road too short to split (%d tiles)" % road0.size())
 
-	await wait_game(5.0)
-	await shot("03_delivering")
-	print("t=5s  ", status())
+	# 3. Forester next to the woodcutter, joined to the nearest point on the existing road
+	#    (tapping a road in Road mode puts a flag there).
+	await tap_button("forester")
+	var fo = free_site(wc + Vector2i(2, 0), false)
+	await tap_node(fo)
+	check(building("forester").size() > 0, "forester placed at %s" % fo)
+	var fo_flag = fo + Vector2i(0, 1)
+	var join = Vector2i(-1, -1)
+	for q in game.occ:
+		if game.occ[q] == "road" and (join.x < 0 or Vector2(q).distance_to(Vector2(fo_flag)) < Vector2(join).distance_to(Vector2(fo_flag))):
+			join = q
+	var roads_before = game.roads.size()
+	await tap_button("road")
+	await tap_node(fo_flag)
+	await tap_node(join)
+	check(game.flags.has(join) and game.roads.size() == roads_before + 2, "road from forester joins the road at %s" % join)
+	var roads_after_forester = game.roads.size()
 
-	# Sawmill to the side, with its own road from the HQ flag.
+	# 4. Sawmill beside the HQ.
 	await tap_button("sawmill")
-	var sm = free_site(Vector2i(3, 2), false)
-	print("sawmill at ", sm)
+	var sm = free_site(hq.pos + Vector2i(-3, 0), false, hq_flag)
 	await tap_node(sm)
 	await tap_button("road")
 	await tap_node(hq_flag)
 	await tap_node(sm + Vector2i(0, 1))
-	print("roads: ", game.roads.size())
+	check(game.roads.size() == roads_after_forester + 1, "road from HQ to sawmill")
+	await shot("02_built")
 
-	await wait_game(30.0)
-	await shot("04_sawmill_running")
-	print("t=35s ", status())
+	# Speed x6.
+	await tap_button("speed")
+	await tap_button("speed")
 
-	await wait_game(60.0)
-	await shot("05_later")
-	print("t=95s ", status())
-	quit()
+	await wait_game(45.0)
+	print("t=45s  ", status())
+	check(building("woodcutter").built and building("forester").built and building("sawmill").built, "all three buildings finished")
+	await shot("03_running")
+
+	# 5. Pan and zoom with the mouse.
+	var cam_before: Vector2 = game.cam.position
+	await drag(Vector2(270, 500), Vector2(150, 380))
+	check(game.cam.position.distance_to(cam_before) > 50.0, "dragging pans the map (moved %.0f px)" % game.cam.position.distance_to(cam_before))
+	var zoom_before: float = game.cam.zoom.x
+	await wheel(Vector2(270, 480), false, 6)
+	check(game.cam.zoom.x < zoom_before, "scrolling zooms out (%.2f -> %.2f)" % [zoom_before, game.cam.zoom.x])
+	await shot("04_zoomed_out")
+	var tapped_flags = game.flags.size()
+	await tap_button("flag")
+	await drag(Vector2(270, 500), Vector2(300, 520))
+	check(game.flags.size() == tapped_flags, "a drag does not place anything")
+
+	# 6. Let the economy run: saplings get planted and grow, the woodcutter keeps chopping.
+	await wait_game(200.0)
+	print("t=245s ", status())
+	var grown_near = 0
+	for t in game.trees:
+		if game._dist(t, building("forester").pos) <= game.FOREST_RADIUS:
+			grown_near += 1
+	check(game.saplings.size() > 0 or grown_near > 0, "forester planted trees (%d saplings, %d trees in range)" % [game.saplings.size(), grown_near])
+	check(building("woodcutter").status != "no trees", "woodcutter still has trees after 245s (%s)" % building("woodcutter").status)
+	await wheel(Vector2(270, 480), true, 6)
+	game.cam.position = game._node_pos(building("forester").pos)
+	game._clamp_cam()
+	await shot("05_forest")
+	finish()
+
+
+func finish() -> void:
+	print("RESULT: ", "all checks passed" if failures.is_empty() else "%d failed: %s" % [failures.size(), failures])
+	quit(0 if failures.is_empty() else 1)
