@@ -223,7 +223,7 @@ const FLAG = [
 		"k......",
 		"k......",
 		"k......",
-		"kk.....",
+		"k......",
 	],
 	[
 		"k......",
@@ -235,7 +235,7 @@ const FLAG = [
 		"k......",
 		"k......",
 		"k......",
-		"kk.....",
+		"k......",
 	],
 ]
 
@@ -412,7 +412,12 @@ func build() -> void:
 	look[3] = "..kkh.."
 	_add("rest_look", grid(look))
 	for i in FLAG.size():
-		_add("flag%d" % i, grid(FLAG[i]))
+		var fl = grid(FLAG[i])
+		# A soft shadow cast to the right of the pole's foot.
+		fl.set_pixel(1, 9, Color(0.05, 0.08, 0.04, 0.4))
+		fl.set_pixel(2, 9, Color(0.05, 0.08, 0.04, 0.3))
+		fl.set_pixel(3, 9, Color(0.05, 0.08, 0.04, 0.15))
+		_add("flag%d" % i, fl)
 	_add("log", grid(LOG))
 	_add("plank", grid(PLANK))
 	for name in ["stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations", "pond"]:
