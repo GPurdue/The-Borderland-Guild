@@ -17,11 +17,11 @@ const DIRS = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 const BUILD_TIME = 6.0
 const CHOP_TIME = 6.0
-# The woodcutter reaches further than the forester plants, so a woodcutter within two tiles of a
-# forester can reach every tree it plants (otherwise the forester can fill up its far side and stop).
-const WOOD_RADIUS = 5
-const FOREST_RADIUS = 3
-const FOREST_MAX = 10      # a forester stops planting when this many trees and saplings are in range
+# The woodcutter reaches further than the forester plants, so a woodcutter next to a forester
+# can reach every tree it plants (otherwise the forester can fill up its far side and stop).
+const WOOD_RADIUS = 6
+const FOREST_RADIUS = 5
+const FOREST_MAX = 20      # a forester stops planting when this many trees and saplings are in range
 const PLANT_TIME = 7.0
 const GROW_TIME = 30.0
 
