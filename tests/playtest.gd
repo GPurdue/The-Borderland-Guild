@@ -257,6 +257,7 @@ func _run() -> void:
 	var wc = free_site(hq.pos + Vector2i(0, 5), true, hq_flag)
 	await tap_node(wc)
 	check(building("woodcutter").size() > 0, "woodcutter placed at %s" % wc)
+	check(game.sel_building == building("woodcutter").get("id", -2), "a new woodcutter shows its working area")
 	await tap_button("road")
 	await tap_node(hq_flag)
 	await tap_node(wc + Vector2i(0, 1))
@@ -349,6 +350,17 @@ func _run() -> void:
 	print("t=45s  ", status())
 	check(building("woodcutter").get("built", false) and building("forester").get("built", false) and building("sawmill").get("built", false), "all three buildings finished")
 	await shot("03_running")
+
+	# 4b. Tapping a building shows the area it works; tapping it again hides it.
+	await tap_button("road")
+	await tap_node(wc)
+	check(game.sel_building == building("woodcutter").id and game.msg.begins_with("Woodcutter"), "tapping the woodcutter selects it (%s)" % game.msg)
+	await shot("03b_woodcutter_area")
+	await tap_node(fo)
+	check(game.sel_building == building("forester").id and game.roads.size() >= roads_after_forester, "tapping the forester selects it instead")
+	await shot("03c_forester_area")
+	await tap_node(fo)
+	check(game.sel_building == -1, "tapping it again hides the area")
 
 	# 5. Pan and zoom with the mouse.
 	var cam_before: Vector2 = game.cam.position

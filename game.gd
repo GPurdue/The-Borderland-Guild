@@ -48,6 +48,12 @@ const TITLES = {
 	"woodcutter": "Woodcutter", "forester": "Forester", "sawmill": "Sawmill", "quarry": "Quarry",
 	"well": "Well", "farm": "Farm", "mill": "Mill", "bakery": "Bakery",
 }
+# Buildings that work the land around them: how far they reach (in tiles) and what they do there.
+const AREAS = {"woodcutter": WOOD_RADIUS, "forester": FOREST_RADIUS, "quarry": QUARRY_RADIUS, "farm": FARM_RADIUS}
+const AREA_TEXT = {
+	"woodcutter": "fells trees in the marked area", "forester": "plants trees in the marked area",
+	"quarry": "cuts rocks in the marked area", "farm": "sows fields in the marked area",
+}
 const BLURBS = {
 	"woodcutter": "build near trees", "forester": "plants trees around it",
 	"sawmill": "logs into planks", "quarry": "cuts stone, eats bread",
@@ -97,6 +103,7 @@ var next_id = 1
 var hq_id = 0
 var mode = "road"
 var sel_flag = null
+var sel_building = -1   # id of the building whose details are shown
 var msg = ""
 var msg_time = 0.0
 var buttons = {}
@@ -403,6 +410,7 @@ func _on_btn(key: String) -> void:
 func _set_mode(key: String) -> void:
 	mode = key
 	sel_flag = null
+	sel_building = -1
 	remove_pending = null
 	var selected = {}
 	for k in buttons:
@@ -891,6 +899,10 @@ func _tap_screen(sp: Vector2) -> void:
 
 
 func _tap(p: Vector2i) -> void:
+	if mode != "remove" and occ.get(p) == "building":
+		_select_building(p)
+		return
+	sel_building = -1
 	match mode:
 		"flag":
 			if occ.get(p) == "road":
@@ -962,7 +974,40 @@ func _try_building(type: String, p: Vector2i) -> void:
 	var f = p + Vector2i(0, 1)
 	if occ.get(f) == "road":
 		_split_road(f)   # the door flag goes on the road, connecting the building
-	_add_building(type, p, false)
+	var b = _add_building(type, p, false)
+	if type in AREAS:
+		sel_building = b.id   # show the new building's working area straight away
+
+
+func _select_building(p: Vector2i) -> void:
+	for id in buildings:
+		var b = buildings[id]
+		if b.pos == p:
+			if sel_building == id:
+				sel_building = -1
+				return
+			sel_building = id
+			var title = "Headquarters" if b.hq else TITLES[b.type]
+			var what = "stores the guild's goods" if b.hq else AREA_TEXT.get(b.type, BLURBS[b.type])
+			_toast("%s: %s%s" % [title, what, "" if b.built else " (being built)"])
+			return
+
+
+# The selected building's working area: a tint on the ground, and (on_top) its border and a frame
+# round the building, drawn over trees so they stay visible.
+func _draw_area(b: Dictionary, on_top: bool) -> void:
+	if b.type in AREAS:
+		var r = AREAS[b.type]
+		var lo = Vector2i(maxi(b.pos.x - r, 0), maxi(b.pos.y - r, 0))
+		var hi = Vector2i(mini(b.pos.x + r, GW - 1), mini(b.pos.y + r, GH - 1))
+		var rect = Rect2(_node_pos(lo) - Vector2(CELL, CELL) / 2.0, Vector2(hi - lo + Vector2i.ONE) * CELL)
+		if on_top:
+			draw_rect(rect.grow(-2.0), UI_GOLD, false, 4.0)
+		else:
+			draw_rect(rect, Color(1.0, 0.88, 0.35, 0.32))
+	if on_top:
+		var c = _node_pos(b.pos)
+		draw_rect(Rect2(c - Vector2(18, 42), Vector2(36, 60)), Color.WHITE, false, 2.0)
 
 
 # ---------------------------------------------------------------- simulation
@@ -1400,6 +1445,8 @@ func _draw() -> void:
 		var stage = 0 if age < FIELD_TIME * 0.25 else (1 if age < FIELD_TIME else 2)
 		draw_texture_rect(art.tex["field%d" % stage], Rect2(_node_pos(f) - Vector2(16, 16), Vector2(32, 32)), false)
 	draw_texture_rect(road_tex, map_rect, false)
+	if buildings.has(sel_building):
+		_draw_area(buildings[sel_building], false)
 	if sel_flag != null:
 		var c = _node_pos(sel_flag)
 		var pulse = 2.0 * (int(anim_t * 4.0) % 2)
@@ -1453,6 +1500,8 @@ func _draw() -> void:
 			var tall = 24.0 if remove_pending.kind == "building" else 0.0   # cover the building, not just its tile
 			draw_rect(Rect2(_node_pos(t) - Vector2(16, 16 + tall), Vector2(32, 32 + tall)), Color(0.85, 0.2, 0.15, 0.4))
 			draw_texture_rect(art.tex["cursor_red"], Rect2(_node_pos(t) - Vector2(16, 16), Vector2(32, 32)), false)
+	if buildings.has(sel_building):
+		_draw_area(buildings[sel_building], true)
 	for id in buildings:
 		var b = buildings[id]
 		if b.built and b.status in STATUS_SHOWN:
