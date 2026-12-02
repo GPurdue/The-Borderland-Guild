@@ -728,27 +728,58 @@ func _hammer() -> Image:
 	return img
 
 
+# A boulder half sunk in the ground: a lumpy dome on a flat base, darker where it meets the
+# earth, with grass tufts growing up over its foot. Big ones get a smaller stone beside them.
 func _rock(w: int, h: int, seed_n: int) -> Image:
 	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_n
-	for y in h:
-		for x in w:
-			var dx = (x + 0.5 - w / 2.0) / (w / 2.0)
-			var dy = (y + 0.5 - h * 0.6) / (h * 0.6)
-			if dx * dx + dy * dy > 1.0 or (y < h * 0.25 and absf(dx) > 0.6):
-				continue
-			var shade = dx * 0.6 + dy * 0.8
-			var ch = "S" if shade < -0.45 else ("s" if shade < 0.35 else "d")
-			if rng.randf() < 0.08:
-				ch = "d" if ch != "d" else "s"
-			px(img, x + 1, y + 1, ch)
+	var base = h   # the ground line (image row), just above the outline row
+	_dome(img, rng, (w + 2) * (0.42 if w > 13 else 0.5), w * (0.82 if w > 13 else 1.0), h, base)
+	if w > 13:
+		_dome(img, rng, w * 0.78, w * 0.42, h * 0.55, base)
 	for i in 2:   # cracks
-		var x = 3 + rng.randi() % maxi(1, w - 6)
+		var x = 3 + rng.randi() % maxi(1, w - 8)
 		for t in 3:
-			px(img, x + t, h / 2 + t - 1, "d")
+			if img.get_pixel(x + t, h / 2 + t - 1).a > 0.0:
+				px(img, x + t, h / 2 + t - 1, "d")
 	outline(img)
+	# Grass over the foot of the stone, so it sits in the ground rather than on it.
+	var foot = []
+	for x in range(0, w + 2):
+		if img.get_pixel(x, base).a > 0.0:
+			foot.append(x)
+	var spots = [foot[1], foot[foot.size() / 2 + rng.randi_range(-2, 2)], foot[foot.size() - 2]]
+	for x in spots:
+		# A little clump: dark blades either side, a light one up the middle.
+		px(img, x - 1, base + 1, "g")
+		px(img, x - 1, base, "G")
+		px(img, x, base + 1, "G")
+		px(img, x, base, "l")
+		px(img, x, base - 1, "l")
+		px(img, x + 1, base + 1, "g")
+		px(img, x + 1, base, "G")
 	return img
+
+
+# One lumpy dome of stone, centred at cx, standing on row `base`.
+func _dome(img: Image, rng: RandomNumberGenerator, cx: float, w: float, h: float, base: int) -> void:
+	var phase = rng.randf() * TAU
+	for y in range(maxi(0, base - int(ceil(h))), base + 1):
+		for x in img.get_width():
+			var dx = (x + 0.5 - cx) / (w / 2.0)
+			var dy = (y + 0.5 - (base + 1)) / h
+			var ang = atan2(dy, dx)
+			var lump = 1.0 + 0.09 * sin(ang * 3.0 + phase) + 0.05 * sin(ang * 7.0 + phase * 2.0)
+			if dx * dx + dy * dy > lump * lump:
+				continue
+			var shade = dx * 0.65 + dy * 0.75
+			var ch = "S" if shade < -0.5 else ("s" if shade < 0.3 else "d")
+			if y >= base - 1:
+				ch = "d"   # damp, shaded foot
+			elif rng.randf() < 0.07:
+				ch = "d" if ch != "d" else "s"
+			px(img, x, y, ch)
 
 
 # A wheat field tile: 0 ploughed, 1 green shoots, 2 ripe.
