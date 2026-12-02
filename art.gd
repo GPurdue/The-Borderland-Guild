@@ -354,6 +354,8 @@ func build() -> void:
 		_add("mill_sails%d" % f, _mill_sails(f * PI / 8.0))
 	_add("build_icon", _hammer())
 	_add("hourglass", grid(HOURGLASS))
+	# The "makes" arrow on build buttons.
+	_add("arrow", grid(["....y..", "....yy.", "yyyyyyy", "....yy.", "....y.."]))
 	_add("hq", _hq())
 	_add("woodcutter", _house("r", "R", "q", true, func(img): blit(img, grid(LOG_PILE), 17, 17)))
 	_add("forester", _house("e", "E", "t", false, func(img): blit(img, grid(FENCED_SPROUT), 17, 16)))

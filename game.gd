@@ -33,7 +33,15 @@ const ZOOM_START = 1.5
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
 const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread"]
-const BUILDING_TYPES = ["woodcutter", "forester", "sawmill", "quarry", "well", "farm", "mill", "bakery"]
+# In the order they are needed: wood first, then the food chain, then the quarry (its workers eat bread).
+const BUILDING_TYPES = ["woodcutter", "sawmill", "forester", "farm", "well", "mill", "bakery", "quarry"]
+# What each building takes in and gives out, shown as icons on its build button.
+const CHAINS = {
+	"woodcutter": [["tree_round"], ["log"]], "sawmill": [["log"], ["plank"]],
+	"forester": [[], ["sapling2"]], "farm": [[], ["wheat"]], "well": [[], ["water"]],
+	"mill": [["wheat"], ["flour"]], "bakery": [["flour", "water"], ["bread"]],
+	"quarry": [["rock_small", "bread"], ["stone"]],
+}
 const COSTS = {
 	"woodcutter": {"plank": 2},
 	"forester": {"plank": 2},
@@ -300,7 +308,7 @@ func _build_ui() -> void:
 	build_panel.anchor_right = 1.0
 	build_panel.anchor_top = 1.0
 	build_panel.anchor_bottom = 1.0
-	build_panel.offset_top = -BOTTOM_BAR - 214
+	build_panel.offset_top = -BOTTOM_BAR - 300
 	build_panel.offset_bottom = -BOTTOM_BAR
 	build_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # extra height goes up, not over the bar
 	build_panel.visible = false
@@ -310,13 +318,73 @@ func _build_ui() -> void:
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
 	build_panel.add_child(grid)
+	var pic_h = 0
 	for t in BUILDING_TYPES:
-		var btn = _icon_button("%s\n%s" % [TITLES[t], _cost_short(t)], art.scaled(t, 2))
-		btn.add_theme_font_size_override("font_size", 12)
-		btn.custom_minimum_size = Vector2(0, 92)
+		pic_h = maxi(pic_h, art.imgs[t].get_height() * 2)
+	for t in BUILDING_TYPES:
+		var btn = _build_button(t, pic_h)
 		btn.pressed.connect(_choose_building.bind(t))
 		grid.add_child(btn)
 		build_buttons[t] = btn
+
+
+# A build menu button: the building, its name, what goes in and comes out, and its cost.
+func _build_button(t: String, pic_h: int) -> Button:
+	var btn = _icon_button("", null)
+	btn.custom_minimum_size = Vector2(0, 136)
+	var box = VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_top = 4
+	box.offset_bottom = -4
+	box.add_theme_constant_override("separation", 3)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(box)
+	var pic = TextureRect.new()
+	pic.texture = art.scaled(t, 2)
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	pic.custom_minimum_size = Vector2(0, pic_h)   # same height for all, so the rows line up
+	box.add_child(pic)
+	box.add_child(_small_label(TITLES[t], 13, UI_GOLD))
+	var chain = HBoxContainer.new()
+	chain.alignment = BoxContainer.ALIGNMENT_CENTER
+	chain.add_theme_constant_override("separation", 2)
+	chain.custom_minimum_size = Vector2(0, 22)
+	for n in CHAINS[t][0]:
+		chain.add_child(_chain_icon(n))
+	chain.add_child(_chain_icon("arrow"))
+	for n in CHAINS[t][1]:
+		chain.add_child(_chain_icon(n))
+	box.add_child(chain)
+	var cost = HBoxContainer.new()
+	cost.alignment = BoxContainer.ALIGNMENT_CENTER
+	cost.add_theme_constant_override("separation", 2)
+	cost.add_child(_small_label("Cost", 11, UI_TEXT))
+	for g in COSTS[t]:
+		cost.add_child(_small_label(" %d" % COSTS[t][g], 13, UI_TEXT))
+		cost.add_child(_chain_icon(g))
+	box.add_child(cost)
+	for row in [box, chain, cost]:
+		for c in row.get_children():
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return btn
+
+
+# Goods icons are drawn at 2x; big scenery (trees, rocks) at 1x so they fit beside them.
+func _chain_icon(n: String) -> TextureRect:
+	var tr = TextureRect.new()
+	tr.texture = art.scaled(n, 1 if n in ["tree_round", "rock_small"] else 2)
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return tr
+
+
+func _small_label(text: String, size: int, color: Color) -> Label:
+	var l = Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
 
 
 func _icon_button(text: String, icon: Texture2D) -> Button:
@@ -329,13 +397,6 @@ func _icon_button(text: String, icon: Texture2D) -> Button:
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	return btn
-
-
-func _cost_short(t: String) -> String:
-	var parts = []
-	for g in COSTS[t]:
-		parts.append("%d %s" % [COSTS[t][g], {"plank": "pl", "log": "log", "stone": "st"}[g]])
-	return " ".join(parts)
 
 
 func _cost_long(t: String) -> String:
