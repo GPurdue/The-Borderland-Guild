@@ -123,6 +123,38 @@ const SAPLING = [
 	],
 ]
 
+# Walking with a load held up on both hands.
+const CARRIER_CARRY = [
+	[
+		".k.....k.",
+		"khk...khk",
+		"kckkkkkck",
+		"kcknnnkck",
+		"kckhhhkck",
+		"kcckhkcck",
+		".kccCcck.",
+		"..kcCck..",
+		"..kcCck..",
+		"..kCkCk..",
+		"..kC.Ck..",
+		".kk...kk.",
+	],
+	[
+		".k.....k.",
+		"khk...khk",
+		"kckkkkkck",
+		"kcknnnkck",
+		"kckhhhkck",
+		"kcckhkcck",
+		".kccCcck.",
+		"..kcCck..",
+		"..kcCck..",
+		"...kCk...",
+		"...kCk...",
+		"...kkk...",
+	],
+]
+
 const CARRIER = [
 	[
 		"..kkk..",
@@ -301,6 +333,8 @@ func build() -> void:
 		_add("sapling%d" % i, grid(SAPLING[i]))
 	for i in CARRIER.size():
 		_add("carrier%d" % i, grid(CARRIER[i]))
+	for i in CARRIER_CARRY.size():
+		_add("carry%d" % i, grid(CARRIER_CARRY[i]))
 	for i in FLAG.size():
 		_add("flag%d" % i, grid(FLAG[i]))
 	_add("log", grid(LOG))

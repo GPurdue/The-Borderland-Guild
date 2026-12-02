@@ -1503,6 +1503,8 @@ func _draw_carrier(r: Dictionary) -> void:
 	var frame = int(r.t * 4.0) % 2 if moving else 1
 	var foot = p + Vector2(0, 7)
 	_spr("shadow_s", foot + Vector2(0, 2))
-	_spr("carrier%d" % frame, foot)
 	if r.hand != null:
-		_spr(r.hand.type, foot + Vector2(0, -22))
+		_spr("carry%d" % frame, foot)
+		_spr(r.hand.type, foot + Vector2(0, -24))
+	else:
+		_spr("carrier%d" % frame, foot)
