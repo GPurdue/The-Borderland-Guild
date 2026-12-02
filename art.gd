@@ -1085,48 +1085,79 @@ func paint_road(img: Image, path: Array) -> void:
 				img.set_pixel(q.x, q.y, DIRT_EDGE)
 
 
-# Paints ponds (a set of tile positions) into the ground image: rounded outer corners,
-# a lighter rim, a few ripples, and a dark muddy bank round the edge.
+# Paints ponds (a set of tile positions) into the ground image. The shoreline is a smooth
+# blob around the water tiles (each tile adds a soft round "metaball"; a little ripple noise
+# makes it wander), so ponds look natural while staying on their own tiles. Water is darker
+# away from the shore, the bank is dark mud, and reeds grow in places along it.
 func paint_water(img: Image, tiles: Dictionary) -> void:
-	var deep = Color("3b6fa8")
-	var rim = Color("6fa3d6")
-	var ripple = Color("8fc1e8")
-	var bank = Color("3d3020")
-	var wet = {}
-	for t in tiles:
-		for ly in TILE:
-			for lx in TILE:
-				if _water_px(tiles, t, lx, ly):
-					wet[Vector2i(t.x * TILE + lx, t.y * TILE + ly)] = true
 	var w = img.get_width()
 	var h = img.get_height()
-	for p in wet:
-		var edge = false
-		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
-			if not wet.has(p + d):
-				edge = true
-		var n = _hash(p.x, p.y) % 71
-		img.set_pixel(p.x, p.y, rim if edge else (ripple if n == 0 else deep))
-		if not edge and n == 1 and wet.has(p + Vector2i(1, 0)) and p.x + 1 < w:
-			img.set_pixel(p.x, p.y, ripple)
+	var sigma2 = 0.75 * 0.75 * TILE * TILE
+	var area = {}   # tiles to evaluate: the water tiles and their neighbours
+	for t in tiles:
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				area[t + Vector2i(dx, dy)] = true
+	var wet = {}
+	for t in area:
+		for ly in TILE:
+			for lx in TILE:
+				var x = t.x * TILE + lx
+				var y = t.y * TILE + ly
+				if x < 0 or y < 0 or x >= w or y >= h:
+					continue
+				var f = 0.0
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						var n = t + Vector2i(dx, dy)
+						if tiles.has(n):
+							var cx = n.x * TILE + TILE / 2.0
+							var cy = n.y * TILE + TILE / 2.0
+							f += exp(-((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / sigma2)
+				f += 0.12 * sin(x * 0.31 + y * 0.07) * sin(y * 0.27 - x * 0.05)
+				if f > 0.75:
+					wet[Vector2i(x, y)] = true
+	# Distance from the shore, for shallow and deep water.
+	var depth = {}
+	var queue = []
 	for p in wet:
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if not wet.has(p + d):
+				depth[p] = 0
+				queue.append(p)
+				break
+	var qi = 0
+	while qi < queue.size():
+		var p = queue[qi]
+		qi += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var q = p + d
-			if q.x >= 0 and q.y >= 0 and q.x < w and q.y < h and not wet.has(q):
-				img.set_pixel(q.x, q.y, bank)
-
-
-func _water_px(tiles: Dictionary, t: Vector2i, lx: int, ly: int) -> bool:
-	var r = 6.0
-	for c in [[-1, -1], [1, -1], [-1, 1], [1, 1]]:
-		var sx = c[0]
-		var sy = c[1]
-		var cx = lx if sx < 0 else TILE - 1 - lx
-		var cy = ly if sy < 0 else TILE - 1 - ly
-		if cx < r and cy < r and not tiles.has(t + Vector2i(sx, 0)) and not tiles.has(t + Vector2i(0, sy)):
-			if Vector2(r - cx - 0.5, r - cy - 0.5).length() > r:
-				return false
-	return true
+			if wet.has(q) and not depth.has(q):
+				depth[q] = depth[p] + 1
+				queue.append(q)
+	var shades = [Color("86bde4"), Color("5f97cd"), Color("5f97cd"), Color("4b80ba"), Color("4b80ba"), Color("4b80ba")]
+	var deep = Color("3c6ca6")
+	var ripple = Color("7fb2dd")
+	for p in wet:
+		var dp = depth.get(p, 9)
+		var c = shades[dp] if dp < shades.size() else deep
+		if dp >= 4 and _hash(p.x / 3, p.y) % 37 == 0:
+			c = ripple   # short horizontal glints on open water
+		img.set_pixel(p.x, p.y, c)
+	var bank = Color("3d3020")
+	var reeds = [Color("2f6b34"), Color("3f8a3c"), Color("6db85a")]
+	for p in wet:
+		if depth.get(p, 9) != 0:
+			continue
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q = p + d
+			if q.x < 0 or q.y < 0 or q.x >= w or q.y >= h or wet.has(q):
+				continue
+			img.set_pixel(q.x, q.y, bank)
+			if _hash(q.x, q.y * 3) % 19 == 0:
+				for k in range(1, 4 + _hash(q.y, q.x) % 2):   # a reed growing up from the bank
+					if q.y - k >= 0:
+						img.set_pixel(q.x, q.y - k, reeds[mini(k - 1, 2)])
 
 
 func _mark(set: Dictionary, x0: int, y0: int, x1: int, y1: int) -> void:

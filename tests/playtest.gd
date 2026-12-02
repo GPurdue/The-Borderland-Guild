@@ -190,6 +190,22 @@ func trees_near(p: Vector2i, r: int) -> int:
 	return n
 
 
+# Trees in the hunter's range that no woodcutter can reach (so they won't be felled).
+func wild_trees_near(p: Vector2i) -> int:
+	var n = 0
+	for t in game.trees:
+		if game._dist(t, p) > game.HUNT_RADIUS:
+			continue
+		var safe = true
+		for id in game.buildings:
+			var b = game.buildings[id]
+			if b.type == "woodcutter" and game._dist(t, b.pos) <= game.WOOD_RADIUS:
+				safe = false
+		if safe:
+			n += 1
+	return n
+
+
 func shot(name: String) -> void:
 	await process_frame
 	await process_frame
@@ -341,7 +357,7 @@ func _run() -> void:
 		["mill", hq_tile + Vector2i(-4, -2), 5, func(_q): return true],
 		["bakery", hq_tile + Vector2i(4, 3), 5, func(_q): return true],
 		["fisher", nearest_water(hq_tile), 4, func(q): return game._water_near(q, game.FISH_RADIUS - 1)],
-		["hunter", hq_tile + Vector2i(0, 6), 6, func(q): return trees_near(q, game.HUNT_RADIUS) >= game.HUNT_MIN_TREES + 4],
+		["hunter", hq_tile + Vector2i(0, 6), 8, func(q): return wild_trees_near(q) >= game.HUNT_MIN_TREES + 2],
 		["smokehouse", hq_tile + Vector2i(-4, 3), 5, func(_q): return true],
 	]
 	for c in chain:

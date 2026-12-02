@@ -457,19 +457,27 @@ func _make_trees() -> void:
 
 
 # Ponds for fishers: one always a short walk from the HQ, and a few more about the map.
+# Each is a wobbly oval; a tile is water when its centre falls inside it.
 func _make_ponds() -> void:
 	var side = 1.0 if randf() < 0.5 else -1.0
 	var centers = [Vector2(HQ_POS) + Vector2(randf_range(5.5, 7.0) * side, randf_range(-2.0, 2.0))]
-	for i in 3:
-		centers.append(Vector2(randf_range(4, GW - 5), randf_range(4, GH - 5)))
+	while centers.size() < 4:   # the others keep clear of the HQ, its forest and its rocks
+		var c = Vector2(randf_range(4, GW - 5), randf_range(4, GH - 5))
+		if c.distance_to(Vector2(HQ_POS)) >= 10.0:
+			centers.append(c)
 	for c in centers:
-		var r = randf_range(1.6, 2.5)
-		for dy in range(-3, 4):
-			for dx in range(-3, 4):
+		var r = randf_range(1.7, 2.7)
+		var stretch = randf_range(0.75, 1.3)   # wider or taller ovals
+		var p1 = randf() * TAU
+		var p2 = randf() * TAU
+		for dy in range(-4, 5):
+			for dx in range(-4, 5):
 				var p = Vector2i(roundi(c.x) + dx, roundi(c.y) + dy)
 				if p.x < 1 or p.y < 1 or p.x > GW - 2 or p.y > GH - 2 or occ.has(p):
 					continue
-				if Vector2(dx * 0.9, dy * 1.1).length() + randf_range(-0.35, 0.35) > r:
+				var d = (Vector2(p) - c) * Vector2(1.0 / stretch, stretch)
+				var ang = d.angle()
+				if d.length() > r * (1.0 + 0.16 * sin(2.0 * ang + p1) + 0.1 * sin(3.0 * ang + p2)):
 					continue
 				if Vector2(p).distance_to(Vector2(HQ_POS)) < 4.0:
 					continue
