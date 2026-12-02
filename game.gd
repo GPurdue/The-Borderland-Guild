@@ -549,8 +549,12 @@ func _try_road(p: Vector2i) -> void:
 		sel_flag = null
 		return
 	var path = _find_path(sel_flag, p)
+	var direct = absi(p.x - sel_flag.x) + absi(p.y - sel_flag.y)
 	if path.is_empty():
 		_toast("No free route between those flags")
+	elif path.size() - 1 > maxi(direct * 2, direct + 4):
+		# Long detours wall things in by accident; make the player choose a closer join.
+		_toast("Too far round. Join a closer flag or road")
 	else:
 		_add_road(path)
 	sel_flag = null

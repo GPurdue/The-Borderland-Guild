@@ -107,7 +107,9 @@ func free_site(near: Vector2i, need_trees: bool, reach_from = null) -> Vector2i:
 					continue
 				if reach_from != null:
 					game.occ[p] = "building"   # the building itself will block that tile
-					var blocked = game._find_path(reach_from, f).is_empty()
+					var route = game._find_path(reach_from, f)
+					var direct = absi(f.x - reach_from.x) + absi(f.y - reach_from.y)
+					var blocked = route.is_empty() or route.size() - 1 > maxi(direct * 2, direct + 4)
 					game.occ.erase(p)
 					if blocked:
 						continue
@@ -115,6 +117,43 @@ func free_site(near: Vector2i, need_trees: bool, reach_from = null) -> Vector2i:
 					continue
 				return p
 	return Vector2i(-1, -1)
+
+
+func acceptable_route(from: Vector2i, to: Vector2i) -> bool:
+	var route = game._find_path(from, to)
+	var direct = absi(to.x - from.x) + absi(to.y - from.y)
+	return not route.is_empty() and route.size() - 1 <= maxi(direct * 2, direct + 4)
+
+
+# A forester site near the woodcutter, and the nearest road or flag its door can be joined to,
+# the way a player would pick them. Returns [site, join] or [].
+func plan_forester(wc: Vector2i) -> Array:
+	var tried = []
+	for r in range(1, 5):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var p = wc + Vector2i(dx, dy)
+				var f = p + Vector2i(0, 1)
+				if p in tried or game._dist(p, wc) > 2 or not game._in_bounds(f) or not on_screen(f):
+					continue
+				tried.append(p)
+				if game.occ.has(f) or game._build_problem(p) != "":
+					continue
+				var joins = []
+				for q in game.occ:
+					if game.occ[q] == "road" or game.occ[q] == "flag":
+						joins.append(q)
+				joins.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(f)) < Vector2(b).distance_to(Vector2(f)))
+				game.occ[p] = "building"
+				var found = null
+				for q in joins.slice(0, 8):
+					if acceptable_route(f, q):
+						found = q
+						break
+				game.occ.erase(p)
+				if found != null:
+					return [p, found]
+	return []
 
 
 func shot(name: String) -> void:
@@ -181,24 +220,32 @@ func _run() -> void:
 	# 3. Forester next to the woodcutter, joined to the nearest point on the existing road
 	#    (tapping a road in Road mode puts a flag there).
 	await tap_button("forester")
-	var fo = free_site(wc + Vector2i(2, 0), false)
+	var plan = plan_forester(wc)
+	check(not plan.is_empty(), "found a forester site that a road can join")
+	if plan.is_empty():
+		finish()
+		return
+	var fo: Vector2i = plan[0]
+	var join: Vector2i = plan[1]
 	await tap_node(fo)
 	check(building("forester").size() > 0, "forester placed at %s" % fo)
 	var fo_flag = fo + Vector2i(0, 1)
-	var join = Vector2i(-1, -1)
-	for q in game.occ:
-		if game.occ[q] == "road" and (join.x < 0 or Vector2(q).distance_to(Vector2(fo_flag)) < Vector2(join).distance_to(Vector2(fo_flag))):
-			join = q
 	var roads_before = game.roads.size()
+	var joined_road = game.occ.get(join) == "road"
 	await tap_button("road")
 	await tap_node(fo_flag)
 	await tap_node(join)
-	check(game.flags.has(join) and game.roads.size() == roads_before + 2, "road from forester joins the road at %s" % join)
+	check(game.flags.has(join) and game.roads.size() == roads_before + (2 if joined_road else 1), "road from forester joins the network at %s" % join)
+	print("note: forester flag %s, join %s, game says: %s" % [fo_flag, join, game.msg])
 	var roads_after_forester = game.roads.size()
 
 	# 4. Sawmill beside the HQ.
 	await tap_button("sawmill")
 	var sm = free_site(hq.pos + Vector2i(-3, 0), false, hq_flag)
+	check(sm.x >= 0, "found a sawmill site reachable from the HQ")
+	if sm.x < 0:
+		finish()
+		return
 	await tap_node(sm)
 	await tap_button("road")
 	await tap_node(hq_flag)
@@ -212,7 +259,7 @@ func _run() -> void:
 
 	await wait_game(45.0)
 	print("t=45s  ", status())
-	check(building("woodcutter").built and building("forester").built and building("sawmill").built, "all three buildings finished")
+	check(building("woodcutter").get("built", false) and building("forester").get("built", false) and building("sawmill").get("built", false), "all three buildings finished")
 	await shot("03_running")
 
 	# 5. Pan and zoom with the mouse.
