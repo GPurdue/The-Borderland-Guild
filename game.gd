@@ -204,14 +204,14 @@ func _ready() -> void:
 	cam.position = _node_pos(HQ_POS + Vector2i(0, 3))
 	_clamp_cam()
 	_set_mode("road")
-	_toast("Drag to move the map, pinch or scroll to zoom. Build a woodcutter!")
+	_toast("Drag to move, pinch to zoom. Build a woodcutter!")
 
 
 # ---------------------------------------------------------------- setup
 
 func _load_fonts() -> void:
-	font_regular = load("res://fonts/PixelifySans-Regular.woff")
-	font_bold = load("res://fonts/PixelifySans-Bold.woff")
+	font_regular = load("res://fonts/Silkscreen-Regular.ttf")
+	font_bold = load("res://fonts/Silkscreen-Bold.ttf")
 	for f in [font_regular, font_bold]:
 		f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 		f.hinting = TextServer.HINTING_NONE
@@ -288,7 +288,9 @@ func _build_ui() -> void:
 		stock_labels[g] = _stock(row, art.scaled(g, 2))
 	msg_label = Label.new()
 	msg_label.position = Vector2(14, 36)
-	msg_label.add_theme_font_size_override("font_size", 15)
+	msg_label.add_theme_font_size_override("font_size", 12)
+	msg_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	msg_label.clip_text = true
 	msg_label.add_theme_color_override("font_color", UI_GOLD)
 	top_panel.add_child(msg_label)
 
@@ -352,7 +354,7 @@ func _build_ui() -> void:
 	build_panel.add_child(grid)
 	var pic_h = 0
 	for t in BUILDING_TYPES:
-		pic_h = maxi(pic_h, art.imgs[t].get_height() * 2)
+		pic_h = mini(maxi(pic_h, art.imgs[t].get_height() * 2), 70)   # the tall mill is shrunk to fit
 	for t in BUILDING_TYPES:
 		var btn = _build_button(t, pic_h)
 		btn.pressed.connect(_choose_building.bind(t))
@@ -363,7 +365,7 @@ func _build_ui() -> void:
 # A build menu button: the building, its name, what goes in and comes out, and its cost.
 func _build_button(t: String, pic_h: int) -> Button:
 	var btn = _icon_button("", null)
-	btn.custom_minimum_size = Vector2(0, 136)
+	btn.custom_minimum_size = Vector2(0, 140)
 	var box = VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	box.offset_top = 4
@@ -374,9 +376,13 @@ func _build_button(t: String, pic_h: int) -> Button:
 	var pic = TextureRect.new()
 	pic.texture = art.scaled(t, 2)
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	if t == "mill":   # too tall for the row at 2x: shown with its sails, shrunk to fit
+		pic.texture = art.scaled("mill_icon", 2)
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.custom_minimum_size = Vector2(0, pic_h)   # same height for all, so the rows line up
 	box.add_child(pic)
-	box.add_child(_small_label(TITLES[t], 13, UI_GOLD))
+	box.add_child(_small_label(TITLES[t], 12, UI_GOLD))
 	var chain = HBoxContainer.new()
 	chain.alignment = BoxContainer.ALIGNMENT_CENTER
 	chain.add_theme_constant_override("separation", 2)
@@ -390,9 +396,9 @@ func _build_button(t: String, pic_h: int) -> Button:
 	var cost = HBoxContainer.new()
 	cost.alignment = BoxContainer.ALIGNMENT_CENTER
 	cost.add_theme_constant_override("separation", 2)
-	cost.add_child(_small_label("Cost", 11, UI_TEXT))
+	cost.add_child(_small_label("Cost", 10, UI_TEXT))
 	for g in COSTS[t]:
-		cost.add_child(_small_label(" %d" % COSTS[t][g], 13, UI_TEXT))
+		cost.add_child(_small_label(" %d" % COSTS[t][g], 12, UI_TEXT))
 		cost.add_child(_chain_icon(g))
 	box.add_child(cost)
 	for row in [box, chain, cost]:
@@ -441,7 +447,7 @@ func _cost_long(t: String) -> String:
 
 func _choose_building(t: String) -> void:
 	build_panel.visible = false
-	build_btn.icon = art.scaled(t, 2)
+	build_btn.icon = art.scaled("mill_icon", 1) if t == "mill" else art.scaled(t, 2)
 	build_btn.text = TITLES[t]
 	_set_mode(t)
 
@@ -908,6 +914,7 @@ func _layout() -> void:
 		_layout.call_deferred()   # lay out again once the view has its new size
 		return
 	var vs = _view_size()
+	msg_label.size = Vector2(vs.x - 28.0, 20.0)
 	# Bottom bar: full width on phones, no wider than 720 on big screens.
 	var bar_w = minf(vs.x - 4.0, 720.0)
 	bottom_bar.anchor_left = 0.5
@@ -925,7 +932,7 @@ func _layout() -> void:
 	build_panel.anchor_right = 0.5
 	build_panel.offset_left = -panel_w / 2.0
 	build_panel.offset_right = panel_w / 2.0
-	build_panel.offset_top = -BOTTOM_BAR - (rows * 140.0 + 14.0)
+	build_panel.offset_top = -BOTTOM_BAR - (rows * 144.0 + 14.0)
 	_clamp_cam()
 
 
@@ -1676,8 +1683,8 @@ func _spr_sway(name: String, foot: Vector2, lean: int) -> void:
 
 
 func _label(text: String, at: Vector2, col: Color) -> void:
-	draw_string_outline(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, UI_DARK)
-	draw_string(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, col)
+	draw_string_outline(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 10, 4, UI_DARK)
+	draw_string(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 10, col)
 
 
 func _bar(center: Vector2, frac: float) -> void:
@@ -1779,7 +1786,7 @@ func _draw() -> void:
 	for id in buildings:
 		var b = buildings[id]
 		if b.built and b.status in STATUS_SHOWN:
-			_label(b.status, _node_pos(b.pos) + Vector2(-40, -38), Color("ffb0a0"))
+			_label(b.status, _node_pos(b.pos) + Vector2(-60, -38), Color("ffb0a0"))
 
 
 func _draw_building(b: Dictionary) -> void:

@@ -415,6 +415,9 @@ func build() -> void:
 	_add("mill", _mill_base())
 	for f in 4:
 		_add("mill_sails%d" % f, _mill_sails(f * PI / 8.0))
+	var icon: Image = imgs["mill"].duplicate()
+	blit(icon, imgs["mill_sails2"], 0, 0)
+	_add("mill_icon", icon)
 	_add("build_icon", _hammer())
 	_add("hourglass", grid(HOURGLASS))
 	# The "makes" arrow on build buttons.
