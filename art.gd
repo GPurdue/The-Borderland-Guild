@@ -370,6 +370,15 @@ var imgs = {}     # name -> Image at 1x
 func build() -> void:
 	_add("tree_round", grid(TREE_ROUND))
 	_add("tree_pine", grid(TREE_PINE))
+	# More trees for variety: tall ones (tree_pine1-4) and round ones (tree_round1-4).
+	_add("tree_pine1", _conifer(11, 23, 5, FOLIAGE.fir, 3))
+	_add("tree_pine2", _conifer(13, 20, 4, FOLIAGE.spruce, 3))
+	_add("tree_pine3", _conifer(11, 18, 3, FOLIAGE.larch, 3))
+	_add("tree_pine4", _column(7, 22, FOLIAGE.cypress, 3))
+	_add("tree_round1", _broadleaf(16, 17, [[6, 6, 4.5], [11, 5, 4.5], [8.5, 8, 5.5], [4, 9, 3.5], [13, 9, 3.5]], FOLIAGE.oak, false))
+	_add("tree_round2", _broadleaf(11, 18, [[5.5, 5, 4.0], [3.8, 8.5, 3.3], [7.2, 8.5, 3.3], [5.5, 11, 3.0]], FOLIAGE.birch, true))
+	_add("tree_round3", _broadleaf(14, 16, [[7, 6, 5.5], [3.8, 8.5, 3.5], [10.2, 8.5, 3.5]], FOLIAGE.autumn, false))
+	_add("tree_round4", _broadleaf(15, 16, [[5, 5, 4.0], [10, 6, 4.5], [7.5, 9, 5.0]], FOLIAGE.copper, false))
 	for i in SAPLING.size():
 		_add("sapling%d" % i, grid(SAPLING[i]))
 	for i in CARRIER.size():
@@ -387,6 +396,13 @@ func build() -> void:
 		_add(name, g)
 	_add("rock_big", _rock(16, 12, 1))
 	_add("rock_small", _rock(11, 8, 2))
+	# More boulders (rock_big1-3), each with a worn-down small version.
+	_add("rock_big1", _rock(15, 11, 5, "mossy"))
+	_add("rock_small1", _rock(11, 8, 6, "mossy"))
+	_add("rock_big2", _rock(19, 8, 7, "slab"))
+	_add("rock_small2", _rock(13, 6, 8, "slab"))
+	_add("rock_big3", _rock(12, 15, 9, "crag"))
+	_add("rock_small3", _rock(9, 10, 10, "crag"))
 	for st in 3:
 		_add("field%d" % st, _field(st))
 	_add("farm", _house("z", "Z", "Y", false, func(img): blit(img, imgs["wheat"], 16, 15)))
@@ -730,14 +746,34 @@ func _hammer() -> Image:
 
 # A boulder half sunk in the ground: a lumpy dome on a flat base, darker where it meets the
 # earth, with grass tufts growing up over its foot. Big ones get a smaller stone beside them.
-func _rock(w: int, h: int, seed_n: int) -> Image:
+func _rock(w: int, h: int, seed_n: int, style := "plain") -> Image:
 	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_n
 	var base = h   # the ground line (image row), just above the outline row
-	_dome(img, rng, (w + 2) * (0.42 if w > 13 else 0.5), w * (0.82 if w > 13 else 1.0), h, base)
-	if w > 13:
-		_dome(img, rng, w * 0.78, w * 0.42, h * 0.55, base)
+	match style:
+		"crag":   # a tall pointed stone with a lower shoulder
+			_dome(img, rng, (w + 2) * 0.58, w * 0.8, h, base, 0.14)
+			_dome(img, rng, (w + 2) * 0.36, w * 0.7, h * 0.6, base)
+		"slab":   # long and low, in layers
+			_dome(img, rng, (w + 2) * 0.5, w * 1.0, h, base, 0.04)
+			for y in range(base - h + 3, base - 1, 3):
+				for x in img.get_width():
+					if img.get_pixel(x, y).a > 0.0 and img.get_pixel(x, y - 1).a > 0.0 and rng.randf() < 0.8:
+						px(img, x, y, "d")
+		_:
+			_dome(img, rng, (w + 2) * (0.42 if w > 13 else 0.5), w * (0.82 if w > 13 else 1.0), h, base)
+			if w > 13:
+				_dome(img, rng, w * 0.78, w * 0.42, h * 0.55, base)
+	if style == "mossy":   # moss on the top surfaces
+		for x in img.get_width():
+			for y in img.get_height():
+				if img.get_pixel(x, y).a > 0.0:
+					var deep = 2 + rng.randi() % 3
+					for k in deep:
+						if y + k < base - 2:
+							px(img, x + 0, y + k, "l" if k == 0 else ("G" if k < deep - 1 else "g"))
+					break
 	for i in 2:   # cracks
 		var x = 3 + rng.randi() % maxi(1, w - 8)
 		for t in 3:
@@ -763,14 +799,14 @@ func _rock(w: int, h: int, seed_n: int) -> Image:
 
 
 # One lumpy dome of stone, centred at cx, standing on row `base`.
-func _dome(img: Image, rng: RandomNumberGenerator, cx: float, w: float, h: float, base: int) -> void:
+func _dome(img: Image, rng: RandomNumberGenerator, cx: float, w: float, h: float, base: int, lumpiness := 0.09) -> void:
 	var phase = rng.randf() * TAU
 	for y in range(maxi(0, base - int(ceil(h))), base + 1):
 		for x in img.get_width():
 			var dx = (x + 0.5 - cx) / (w / 2.0)
 			var dy = (y + 0.5 - (base + 1)) / h
 			var ang = atan2(dy, dx)
-			var lump = 1.0 + 0.09 * sin(ang * 3.0 + phase) + 0.05 * sin(ang * 7.0 + phase * 2.0)
+			var lump = 1.0 + lumpiness * sin(ang * 3.0 + phase) + 0.05 * sin(ang * 7.0 + phase * 2.0)
 			if dx * dx + dy * dy > lump * lump:
 				continue
 			var shade = dx * 0.65 + dy * 0.75
@@ -780,6 +816,110 @@ func _dome(img: Image, rng: RandomNumberGenerator, cx: float, w: float, h: float
 			elif rng.randf() < 0.07:
 				ch = "d" if ch != "d" else "s"
 			px(img, x, y, ch)
+
+
+const FOLIAGE = {
+	# dark, mid, light, highlight
+	"fir": [Color("1f4d2c"), Color("2f6b34"), Color("4f9a45"), Color("6db85a")],
+	"spruce": [Color("223f48"), Color("31605f"), Color("4f8a84"), Color("7fb5a8")],
+	"larch": [Color("4a7024"), Color("70a034"), Color("9fc855"), Color("cde58a")],
+	"cypress": [Color("1b4026"), Color("2a5c33"), Color("427f40"), Color("5f9f52")],
+	"oak": [Color("27562c"), Color("3a7d39"), Color("5ea64f"), Color("8fcf6e")],
+	"birch": [Color("4c8a37"), Color("6ea946"), Color("9dcd62"), Color("cbe89a")],
+	"autumn": [Color("8e3d20"), Color("c25f2a"), Color("e3903c"), Color("f4c164")],
+	"copper": [Color("4a2131"), Color("6c3343"), Color("924c57"), Color("bb7772")],
+}
+const BARK = Color("5b3a22")
+const BIRCH_BARK = Color("e6e1d3")
+
+
+# A tall conifer: `tiers` overlapping triangles of branches, widest at the bottom, on a short trunk.
+func _conifer(w: int, h: int, tiers: int, pal: Array, trunk_h: int) -> Image:
+	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
+	var cx = (w + 2) / 2.0
+	var crown_h = h - trunk_h
+	_trunk(img, cx, 1 + crown_h - 1, h, 2, BARK)
+	var tier_h = crown_h * 1.7 / (tiers + 0.7)
+	for i in tiers:
+		var top = 1.0 + i * (crown_h - tier_h) / maxf(tiers - 1, 1)
+		var half_bottom = (w / 2.0) * (0.45 + 0.55 * float(i + 1) / tiers)
+		for y in range(int(top), int(top + tier_h)):
+			var t = (y - top) / tier_h
+			var half = 0.5 + t * (half_bottom - 0.5)
+			for x in img.get_width():
+				var dx = x + 0.5 - cx
+				if absf(dx) > half:
+					continue
+				var s = dx / maxf(half, 1.0) * 0.8 + (t - 0.5) * 0.6 + (_hash(x * 3, y * 5) % 9 - 4) * 0.05
+				var c = 0 if (t > 0.86 or s > 0.45) else (1 if s > -0.15 else (2 if s > -0.6 else 3))
+				img.set_pixel(x, y, pal[c])
+	outline(img)
+	return img
+
+
+# A slim columnar tree (cypress): a tall rounded spire.
+func _column(w: int, h: int, pal: Array, trunk_h: int) -> Image:
+	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
+	var cx = (w + 2) / 2.0
+	var crown_h = h - trunk_h
+	_trunk(img, cx, 1 + crown_h - 1, h, 2, BARK)
+	for y in range(1, 1 + crown_h):
+		var rel = (y - 0.5) / crown_h
+		var half = (w / 2.0) * pow(sin(PI * clampf(rel * 0.92 + 0.04, 0.0, 1.0)), 0.55)
+		for x in img.get_width():
+			var dx = x + 0.5 - cx
+			if absf(dx) > half:
+				continue
+			var s = dx / maxf(half, 1.0) * 0.9 + (rel - 0.5) * 0.5 + (_hash(x * 7, y * 3) % 7 - 3) * 0.07
+			var c = 0 if s > 0.45 else (1 if s > -0.1 else (2 if s > -0.55 else 3))
+			img.set_pixel(x, y, pal[c])
+	outline(img)
+	return img
+
+
+# A round-crowned tree: overlapping leaf clumps (circles: [x, y, radius] in crown pixels),
+# lit from the top left, each clump darker on its lower right so the crown looks lumpy.
+func _broadleaf(w: int, h: int, blobs: Array, pal: Array, birch: bool) -> Image:
+	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
+	var cx = (w + 2) / 2.0
+	var crown_bottom = 0.0
+	for bl in blobs:
+		crown_bottom = maxf(crown_bottom, bl[1] + bl[2])
+	_trunk(img, cx, int(crown_bottom) - 1, h, 3 if w >= 14 else 2, BIRCH_BARK if birch else BARK)
+	if birch:   # dark marks on the white bark
+		for y in range(int(crown_bottom), h + 1, 2):
+			img.set_pixel(int(cx) - (1 if y % 4 == 0 else 0), y, Color("2a1d1a"))
+	var crown_cy = crown_bottom / 2.0
+	for y in range(1, int(crown_bottom) + 2):
+		for x in range(1, w + 1):
+			var inside = -1
+			for i in blobs.size():
+				var bl = blobs[i]
+				if Vector2(x + 0.5 - (bl[0] + 1), y + 0.5 - (bl[1] + 1)).length() <= bl[2]:
+					inside = i
+			if inside < 0:
+				continue
+			var bl = blobs[inside]
+			var lx = x + 0.5 - (bl[0] + 1)
+			var ly = y + 0.5 - (bl[1] + 1)
+			var s = (x + 0.5 - cx) / (w / 2.0) * 0.55 + (y + 0.5 - crown_cy) / (crown_bottom / 2.0) * 0.7
+			s += (_hash(x * 5, y * 7) % 9 - 4) * 0.06
+			var c = 0 if s > 0.55 else (1 if s > -0.05 else (2 if s > -0.55 else 3))
+			# The lower-right rim of each clump is shaded.
+			if Vector2(lx, ly).length() > bl[2] - 1.3 and lx + ly > 0.5:
+				c = maxi(c - 1, 0)
+			img.set_pixel(x, y, pal[c])
+	outline(img)
+	return img
+
+
+func _trunk(img: Image, cx: float, top: int, bottom: int, width: int, col: Color) -> void:
+	var x0 = int(round(cx - width / 2.0))
+	for y in range(top, bottom + 1):
+		for x in range(x0, x0 + width):
+			img.set_pixel(x, y, col.darkened(0.25) if x == x0 + width - 1 and width > 1 else col)
+	img.set_pixel(x0 - 1, bottom, col)   # root flare
+	img.set_pixel(x0 + width, bottom, col.darkened(0.25))
 
 
 # A wheat field tile: 0 ploughed, 1 green shoots, 2 ripe.

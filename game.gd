@@ -1615,7 +1615,10 @@ func _draw() -> void:
 			0:
 				var p = _node_pos(it[2])
 				_spr("shadow_s", p + Vector2(0, 14))
-				_spr("tree_pine" if art._hash(it[2].x, it[2].y) % 3 == 0 else "tree_round", p + Vector2(0, 12))
+				# Each spot always gets the same one of the five tall or five round designs.
+				var v = art._hash(it[2].x * 7 + 3, it[2].y * 11 + 5) % 5
+				var kind = "tree_pine" if art._hash(it[2].x, it[2].y) % 3 == 0 else "tree_round"
+				_spr(kind + ("" if v == 0 else str(v)), p + Vector2(0, 12))
 			1:
 				var stage = mini(2, int(saplings[it[2]] / GROW_TIME * 3.0))
 				_spr("sapling%d" % stage, _node_pos(it[2]) + Vector2(0, 10))
@@ -1628,7 +1631,8 @@ func _draw() -> void:
 			5:
 				var p = _node_pos(it[2])
 				_spr("shadow_s", p + Vector2(0, 11))
-				_spr("rock_big" if rocks[it[2]] > 2 else "rock_small", p + Vector2(0, 10))
+				var rv = art._hash(it[2].x * 5 + 1, it[2].y * 3 + 7) % 4
+				_spr(("rock_big" if rocks[it[2]] > 2 else "rock_small") + ("" if rv == 0 else str(rv)), p + Vector2(0, 10))
 
 	if remove_pending != null:
 		var tiles = []
