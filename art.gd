@@ -1186,6 +1186,18 @@ vec3 at(sampler2D tex, vec2 ps, vec2 t) { return texture(tex, (t + 0.5) * ps).rg
 bool tip(sampler2D tex, vec2 ps, vec2 t, vec3 c) {
 	return same(c, G_LIGHT) && same(at(tex, ps, t + vec2(-1.0, 1.0)), G_DEEP) && same(at(tex, ps, t + vec2(1.0, 1.0)), G_DEEP);
 }
+// The upper two rows of a tuft: its tip, or one of the two blades just below it.
+bool blade(sampler2D tex, vec2 ps, vec2 t, vec3 c) {
+	if (tip(tex, ps, t, c)) {
+		return true;
+	}
+	if (!same(c, G_DEEP)) {
+		return false;
+	}
+	vec2 l = t + vec2(1.0, -1.0);
+	vec2 r = t + vec2(-1.0, -1.0);
+	return tip(tex, ps, l, at(tex, ps, l)) || tip(tex, ps, r, at(tex, ps, r));
+}
 
 void fragment() {
 	vec2 ps = TEXTURE_PIXEL_SIZE;
@@ -1206,17 +1218,17 @@ void fragment() {
 	} else {
 		float g = gust(t, wind_t);
 		// Each tile leans as one, so a flower or tuft is never split by a gust's edge.
-		if (gust((floor(t / 16.0) + 0.5) * 16.0, wind_t) > 0.8) {
+		if (gust((floor(t / 16.0) + 0.5) * 16.0, wind_t) > 0.6) {
 			vec2 lt = t - vec2(1.0, 0.0);
 			vec3 l = at(TEXTURE, ps, lt);
-			if (tip(TEXTURE, ps, lt, l) || flower(l)) {
+			if (blade(TEXTURE, ps, lt, l) || flower(l)) {
 				c = l;
-			} else if (tip(TEXTURE, ps, t, c) || flower(c)) {
+			} else if (blade(TEXTURE, ps, t, c) || flower(c)) {
 				c = G_BASE;
 			}
 		}
 		if (same(c, G_BASE) || same(c, G_DARK)) {
-			c = mix(c, G_LIGHT, g > 0.8 ? 0.16 : (g > 0.45 ? 0.07 : 0.0));
+			c = mix(c, G_LIGHT, g > 0.8 ? 0.45 : (g > 0.45 ? 0.2 : 0.0));
 		}
 	}
 	COLOR = vec4(c, src.a);

@@ -150,6 +150,7 @@ var anim_t = 0.0
 var wind_t = 0.0      # real seconds, drives the wind on the grass, trees and leaves
 var leaves = []       # falling leaves: {pos, vel, life, phase, col}
 var leaf_rng = RandomNumberGenerator.new()
+var streaks = []      # wind wisps: {pos, age, life, len, phase}
 var font_regular: FontFile
 var font_bold: FontFile
 var top_panel: ColorRect
@@ -1768,6 +1769,7 @@ func _draw() -> void:
 				_spr(("rock_big" if rocks[it[2]] > 2 else "rock_small") + ("" if rv == 0 else str(rv)), p + Vector2(0, 10))
 
 	_draw_leaves()
+	_draw_streaks()
 	if remove_pending != null:
 		var tiles = []
 		match remove_pending.kind:
@@ -1849,7 +1851,7 @@ func _gust(p: Vector2i) -> float:
 
 func _lean(p: Vector2i) -> int:
 	var g = _gust(p)
-	return 2 if g > 1.05 else (1 if g > 0.6 else 0)
+	return 2 if g > 0.85 else (1 if g > 0.35 else 0)
 
 
 func _update_wind(dt: float) -> void:
@@ -1861,22 +1863,53 @@ func _update_wind(dt: float) -> void:
 		l.pos += l.vel * dt + Vector2(sin(wind_t * 3.0 + l.phase) * 10.0 * dt, 0)
 	leaves = leaves.filter(func(l): return l.life > 0.0)
 	# Strong gusts shake a leaf now and then from broadleaf trees in view.
-	if trees.is_empty() or leaves.size() >= 30 or leaf_rng.randf() > dt * 6.0:
-		return
 	var vs = _view_size() / cam.zoom
 	var view = Rect2(cam.position - vs / 2.0, vs).grow(32.0)
+	_update_streaks(dt, view)
+	if trees.is_empty() or leaves.size() >= 50 or leaf_rng.randf() > dt * 20.0:
+		return
 	for attempt in 6:
 		var tp: Vector2i = trees[leaf_rng.randi() % trees.size()]
-		if art._hash(tp.x, tp.y) % 3 == 0 or _gust(tp) < 1.0 or not view.has_point(_node_pos(tp)):
+		if art._hash(tp.x, tp.y) % 3 == 0 or _gust(tp) < 0.7 or not view.has_point(_node_pos(tp)):
 			continue
 		var cols = [Color("3f8a3c"), Color("6db85a"), Color("2f6b34")]
 		leaves.append({
 			"pos": _node_pos(tp) + Vector2(leaf_rng.randf_range(-10, 10), leaf_rng.randf_range(-26, -10)),
 			"vel": Vector2(leaf_rng.randf_range(14, 24), leaf_rng.randf_range(8, 14)),
-			"life": leaf_rng.randf_range(1.5, 2.6), "phase": leaf_rng.randf() * TAU,
+			"life": leaf_rng.randf_range(2.0, 3.2), "phase": leaf_rng.randf() * TAU,
 			"col": cols[leaf_rng.randi() % cols.size()],
 		})
 		return
+
+
+# Wind streaks: short pale wisps that blow across the view inside gusts.
+func _update_streaks(dt: float, view: Rect2) -> void:
+	for st in streaks:
+		st.age += dt
+		st.pos.x += 150.0 * dt
+	streaks = streaks.filter(func(st): return st.age < st.life)
+	if streaks.size() >= 12 or leaf_rng.randf() > dt * 8.0:
+		return
+	for attempt in 6:
+		var p = view.position + Vector2(leaf_rng.randf() * view.size.x * 0.8, leaf_rng.randf() * view.size.y)
+		if _gust(_to_node(p)) > 0.6:
+			streaks.append({"pos": p, "age": 0.0, "life": leaf_rng.randf_range(0.9, 1.4),
+				"len": leaf_rng.randi_range(14, 24), "phase": leaf_rng.randf() * TAU})
+			return
+
+
+func _draw_streaks() -> void:
+	for st in streaks:
+		var f = st.age / st.life
+		var alpha = 0.75 * minf(1.0, minf(f * 4.0, (1.0 - f) * 4.0))
+		# The wisp grows from its tail and curls up at the head.
+		var n = int(st.len * minf(1.0, f * 3.0))
+		for i in n:
+			var x = st.pos.x + i * PIX
+			var y = st.pos.y + roundf(sin(i * 0.35 + st.phase + st.age * 4.0) * 1.5) * PIX
+			if i > n - 4:
+				y -= (i - (n - 4)) * PIX * 0.5
+			draw_rect(Rect2((Vector2(x, y) / PIX).round() * PIX, Vector2(PIX, PIX)), Color(1, 1, 1, alpha))
 
 
 func _draw_leaves() -> void:
