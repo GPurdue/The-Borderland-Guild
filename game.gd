@@ -1802,7 +1802,7 @@ func _draw() -> void:
 	for fp in flags:
 		items.append([_node_pos(fp).y + 2.0, 3, fp])
 	for r in roads:
-		items.append([_path_point(r.path, r.t).y + 7.0, 4, r])
+		items.append([_path_point(r.path, r.t).y + 3.0, 4, r])
 	items.sort_custom(func(a, b): return a[0] < b[0])
 	for it in items:
 		match it[1]:
@@ -1893,7 +1893,7 @@ func _draw_carrier(r: Dictionary) -> void:
 	var p = _path_point(r.path, r.t)
 	var moving = r.state != "idle"
 	var frame = int(r.t * 4.0) % 2 if moving else 1
-	var foot = p + Vector2(0, 7)
+	var foot = p + Vector2(0, 3)   # feet just below the road's centre line, like the flags
 	_spr("shadow_xs", foot + Vector2(0, 1))
 	if r.hand != null:
 		_spr("carry%d" % frame, foot)
