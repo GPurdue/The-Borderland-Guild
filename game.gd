@@ -1732,7 +1732,6 @@ func _draw() -> void:
 func _draw_building(b: Dictionary) -> void:
 	var p = _node_pos(b.pos)
 	var foot = p + Vector2(0, 14)
-	_spr("shadow_l", foot + Vector2(0, 3))
 	if b.built:
 		_spr(b.type, foot)
 		if b.type == "mill":

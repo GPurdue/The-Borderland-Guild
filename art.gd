@@ -424,6 +424,10 @@ func build() -> void:
 	_add("hunter", _house("G", "l", "g", false, func(img): blit(img, imgs["meat"], 16, 14)))
 	_add("smokehouse", _smokehouse())
 	_add("scaffold", _scaffold())
+	# Buildings stand square on the ground with grass at their feet.
+	for n in ["hq", "woodcutter", "forester", "sawmill", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse"]:
+		_ground_building(imgs[n])
+		tex[n] = ImageTexture.create_from_image(imgs[n])
 	_add("shadow_s", _shadow(14, 5))
 	_add("shadow_l", _shadow(24, 7))
 	_add("cursor", _cursor("y"))
@@ -954,6 +958,46 @@ func _scaffold() -> Image:
 		px(img, x, 20, "S")
 	outline(img)
 	return img
+
+
+# Squares off a building's bottom corners (the outline rounds them) and grows grass clumps
+# along its foot, skipping the doorway.
+func _ground_building(img: Image) -> void:
+	var w = img.get_width()
+	var base = -1
+	for y in range(img.get_height() - 1, -1, -1):
+		for x in w:
+			if img.get_pixel(x, y).a > 0.0:
+				base = y
+				break
+		if base >= 0:
+			break
+	if base < 2:
+		return
+	var x0 = -1
+	var x1 = -1
+	for x in w:
+		if img.get_pixel(x, base - 1).a > 0.0:
+			if x0 < 0:
+				x0 = x
+			x1 = x
+	for x in range(x0, x1 + 1):
+		px(img, x, base, "k")
+	var span = x1 - x0
+	for x in [x0, x0 + span / 4, x1 - span / 4, x1]:
+		var above = img.get_pixel(x, base - 2)
+		if x != x0 and x != x1 and (above == PAL["w"] or above == PAL["b"] or above == PAL["k"]):
+			continue   # doorway
+		px(img, x - 1, base, "g")
+		px(img, x - 1, base - 1, "G")
+		px(img, x, base, "G")
+		px(img, x, base - 1, "l")
+		px(img, x, base - 2, "l")
+		px(img, x + 1, base, "g")
+		px(img, x + 1, base - 1, "G")
+		px(img, x + 1, base - 2, "l")
+		px(img, x - 2, base, "G")
+		px(img, x + 2, base, "g")
 
 
 func _shadow(w: int, h: int) -> Image:
