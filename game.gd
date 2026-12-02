@@ -1810,7 +1810,14 @@ func _draw() -> void:
 		items.append([_node_pos(fp).y + 2.0, 3, fp])
 	for r in roads:
 		items.append([_path_point(r.path, r.t).y + 3.0, 4, r])
-	items.sort_custom(func(a, b): return a[0] < b[0])
+	# The sort isn't stable, so break ties by kind and then left to right: things with equal
+	# keys would otherwise swap places from one frame to the next and flicker.
+	items.sort_custom(func(a, b):
+		if a[0] != b[0]:
+			return a[0] < b[0]
+		if a[1] != b[1]:
+			return a[1] < b[1]
+		return _item_x(a) < _item_x(b))
 	for it in items:
 		match it[1]:
 			0:
@@ -1856,6 +1863,16 @@ func _draw() -> void:
 		var b = buildings[id]
 		if b.built and b.status in STATUS_SHOWN:
 			_label(b.status, _node_pos(b.pos) + Vector2(0, -38), Color("ffb0a0"))
+
+
+func _item_x(it: Array) -> float:
+	match it[1]:
+		2:
+			return float(it[2].pos.x)
+		4:
+			return _path_point(it[2].path, it[2].t).x
+		_:
+			return float(it[2].x)
 
 
 func _draw_building(b: Dictionary) -> void:
