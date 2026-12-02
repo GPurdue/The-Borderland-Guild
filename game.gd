@@ -29,7 +29,7 @@ const TOP_BAR = 64.0
 const BOTTOM_BAR = 88.0
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 3.0
-const ZOOM_START = 1.5
+const ZOOM_START = 1.815
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
 const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations"]
