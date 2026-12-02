@@ -30,6 +30,9 @@ const BOTTOM_BAR = 88.0
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 3.0
 const ZOOM_START = 1.815
+# Game speeds the speed button cycles through: the time scale and its label. "x1" runs a
+# little slower than real time so there's time to watch.
+const SPEEDS = [[0.75, "x1"], [3.0, "x3"], [6.0, "x6"]]
 const ZOOM_STEP = 1.1     # each scroll notch or zoom button press
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
@@ -136,6 +139,7 @@ var msg = ""
 var msg_time = 0.0
 var buttons = {}
 var speed_btn = null
+var speed_idx = 0
 var dispatch_timer = 0.0
 var remove_pending = null   # what the first Remove tap picked: {kind, key, label, time}
 var fixed_seed = -1   # set before adding to the tree for a repeatable map (tests)
@@ -177,6 +181,7 @@ var mouse_down = false
 
 
 func _ready() -> void:
+	Engine.time_scale = SPEEDS[0][0]
 	if fixed_seed >= 0:
 		seed(fixed_seed)
 	else:
@@ -569,13 +574,9 @@ func _make_rocks() -> void:
 
 func _on_btn(key: String) -> void:
 	if key == "speed":
-		if Engine.time_scale < 2.0:
-			Engine.time_scale = 3.0
-		elif Engine.time_scale < 4.0:
-			Engine.time_scale = 6.0
-		else:
-			Engine.time_scale = 1.0
-		speed_btn.text = "x%d" % int(Engine.time_scale)
+		speed_idx = (speed_idx + 1) % SPEEDS.size()
+		Engine.time_scale = SPEEDS[speed_idx][0]
+		speed_btn.text = SPEEDS[speed_idx][1]
 	elif key == "build":
 		build_panel.visible = not build_panel.visible
 	else:
@@ -1001,7 +1002,7 @@ func _key_pan(delta: float) -> void:
 	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
 		d.y += 1
 	if d != Vector2.ZERO:
-		_pan(-d.normalized() * 700.0 * delta / maxf(Engine.time_scale, 1.0))
+		_pan(-d.normalized() * 700.0 * _real(delta))
 
 func _view_size() -> Vector2:
 	return get_viewport_rect().size
@@ -1267,6 +1268,11 @@ func _draw_area(b: Dictionary, on_top: bool) -> void:
 
 # ---------------------------------------------------------------- simulation
 
+# Turns a frame's game-time delta back into real seconds, whatever the game speed.
+func _real(delta: float) -> float:
+	return delta / maxf(Engine.time_scale, 0.01)
+
+
 func _process(delta: float) -> void:
 	_key_pan(delta)
 	_grow_saplings(delta)
@@ -1282,9 +1288,9 @@ func _process(delta: float) -> void:
 		_flush_outputs()
 	msg_time -= delta
 	anim_t += delta
-	_update_wind(delta / maxf(Engine.time_scale, 1.0))
+	_update_wind(_real(delta))
 	if remove_pending != null:
-		remove_pending.time -= delta / maxf(Engine.time_scale, 1.0)
+		remove_pending.time -= _real(delta)
 		if remove_pending.time <= 0.0:
 			remove_pending = null
 	_update_hud()
