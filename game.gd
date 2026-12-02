@@ -1800,7 +1800,7 @@ func _draw() -> void:
 	for id in buildings:
 		items.append([_node_pos(buildings[id].pos).y + 14.0, 2, buildings[id]])
 	for fp in flags:
-		items.append([_node_pos(fp).y + 6.0, 3, fp])
+		items.append([_node_pos(fp).y + 2.0, 3, fp])
 	for r in roads:
 		items.append([_path_point(r.path, r.t).y + 7.0, 4, r])
 	items.sort_custom(func(a, b): return a[0] < b[0])
@@ -1882,7 +1882,8 @@ func _draw_building(b: Dictionary) -> void:
 func _draw_flag(fp: Vector2i) -> void:
 	var p = _node_pos(fp)
 	var frame = int(anim_t * 2.5 + fp.x * 0.7 + fp.y * 0.3) % 2
-	draw_texture_rect(art.tex["flag%d" % frame], Rect2(p + Vector2(-2, -14), Vector2(14, 20)), false)
+	# The pole stands in the middle of the road, its foot just below the centre line.
+	draw_texture_rect(art.tex["flag%d" % frame], Rect2(p + Vector2(-2, -18), Vector2(14, 20)), false)
 	var goods = flags[fp].goods
 	for i in mini(goods.size(), GOOD_SLOTS.size()):
 		_spr(goods[i].type, p + GOOD_SLOTS[i])
