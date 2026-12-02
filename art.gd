@@ -1164,6 +1164,19 @@ func paint_road(img: Image, path: Array) -> void:
 		if i + 1 < path.size():
 			var n = Vector2i(path[i + 1].x * TILE + TILE / 2, path[i + 1].y * TILE + TILE / 2)
 			_mark(dirt, mini(c.x, n.x) - 3, mini(c.y, n.y) - 3, maxi(c.x, n.x) + 2, maxi(c.y, n.y) + 2)
+	_paint_dirt(img, dirt)
+
+
+# A narrow footpath from a building's door (at the foot of its tile) down to its flag below.
+func paint_footpath(img: Image, building: Vector2i) -> void:
+	var dirt = {}
+	var c = Vector2i(building.x * TILE + TILE / 2, building.y * TILE + TILE / 2)
+	_mark(dirt, c.x - 2, c.y + 5, c.x + 1, c.y + TILE)
+	_mark(dirt, c.x - 1, c.y + 4, c.x, c.y + 4)
+	_paint_dirt(img, dirt)
+
+
+func _paint_dirt(img: Image, dirt: Dictionary) -> void:
 	var w = img.get_width()
 	var h = img.get_height()
 	for p in dirt:

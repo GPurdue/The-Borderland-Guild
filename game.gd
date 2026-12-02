@@ -599,6 +599,8 @@ func _add_building(type: String, pos: Vector2i, built: bool) -> Dictionary:
 	if not flags.has(fpos):
 		_add_flag(fpos)
 	buildings[b.id] = b
+	art.paint_footpath(road_img, pos)
+	road_tex.update(road_img)
 	return b
 
 
@@ -836,6 +838,8 @@ func _after_network_change() -> void:
 	road_img.fill(Color(0, 0, 0, 0))
 	for r in roads:
 		art.paint_road(road_img, r.path)
+	for id in buildings:
+		art.paint_footpath(road_img, buildings[id].pos)
 	road_tex.update(road_img)
 	if sel_flag != null and not flags.has(sel_flag):
 		sel_flag = null
