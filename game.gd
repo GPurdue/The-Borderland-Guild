@@ -164,6 +164,31 @@ var stock_labels = {}
 var build_panel: PanelContainer
 var zoom_box: VBoxContainer
 var zoom_label: Label
+
+# Sound: one-shot effects from a small pool of players, plus looping music, birds and wind.
+const SFX = ["click", "place", "flag", "road", "remove", "hammer", "built", "chop", "fall",
+		"saw", "stone", "splash", "dig"]
+# What a working building sounds like: [status, sound, seconds between].
+const WORK_SOUNDS = {
+	"woodcutter": ["chopping", "chop", 0.8],
+	"quarry": ["working", "stone", 0.9],
+	"sawmill": ["working", "saw", 1.4],
+	"fisher": ["working", "splash", 4.0],
+	"forester": ["planting", "dig", 2.6],
+	"farm": ["working", "dig", 3.2],
+}
+const SETTINGS_PATH = "user://settings.cfg"
+var sounds = {}
+var sfx_players = []
+var music_player: AudioStreamPlayer
+var birds_player: AudioStreamPlayer
+var wind_player: AudioStreamPlayer
+var sound_on = true
+var music_on = true
+var sound_btn: Button
+var music_btn: Button
+# Browsers keep a page silent until it is touched, so on the web the loops start on the first tap.
+var audio_unlocked = not OS.has_feature("web")
 var build_grid: GridContainer
 var build_btn: Button
 var build_buttons = {}
@@ -196,7 +221,9 @@ func _ready() -> void:
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
+	_load_settings()
 	_build_ui()
+	_setup_audio()
 	_make_ponds()
 	_make_trees()
 	_make_rocks()
@@ -464,6 +491,22 @@ func _build_zoom_controls(ui: Control) -> void:
 	zoom_box.add_child(plus)
 	zoom_box.add_child(zoom_label)
 	zoom_box.add_child(minus)
+	var gap = Control.new()
+	gap.custom_minimum_size = Vector2(0, 8)
+	zoom_box.add_child(gap)
+	music_btn = _icon_button("", null)
+	sound_btn = _icon_button("", null)
+	for b in [music_btn, sound_btn]:
+		b.custom_minimum_size = Vector2(48, 44)
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+		zoom_box.add_child(b)
+	music_btn.pressed.connect(func():
+		music_on = not music_on
+		_apply_audio_settings())
+	sound_btn.pressed.connect(func():
+		sound_on = not sound_on
+		_apply_audio_settings())
+	_update_audio_buttons()
 
 
 func _update_zoom_label() -> void:
@@ -480,6 +523,7 @@ func _icon_button(text: String, icon: Texture2D) -> Button:
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	btn.pressed.connect(func(): _sfx("click"))
 	return btn
 
 
@@ -816,6 +860,7 @@ func _try_remove(p: Vector2i) -> void:
 			"road":
 				_remove_road(roads[target.key])
 		_after_network_change()
+		_sfx("remove", _node_pos(p))
 		_toast("Removed " + target.label)
 		return
 	target.time = 4.0
@@ -1164,10 +1209,12 @@ func _tap(p: Vector2i) -> void:
 		"flag":
 			if occ.get(p) == "road":
 				_split_road(p)
+				_sfx("flag", _node_pos(p))
 			elif occ.has(p):
 				_toast("That spot is taken")
 			else:
 				_add_flag(p)
+				_sfx("flag", _node_pos(p))
 		"road":
 			_try_road(p)
 		"remove":
@@ -1199,6 +1246,7 @@ func _try_road(p: Vector2i) -> void:
 		_toast("Too far round. Join a closer flag or road")
 	else:
 		_add_road(path)
+		_sfx("road", _node_pos(p))
 	sel_flag = null
 
 
@@ -1232,6 +1280,7 @@ func _try_building(type: String, p: Vector2i) -> void:
 	if occ.get(f) == "road":
 		_split_road(f)   # the door flag goes on the road, connecting the building
 	var b = _add_building(type, p, false)
+	_sfx("place", _node_pos(p))
 	if type in AREAS:
 		sel_building = b.id   # show the new building's working area straight away
 
@@ -1290,6 +1339,7 @@ func _process(delta: float) -> void:
 	msg_time -= delta
 	anim_t += delta
 	_update_wind(_real(delta))
+	_update_ambience()
 	if remove_pending != null:
 		remove_pending.time -= _real(delta)
 		if remove_pending.time <= 0.0:
@@ -1331,11 +1381,15 @@ func _update_buildings(dt: float) -> void:
 					b.timer = BUILD_TIME
 			else:
 				b.timer -= dt
+				_work_sound(b, "hammer", 0.55, dt)
 				if b.timer <= 0.0:
 					b.constructing = false
 					b.built = true
 					b.timer = 0.0
+					_sfx("built", _node_pos(b.pos))
 			continue
+		if WORK_SOUNDS.has(b.type) and b.status == WORK_SOUNDS[b.type][0]:
+			_work_sound(b, WORK_SOUNDS[b.type][1], WORK_SOUNDS[b.type][2], dt)
 		match b.type:
 			"woodcutter":
 				_tick_woodcutter(b, dt)
@@ -1374,6 +1428,7 @@ func _tick_woodcutter(b: Dictionary, dt: float) -> void:
 		b.timer = 0.0
 		trees.erase(tree)
 		occ.erase(tree)
+		_sfx("fall", _node_pos(tree))
 		_produce(b, "log")
 
 
@@ -2038,6 +2093,114 @@ func _draw_leaves() -> void:
 		draw_rect(Rect2(p, Vector2(PIX, PIX)), c)
 		if sin(wind_t * 5.0 + l.phase) > 0.0:   # flutters between a dot and a short sliver
 			draw_rect(Rect2(p + Vector2(PIX, 0), Vector2(PIX, PIX)), c.darkened(0.2))
+
+
+# ---------------------------------------------------------------- sound
+
+func _setup_audio() -> void:
+	for n in SFX:
+		sounds[n] = load("res://sounds/%s.ogg" % n)
+	for i in 10:
+		var p = AudioStreamPlayer.new()
+		add_child(p)
+		sfx_players.append(p)
+	music_player = _loop_player("music", -8.0)
+	birds_player = _loop_player("birds", -15.0)
+	wind_player = _loop_player("wind", -30.0)
+	_apply_audio_settings()
+
+
+func _loop_player(n: String, db: float) -> AudioStreamPlayer:
+	var s: AudioStreamOggVorbis = load("res://sounds/%s.ogg" % n)
+	s.loop = true
+	var p = AudioStreamPlayer.new()
+	p.stream = s
+	p.volume_db = db
+	add_child(p)
+	return p
+
+
+# Plays an effect. One made somewhere on the map is heard only while that spot is on screen,
+# quieter towards the edges and when zoomed out.
+func _sfx(n: String, world_pos = null, db := 0.0) -> void:
+	if not sound_on or sfx_players.is_empty():
+		return
+	if world_pos != null:
+		var vs = _view_size()
+		var sp = _world_to_screen(world_pos)
+		if not Rect2(Vector2.ZERO, vs).grow(40.0).has_point(sp):
+			return
+		db -= 10.0 * (sp - vs / 2.0).length() / vs.length()
+		db += 8.0 * log(minf(cam.zoom.x / 1.5, 1.0)) / log(2.0)
+	for p in sfx_players:
+		if not p.playing:
+			p.stream = sounds[n]
+			p.volume_db = db
+			p.pitch_scale = randf_range(0.93, 1.07) if n != "click" else 1.0
+			p.play()
+			return
+
+
+# A building at work repeats its sound every `every` real seconds while it's on screen.
+func _work_sound(b: Dictionary, n: String, every: float, dt: float) -> void:
+	b.sfx_t = b.get("sfx_t", randf() * every) - _real(dt)
+	if b.sfx_t <= 0.0:
+		b.sfx_t = every * randf_range(0.85, 1.15)
+		_sfx(n, _node_pos(b.pos), -3.0)
+
+
+# The wind rises and falls with the gusts in the middle of the view.
+func _update_ambience() -> void:
+	if wind_player == null or not wind_player.playing:
+		return
+	var c = _to_node(_screen_to_world(_view_size() / 2.0))
+	var g = clampf((_gust(c) + 0.5) / 2.0, 0.0, 1.0)
+	var target = lerpf(-32.0, -14.0, g)
+	wind_player.volume_db = lerpf(wind_player.volume_db, target, 0.05)
+
+
+func _input(event: InputEvent) -> void:
+	if not audio_unlocked and (event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey) and event.is_pressed():
+		audio_unlocked = true
+		_apply_audio_settings()
+
+
+func _apply_audio_settings() -> void:
+	if music_player != null and audio_unlocked:
+		if music_on and not music_player.playing:
+			music_player.play()
+		elif not music_on:
+			music_player.stop()
+		for p in [birds_player, wind_player]:
+			if sound_on and not p.playing:
+				p.play()
+			elif not sound_on:
+				p.stop()
+		if not sound_on:
+			for p in sfx_players:
+				p.stop()
+	_update_audio_buttons()
+	_save_settings()
+
+
+func _update_audio_buttons() -> void:
+	if music_btn != null:
+		music_btn.icon = art.scaled("music_on" if music_on else "music_off", 2)
+		sound_btn.icon = art.scaled("sound_on" if sound_on else "sound_off", 2)
+
+
+func _load_settings() -> void:
+	var cfg = ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		sound_on = cfg.get_value("audio", "sound", true)
+		music_on = cfg.get_value("audio", "music", true)
+
+
+func _save_settings() -> void:
+	var cfg = ConfigFile.new()
+	cfg.set_value("audio", "sound", sound_on)
+	cfg.set_value("audio", "music", music_on)
+	cfg.save(SETTINGS_PATH)
 
 
 func _exit_tree() -> void:

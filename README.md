@@ -3,7 +3,7 @@
 An original Settlers-style economy game made in Godot 4.3, for phones, desktop and the web.
 Place buildings, link their flags with roads, and carriers pass goods hand to hand along the
 network: logs become planks, wheat becomes flour and bread, fish and meat become rations, and
-the quarry digs stone. All the pixel art is drawn in code.
+the quarry digs stone. All the pixel art is drawn in code, and every sound is synthesised by a script.
 
 ![The game running on a phone](screenshots/playtest.png)
 
@@ -15,6 +15,7 @@ the quarry digs stone. All the pixel art is drawn in code.
 5. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
 6. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
    On desktop, arrows or WASD pan, + and - zoom, and Esc closes menus.
+7. The note and speaker buttons under the zoom turn the music and the sound effects on or off.
 
 ## Production chains
 - Wood: woodcutter → sawmill (planks), forester replants
@@ -27,6 +28,8 @@ the quarry digs stone. All the pixel art is drawn in code.
 - `art.gd` - every sprite, the ground, water, roads and the wind shader, drawn in code
 - `main.tscn` - a single Node2D with the game script
 - `project.godot` - GL Compatibility renderer, stretches to any screen, upright or sideways
+- `sounds/` - music, birdsong, wind and effects, made by `tools/make_sounds.py`
+- `tools/make_sounds.py` - synthesises every sound with numpy (run it again after changing a sound; needs ffmpeg)
 - `fonts/` - Silkscreen pixel font (SIL Open Font License, see `fonts/OFL.txt`)
 - `tests/playtest.gd` - plays the game through simulated taps and checks the economy
 - `web/` - web build script and the page that loads it

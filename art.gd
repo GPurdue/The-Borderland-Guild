@@ -440,6 +440,9 @@ func build() -> void:
 	_add("flag_icon", _flag_icon())
 	for n in [1, 2, 3]:
 		_add("speed%d" % n, _speed_icon(n))
+	for on in [true, false]:
+		_add("sound_" + ("on" if on else "off"), _speaker_icon(on))
+		_add("music_" + ("on" if on else "off"), _note_icon(on))
 	# The "makes" arrow on build buttons.
 	_add("arrow", grid(["....y..", "....yy.", "yyyyyyy", "....yy.", "....y.."]))
 	_add("hq", _hq())
@@ -1178,6 +1181,48 @@ func _remove_icon() -> Image:
 	fill(img, 8, 8, 9, 9, "f")
 	outline(img)
 	return img
+
+
+# A speaker with sound waves, or with a red cross when the sound is off.
+func _speaker_icon(on: bool) -> Image:
+	var img = Image.create(18, 16, false, Image.FORMAT_RGBA8)
+	fill(img, 1, 6, 3, 9, "m")
+	for x in range(4, 8):
+		var h = x - 3
+		fill(img, x, 6 - h, x, 9 + h, "M" if x > 4 else "m")
+		px(img, x, 6 - h, "m")
+	if on:
+		for p in [Vector2i(10, 5), Vector2i(11, 6), Vector2i(11, 7), Vector2i(11, 8), Vector2i(11, 9), Vector2i(10, 10),
+				Vector2i(13, 3), Vector2i(14, 4), Vector2i(15, 5), Vector2i(15, 6), Vector2i(15, 7), Vector2i(15, 8),
+				Vector2i(15, 9), Vector2i(15, 10), Vector2i(14, 11), Vector2i(13, 12)]:
+			px(img, p.x, p.y, "y")
+	else:
+		_cross(img, 10, 5, 6)
+	outline(img)
+	return img
+
+
+# Two quavers joined by a beam, or greyed with a red cross when the music is off.
+func _note_icon(on: bool) -> Image:
+	var img = Image.create(18, 16, false, Image.FORMAT_RGBA8)
+	var c = "y" if on else "M"
+	fill(img, 5, 2, 12, 3, c)
+	fill(img, 5, 2, 5, 11, c)
+	fill(img, 12, 2, 12, 10, c)
+	fill(img, 2, 10, 5, 12, c)
+	fill(img, 9, 9, 12, 11, c)
+	if not on:
+		_cross(img, 1, 1, 15)
+	outline(img)
+	return img
+
+
+# A red cross, two pixels thick, n pixels across with its top left at (x, y).
+func _cross(img: Image, x: int, y: int, n: int) -> void:
+	for i in n:
+		for w in 2:
+			px(img, x + i + w, y + i, "f")
+			px(img, x + n - 1 - i + w, y + i, "f")
 
 
 # Gold arrows for the game speed: one, two or three of them.
