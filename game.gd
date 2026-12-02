@@ -67,7 +67,7 @@ const RECIPES = {
 	"bakery": {"in": {"flour": 1, "water": 1}, "out": "bread", "time": 8.0},
 }
 const WELL_TIME = 8.0
-const QUARRY_RADIUS = 4
+const QUARRY_RADIUS = 6
 const CUT_TIME = 7.0
 const STONE_PER_ROCK = 4
 const STONE_PER_BREAD = 2   # quarry workers eat one loaf per two stones
