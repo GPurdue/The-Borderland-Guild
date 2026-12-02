@@ -5,12 +5,12 @@ extends Node2D
 
 const Art = preload("res://art.gd")
 
-const GW = 30
+const GW = 40
 const GH = 40
 const CELL = 32.0
 const ORIGIN = Vector2(16, 16)   # world position of node (0, 0)
 const PIX = 2.0                  # world pixels per art pixel
-const HQ_POS = Vector2i(15, 17)
+const HQ_POS = Vector2i(20, 17)
 const CARRIER_SPEED = 3.0
 const FLAG_CAP = 6
 const DIRS = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -496,7 +496,7 @@ func _choose_building(t: String) -> void:
 # Forests grow in clumps; one clump is always close to the HQ so the first woodcutter has work.
 func _make_trees() -> void:
 	var centers = [Vector2(HQ_POS) + Vector2(randf_range(-4, 4), 7)]
-	for i in 9:
+	for i in GW * GH / 133:   # about 9 forests per 1200 tiles
 		centers.append(Vector2(randf_range(2, GW - 3), randf_range(2, GH - 3)))
 	for c in centers:
 		var n = randi_range(12, 20)
@@ -518,7 +518,7 @@ func _make_trees() -> void:
 func _make_ponds() -> void:
 	var side = 1.0 if randf() < 0.5 else -1.0
 	var centers = [Vector2(HQ_POS) + Vector2(randf_range(5.5, 7.0) * side, randf_range(-2.0, 2.0))]
-	while centers.size() < 4:   # the others keep clear of the HQ, its forest and its rocks
+	while centers.size() < 1 + GW * GH / 400:   # the others keep clear of the HQ, its forest and its rocks
 		var c = Vector2(randf_range(4, GW - 5), randf_range(4, GH - 5))
 		if c.distance_to(Vector2(HQ_POS)) >= 10.0:
 			centers.append(c)
@@ -552,7 +552,7 @@ func _water_near(pos: Vector2i, radius: int) -> bool:
 # Boulders in a few clusters; one is always near the HQ for the first quarry.
 func _make_rocks() -> void:
 	var centers = [Vector2(HQ_POS) + Vector2(randf_range(-5, 5), randf_range(-7, -5))]
-	for i in 4:
+	for i in GW * GH / 300:
 		centers.append(Vector2(randf_range(2, GW - 3), randf_range(2, GH - 3)))
 	for c in centers:
 		var n = randi_range(3, 6)
