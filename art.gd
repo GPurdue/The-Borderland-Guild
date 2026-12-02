@@ -1154,6 +1154,74 @@ func ground(gw: int, gh: int) -> Image:
 	return img
 
 
+# A shader for the ground texture that brings it gently to life, keeping to whole pixels:
+# gusts of wind roll across the grass, brightening it a touch and leaning tuft tips and
+# flowers one pixel over; glints drift slowly across open water and the shallows twinkle.
+func ground_shader_code() -> String:
+	var v = func(c: Color) -> String: return "vec3(%.5f, %.5f, %.5f)" % [c.r, c.g, c.b]
+	return """shader_type canvas_item;
+const vec3 G_BASE = %s;
+const vec3 G_DARK = %s;
+const vec3 G_DEEP = %s;
+const vec3 G_LIGHT = %s;
+const vec3 F_A = %s;
+const vec3 F_B = %s;
+const vec3 F_C = %s;
+const vec3 F_D = %s;
+const vec3 W_SHORE = %s;
+const vec3 W_MID = %s;
+const vec3 W_OPEN = %s;
+const vec3 W_DEEP = %s;
+const vec3 W_GLINT = %s;
+
+bool same(vec3 a, vec3 b) { return all(lessThan(abs(a - b), vec3(0.006))); }
+bool flower(vec3 c) { return same(c, F_A) || same(c, F_B) || same(c, F_C) || same(c, F_D); }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gust(vec2 t, float time) { return sin(t.x * 0.05 + t.y * 0.025 - time * 0.9) + 0.35 * sin(t.y * 0.09 - t.x * 0.03 + time * 0.6); }
+vec3 at(sampler2D tex, vec2 ps, vec2 t) { return texture(tex, (t + 0.5) * ps).rgb; }
+bool tip(sampler2D tex, vec2 ps, vec2 t, vec3 c) {
+	return same(c, G_LIGHT) && same(at(tex, ps, t + vec2(-1.0, 1.0)), G_DEEP) && same(at(tex, ps, t + vec2(1.0, 1.0)), G_DEEP);
+}
+
+void fragment() {
+	vec2 ps = TEXTURE_PIXEL_SIZE;
+	vec2 t = floor(UV / ps);
+	vec4 src = texture(TEXTURE, (t + 0.5) * ps);
+	vec3 c = src.rgb;
+	if (same(c, W_OPEN) || same(c, W_DEEP) || same(c, W_GLINT)) {
+		c = same(c, W_GLINT) ? W_OPEN : c;
+		vec2 cell = vec2(floor((t.x - TIME * 1.5) / 3.0), t.y);
+		float h = hash(cell);
+		if (h < 0.035 && sin(TIME * 1.3 + h * 180.0) > 0.1) {
+			c = W_GLINT;
+		}
+	} else if (same(c, W_MID)) {
+		if (sin(TIME * 1.7 + hash(t) * 6.2832) > 0.985) {
+			c = W_SHORE;
+		}
+	} else {
+		float g = gust(t, TIME);
+		// Each tile leans as one, so a flower or tuft is never split by a gust's edge.
+		if (gust((floor(t / 16.0) + 0.5) * 16.0, TIME) > 0.8) {
+			vec2 lt = t - vec2(1.0, 0.0);
+			vec3 l = at(TEXTURE, ps, lt);
+			if (tip(TEXTURE, ps, lt, l) || flower(l)) {
+				c = l;
+			} else if (tip(TEXTURE, ps, t, c) || flower(c)) {
+				c = G_BASE;
+			}
+		}
+		if (same(c, G_BASE) || same(c, G_DARK)) {
+			c = mix(c, G_LIGHT, g > 0.8 ? 0.16 : (g > 0.45 ? 0.07 : 0.0));
+		}
+	}
+	COLOR = vec4(c, src.a);
+}
+""" % [v.call(GRASS), v.call(GRASS_DARK), v.call(GRASS_DEEP), v.call(GRASS_LIGHT),
+		v.call(Color("e08a3c")), v.call(Color("b8433a")), v.call(Color("f4efe0")), v.call(Color("f2c94c")),
+		v.call(Color("86bde4")), v.call(Color("5f97cd")), v.call(Color("4b80ba")), v.call(Color("3c6ca6")), v.call(Color("7fb2dd"))]
+
+
 # Paints one road (a list of tile positions) as a dirt track into the road overlay.
 func paint_road(img: Image, path: Array) -> void:
 	var dirt = {}

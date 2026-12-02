@@ -142,6 +142,8 @@ var fixed_seed = -1   # set before adding to the tree for a repeatable map (test
 var cam: Camera2D
 var art
 var ground_tex: ImageTexture
+var ground_mat: ShaderMaterial
+var ground_items = []   # RenderingServer canvas items for the map border and ground
 var road_img: Image
 var road_tex: ImageTexture
 var anim_t = 0.0
@@ -189,6 +191,7 @@ func _ready() -> void:
 	var ground_img = art.ground(GW, GH)
 	art.paint_water(ground_img, water)
 	ground_tex = ImageTexture.create_from_image(ground_img)
+	_make_ground_layer()
 	var hq = _add_building("hq", HQ_POS, true)
 	hq.stock = {"log": 4, "plank": 16, "stone": 7, "bread": 4}
 	hq_id = hq.id
@@ -1657,10 +1660,29 @@ func _bar(center: Vector2, frac: float) -> void:
 	draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(26.0 * clampf(frac, 0.0, 1.0), 2)).abs(), UI_GOLD)
 
 
+# The ground lives on its own canvas items under everything else, so its animating shader
+# touches only the grass and water.
+func _make_ground_layer() -> void:
+	var rs = RenderingServer
+	var map_rect = Rect2(ORIGIN - Vector2(CELL, CELL) / 2.0, Vector2(GW, GH) * CELL)
+	var border = rs.canvas_item_create()
+	rs.canvas_item_set_parent(border, get_canvas_item())
+	rs.canvas_item_set_draw_behind_parent(border, true)
+	rs.canvas_item_add_rect(border, map_rect.grow(4.0), Color("0f1c12"))
+	var ground = rs.canvas_item_create()
+	rs.canvas_item_set_parent(ground, get_canvas_item())
+	rs.canvas_item_set_draw_behind_parent(ground, true)
+	rs.canvas_item_set_default_texture_filter(ground, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
+	rs.canvas_item_add_texture_rect(ground, map_rect, ground_tex.get_rid())
+	ground_mat = ShaderMaterial.new()
+	ground_mat.shader = Shader.new()
+	ground_mat.shader.code = art.ground_shader_code()
+	rs.canvas_item_set_material(ground, ground_mat.get_rid())
+	ground_items = [border, ground]
+
+
 func _draw() -> void:
 	var map_rect = Rect2(ORIGIN - Vector2(CELL, CELL) / 2.0, Vector2(GW, GH) * CELL)
-	draw_rect(map_rect.grow(4.0), Color("0f1c12"))
-	draw_texture_rect(ground_tex, map_rect, false)
 	for f in fields:
 		var age = fields[f].age
 		var stage = 0 if age < FIELD_TIME * 0.25 else (1 if age < FIELD_TIME else 2)
@@ -1781,3 +1803,9 @@ func _draw_carrier(r: Dictionary) -> void:
 		_spr(r.hand.type, foot + Vector2(0, -22))
 	else:
 		_spr("carrier%d" % frame, foot)
+
+
+func _exit_tree() -> void:
+	for ci in ground_items:
+		RenderingServer.free_rid(ci)
+	ground_items = []
