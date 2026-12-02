@@ -1160,6 +1160,7 @@ func ground(gw: int, gh: int) -> Image:
 func ground_shader_code() -> String:
 	var v = func(c: Color) -> String: return "vec3(%.5f, %.5f, %.5f)" % [c.r, c.g, c.b]
 	return """shader_type canvas_item;
+uniform float wind_t;
 const vec3 G_BASE = %s;
 const vec3 G_DARK = %s;
 const vec3 G_DEEP = %s;
@@ -1190,19 +1191,19 @@ void fragment() {
 	vec3 c = src.rgb;
 	if (same(c, W_OPEN) || same(c, W_DEEP) || same(c, W_GLINT)) {
 		c = same(c, W_GLINT) ? W_OPEN : c;
-		vec2 cell = vec2(floor((t.x - TIME * 1.5) / 3.0), t.y);
+		vec2 cell = vec2(floor((t.x - wind_t * 1.5) / 3.0), t.y);
 		float h = hash(cell);
-		if (h < 0.035 && sin(TIME * 1.3 + h * 180.0) > 0.1) {
+		if (h < 0.035 && sin(wind_t * 1.3 + h * 180.0) > 0.1) {
 			c = W_GLINT;
 		}
 	} else if (same(c, W_MID)) {
-		if (sin(TIME * 1.7 + hash(t) * 6.2832) > 0.985) {
+		if (sin(wind_t * 1.7 + hash(t) * 6.2832) > 0.985) {
 			c = W_SHORE;
 		}
 	} else {
-		float g = gust(t, TIME);
+		float g = gust(t, wind_t);
 		// Each tile leans as one, so a flower or tuft is never split by a gust's edge.
-		if (gust((floor(t / 16.0) + 0.5) * 16.0, TIME) > 0.8) {
+		if (gust((floor(t / 16.0) + 0.5) * 16.0, wind_t) > 0.8) {
 			vec2 lt = t - vec2(1.0, 0.0);
 			vec3 l = at(TEXTURE, ps, lt);
 			if (tip(TEXTURE, ps, lt, l) || flower(l)) {

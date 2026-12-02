@@ -147,6 +147,9 @@ var ground_items = []   # RenderingServer canvas items for the map border and gr
 var road_img: Image
 var road_tex: ImageTexture
 var anim_t = 0.0
+var wind_t = 0.0      # real seconds, drives the wind on the grass, trees and leaves
+var leaves = []       # falling leaves: {pos, vel, life, phase, col}
+var leaf_rng = RandomNumberGenerator.new()
 var font_regular: FontFile
 var font_bold: FontFile
 var top_panel: ColorRect
@@ -1218,6 +1221,7 @@ func _process(delta: float) -> void:
 		_flush_outputs()
 	msg_time -= delta
 	anim_t += delta
+	_update_wind(delta / maxf(Engine.time_scale, 1.0))
 	if remove_pending != null:
 		remove_pending.time -= delta / maxf(Engine.time_scale, 1.0)
 		if remove_pending.time <= 0.0:
@@ -1649,6 +1653,28 @@ func _spr(name: String, foot: Vector2, flip := false) -> void:
 	draw_texture_rect(t, Rect2(pos, Vector2(-size.x, size.y) if flip else size), false)
 
 
+# Like _spr, but the upper part bends `lean` art pixels downwind: the top shifts most, the
+# middle less, and the trunk stays put.
+func _spr_sway(name: String, foot: Vector2, lean: int) -> void:
+	if lean == 0:
+		_spr(name, foot)
+		return
+	var t: Texture2D = art.tex[name]
+	var h = int(t.get_size().y)
+	var w = t.get_size().x
+	var pos = ((foot - Vector2(w * PIX / 2.0, h * PIX)) / PIX).round() * PIX
+	# Rows [0, a) shift `lean`, rows [a, b) shift lean - 1, the rest stay.
+	var a = int(h * (0.35 if lean > 1 else 0.6))
+	var b = int(h * 0.65) if lean > 1 else a
+	var bands = [[0, a, lean], [a, b, lean - 1], [b, h, 0]]
+	for band in bands:
+		if band[1] <= band[0]:
+			continue
+		var src = Rect2(0, band[0], w, band[1] - band[0])
+		var dst = Rect2(pos + Vector2(band[2] * PIX, band[0] * PIX), src.size * PIX)
+		draw_texture_rect_region(t, dst, src)
+
+
 func _label(text: String, at: Vector2, col: Color) -> void:
 	draw_string_outline(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, UI_DARK)
 	draw_string(font_bold, at, text, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, col)
@@ -1718,10 +1744,10 @@ func _draw() -> void:
 				# Each spot always gets the same one of the five tall or five round designs.
 				var v = art._hash(it[2].x * 7 + 3, it[2].y * 11 + 5) % 5
 				var kind = "tree_pine" if art._hash(it[2].x, it[2].y) % 3 == 0 else "tree_round"
-				_spr(kind + ("" if v == 0 else str(v)), p + Vector2(0, 12))
+				_spr_sway(kind + ("" if v == 0 else str(v)), p + Vector2(0, 12), _lean(it[2]))
 			1:
 				var stage = mini(2, int(saplings[it[2]] / GROW_TIME * 3.0))
-				_spr("sapling%d" % stage, _node_pos(it[2]) + Vector2(0, 10))
+				_spr_sway("sapling%d" % stage, _node_pos(it[2]) + Vector2(0, 10), mini(1, _lean(it[2])))
 			2:
 				_draw_building(it[2])
 			3:
@@ -1734,6 +1760,7 @@ func _draw() -> void:
 				var rv = art._hash(it[2].x * 5 + 1, it[2].y * 3 + 7) % 4
 				_spr(("rock_big" if rocks[it[2]] > 2 else "rock_small") + ("" if rv == 0 else str(rv)), p + Vector2(0, 10))
 
+	_draw_leaves()
 	if remove_pending != null:
 		var tiles = []
 		match remove_pending.kind:
@@ -1803,6 +1830,56 @@ func _draw_carrier(r: Dictionary) -> void:
 		_spr(r.hand.type, foot + Vector2(0, -22))
 	else:
 		_spr("carrier%d" % frame, foot)
+
+
+# ---------------------------------------------------------------- wind
+
+# The same gust field the ground shader uses, at a tile's centre.
+func _gust(p: Vector2i) -> float:
+	var t = Vector2(p) * Art.TILE + Vector2(8, 8)
+	return sin(t.x * 0.05 + t.y * 0.025 - wind_t * 0.9) + 0.35 * sin(t.y * 0.09 - t.x * 0.03 + wind_t * 0.6)
+
+
+func _lean(p: Vector2i) -> int:
+	var g = _gust(p)
+	return 2 if g > 1.05 else (1 if g > 0.6 else 0)
+
+
+func _update_wind(dt: float) -> void:
+	wind_t += dt
+	if ground_mat != null:
+		ground_mat.set_shader_parameter("wind_t", wind_t)
+	for l in leaves:
+		l.life -= dt
+		l.pos += l.vel * dt + Vector2(sin(wind_t * 3.0 + l.phase) * 10.0 * dt, 0)
+	leaves = leaves.filter(func(l): return l.life > 0.0)
+	# Strong gusts shake a leaf now and then from broadleaf trees in view.
+	if trees.is_empty() or leaves.size() >= 30 or leaf_rng.randf() > dt * 6.0:
+		return
+	var vs = _view_size() / cam.zoom
+	var view = Rect2(cam.position - vs / 2.0, vs).grow(32.0)
+	for attempt in 6:
+		var tp: Vector2i = trees[leaf_rng.randi() % trees.size()]
+		if art._hash(tp.x, tp.y) % 3 == 0 or _gust(tp) < 1.0 or not view.has_point(_node_pos(tp)):
+			continue
+		var cols = [Color("3f8a3c"), Color("6db85a"), Color("2f6b34")]
+		leaves.append({
+			"pos": _node_pos(tp) + Vector2(leaf_rng.randf_range(-10, 10), leaf_rng.randf_range(-26, -10)),
+			"vel": Vector2(leaf_rng.randf_range(14, 24), leaf_rng.randf_range(8, 14)),
+			"life": leaf_rng.randf_range(1.5, 2.6), "phase": leaf_rng.randf() * TAU,
+			"col": cols[leaf_rng.randi() % cols.size()],
+		})
+		return
+
+
+func _draw_leaves() -> void:
+	for l in leaves:
+		var c: Color = l.col
+		c.a = clampf(l.life / 0.5, 0.0, 1.0)
+		var p = (l.pos / PIX).round() * PIX
+		draw_rect(Rect2(p, Vector2(PIX, PIX)), c)
+		if sin(wind_t * 5.0 + l.phase) > 0.0:   # flutters between a dot and a short sliver
+			draw_rect(Rect2(p + Vector2(PIX, 0), Vector2(PIX, PIX)), c.darkened(0.2))
 
 
 func _exit_tree() -> void:
