@@ -32,15 +32,17 @@ const ZOOM_MAX = 3.0
 const ZOOM_START = 1.5
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
-const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread"]
+const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations"]
 # In the order they are needed: wood first, then the food chain, then the quarry (its workers eat bread).
-const BUILDING_TYPES = ["woodcutter", "sawmill", "forester", "farm", "well", "mill", "bakery", "quarry"]
+const BUILDING_TYPES = ["woodcutter", "sawmill", "forester", "farm", "well", "mill", "bakery", "fisher", "hunter", "smokehouse", "quarry"]
 # What each building takes in and gives out, shown as icons on its build button.
 const CHAINS = {
 	"woodcutter": [["tree_round"], ["log"]], "sawmill": [["log"], ["plank"]],
 	"forester": [[], ["sapling2"]], "farm": [[], ["wheat"]], "well": [[], ["water"]],
 	"mill": [["wheat"], ["flour"]], "bakery": [["flour", "water"], ["bread"]],
-	"quarry": [["rock_small", "bread"], ["stone"]],
+	"fisher": [["pond"], ["fish"]], "hunter": [["tree_pine"], ["meat"]],
+	"smokehouse": [["fish", "meat", "log"], ["rations"]],
+	"quarry": [["rock_small", "bread", "rations"], ["stone"]],
 }
 const COSTS = {
 	"woodcutter": {"plank": 2},
@@ -51,20 +53,29 @@ const COSTS = {
 	"farm": {"plank": 2, "stone": 1},
 	"mill": {"plank": 2, "stone": 2},
 	"bakery": {"plank": 2, "stone": 2},
+	"fisher": {"plank": 2},
+	"hunter": {"plank": 2},
+	"smokehouse": {"plank": 2, "stone": 1},
 }
 const TITLES = {
 	"woodcutter": "Woodcutter", "forester": "Forester", "sawmill": "Sawmill", "quarry": "Quarry",
 	"well": "Well", "farm": "Farm", "mill": "Mill", "bakery": "Bakery",
+	"fisher": "Fisher", "hunter": "Hunter", "smokehouse": "Smokehouse",
 }
 # Buildings that work the land around them: how far they reach (in tiles) and what they do there.
-const AREAS = {"woodcutter": WOOD_RADIUS, "forester": FOREST_RADIUS, "quarry": QUARRY_RADIUS, "farm": FARM_RADIUS}
+const AREAS = {
+	"woodcutter": WOOD_RADIUS, "forester": FOREST_RADIUS, "quarry": QUARRY_RADIUS, "farm": FARM_RADIUS,
+	"fisher": FISH_RADIUS, "hunter": HUNT_RADIUS,
+}
 const AREA_TEXT = {
 	"woodcutter": "fells trees in the marked area", "forester": "plants trees in the marked area",
 	"quarry": "cuts rocks in the marked area", "farm": "sows fields in the marked area",
+	"fisher": "fishes the water in the marked area", "hunter": "hunts the forest in the marked area",
 }
 const BLURBS = {
 	"woodcutter": "build near trees", "forester": "plants trees around it",
-	"sawmill": "logs into planks", "quarry": "cuts stone, eats bread",
+	"sawmill": "logs into planks", "quarry": "cuts stone, eats bread or rations",
+	"fisher": "build by water", "hunter": "build by a forest", "smokehouse": "fish or meat and a log into rations",
 	"well": "draws water", "farm": "sows and harvests wheat",
 	"mill": "wheat into flour", "bakery": "flour and water into bread",
 }
@@ -73,10 +84,17 @@ const RECIPES = {
 	"sawmill": {"in": {"log": 1}, "out": "plank", "time": 5.0},
 	"mill": {"in": {"wheat": 1}, "out": "flour", "time": 6.0},
 	"bakery": {"in": {"flour": 1, "water": 1}, "out": "bread", "time": 8.0},
+	# "any": one of these as well (fish or meat).
+	"smokehouse": {"in": {"log": 1}, "any": ["fish", "meat"], "out": "rations", "time": 8.0},
 }
 const WELL_TIME = 8.0
 const QUARRY_RADIUS = 6
 const CUT_TIME = 7.0
+const FISH_RADIUS = 4
+const FISH_TIME = 10.0
+const HUNT_RADIUS = 5
+const HUNT_TIME = 12.0
+const HUNT_MIN_TREES = 6   # game needs a real forest, not a few trees
 const STONE_PER_ROCK = 4
 const STONE_PER_BREAD = 2   # quarry workers eat one loaf per two stones
 const FARM_RADIUS = 2
@@ -84,7 +102,7 @@ const FARM_FIELDS = 6
 const SOW_TIME = 5.0
 const FIELD_TIME = 40.0
 const HARVEST_TIME = 4.0
-const STATUS_SHOWN = ["no trees", "no room", "no rocks", "needs bread"]
+const STATUS_SHOWN = ["no trees", "no room", "no rocks", "needs food", "no water", "no forest"]
 const UI_DARK = Color("2a1d1a")
 const UI_WOOD = Color("5b3a22")
 const UI_WOOD_LIGHT = Color("7a5233")
@@ -101,6 +119,7 @@ const HINTS = {
 var occ = {}        # Vector2i -> "tree" | "sapling" | "building" | "flag" | "road"
 var trees = []      # Array of Vector2i (fully grown)
 var rocks = {}      # Vector2i -> stone left
+var water = {}      # Vector2i -> true (pond tiles)
 var fields = {}     # Vector2i -> {age, farm}
 var produced = {}   # good -> how many have been made
 var saplings = {}   # Vector2i -> age in seconds
@@ -156,7 +175,6 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	art = Art.new()
 	art.build()
-	ground_tex = ImageTexture.create_from_image(art.ground(GW, GH))
 	road_img = Image.create(GW * Art.TILE, GH * Art.TILE, false, Image.FORMAT_RGBA8)
 	road_tex = ImageTexture.create_from_image(road_img)
 	_load_fonts()
@@ -164,10 +182,14 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	_build_ui()
+	_make_ponds()
 	_make_trees()
 	_make_rocks()
+	var ground_img = art.ground(GW, GH)
+	art.paint_water(ground_img, water)
+	ground_tex = ImageTexture.create_from_image(ground_img)
 	var hq = _add_building("hq", HQ_POS, true)
-	hq.stock = {"log": 4, "plank": 16, "stone": 6, "bread": 4}
+	hq.stock = {"log": 4, "plank": 16, "stone": 7, "bread": 4}
 	hq_id = hq.id
 	cam.zoom = Vector2(ZOOM_START, ZOOM_START)
 	cam.position = _node_pos(HQ_POS + Vector2i(0, 3))
@@ -218,12 +240,12 @@ func _stock(parent: Control, icon: Texture2D) -> Label:
 	var tr = TextureRect.new()
 	tr.texture = icon
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	tr.custom_minimum_size = Vector2(24, 28)
+	tr.custom_minimum_size = Vector2(20, 28)
 	parent.add_child(tr)
 	var lb = Label.new()
 	lb.add_theme_font_override("font", font_bold)
-	lb.add_theme_font_size_override("font_size", 18)
-	lb.custom_minimum_size = Vector2(30, 0)
+	lb.add_theme_font_size_override("font_size", 16)
+	lb.custom_minimum_size = Vector2(24, 0)
 	parent.add_child(lb)
 	return lb
 
@@ -308,7 +330,7 @@ func _build_ui() -> void:
 	build_panel.anchor_right = 1.0
 	build_panel.anchor_top = 1.0
 	build_panel.anchor_bottom = 1.0
-	build_panel.offset_top = -BOTTOM_BAR - 300
+	build_panel.offset_top = -BOTTOM_BAR - 440
 	build_panel.offset_bottom = -BOTTOM_BAR
 	build_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # extra height goes up, not over the bar
 	build_panel.visible = false
@@ -372,7 +394,7 @@ func _build_button(t: String, pic_h: int) -> Button:
 # Goods icons are drawn at 2x; big scenery (trees, rocks) at 1x so they fit beside them.
 func _chain_icon(n: String) -> TextureRect:
 	var tr = TextureRect.new()
-	tr.texture = art.scaled(n, 1 if n in ["tree_round", "rock_small"] else 2)
+	tr.texture = art.scaled(n, 1 if n in ["tree_round", "tree_pine", "rock_small"] else 2)
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return tr
@@ -432,6 +454,34 @@ func _make_trees() -> void:
 			occ[p] = "tree"
 			trees.append(p)
 			n -= 1
+
+
+# Ponds for fishers: one always a short walk from the HQ, and a few more about the map.
+func _make_ponds() -> void:
+	var side = 1.0 if randf() < 0.5 else -1.0
+	var centers = [Vector2(HQ_POS) + Vector2(randf_range(5.5, 7.0) * side, randf_range(-2.0, 2.0))]
+	for i in 3:
+		centers.append(Vector2(randf_range(4, GW - 5), randf_range(4, GH - 5)))
+	for c in centers:
+		var r = randf_range(1.6, 2.5)
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var p = Vector2i(roundi(c.x) + dx, roundi(c.y) + dy)
+				if p.x < 1 or p.y < 1 or p.x > GW - 2 or p.y > GH - 2 or occ.has(p):
+					continue
+				if Vector2(dx * 0.9, dy * 1.1).length() + randf_range(-0.35, 0.35) > r:
+					continue
+				if Vector2(p).distance_to(Vector2(HQ_POS)) < 4.0:
+					continue
+				water[p] = true
+				occ[p] = "water"
+
+
+func _water_near(pos: Vector2i, radius: int) -> bool:
+	for w in water:
+		if _dist(w, pos) <= radius:
+			return true
+	return false
 
 
 # Boulders in a few clusters; one is always near the HQ for the first quarry.
@@ -1143,6 +1193,14 @@ func _update_buildings(dt: float) -> void:
 				_tick_well(b, dt)
 			"farm":
 				_tick_farm(b, dt)
+			"fisher":
+				_tick_gatherer(b, dt, "fish", FISH_TIME, _water_near(b.pos, FISH_RADIUS), "no water")
+			"hunter":
+				var near = 0
+				for t in trees:
+					if _dist(t, b.pos) <= HUNT_RADIUS:
+						near += 1
+				_tick_gatherer(b, dt, "meat", HUNT_TIME, near >= HUNT_MIN_TREES, "no forest")
 			_:
 				if RECIPES.has(b.type):
 					_tick_workshop(b, dt)
@@ -1221,7 +1279,12 @@ func _tick_workshop(b: Dictionary, dt: float) -> void:
 	var rec = RECIPES[b.type]
 	for g in rec.in:
 		_request(b, g, 2)
-	var ready = b.out.size() < 2
+	var alt = ""   # which of the "any" goods this batch uses: the one in most supply
+	for g in rec.get("any", []):
+		_request(b, g, 1)
+		if b.stock.get(g, 0) > 0 and (alt == "" or b.stock[g] > b.stock[alt]):
+			alt = g
+	var ready = b.out.size() < 2 and (alt != "" or not rec.has("any"))
 	for g in rec.in:
 		if b.stock.get(g, 0) < rec.in[g]:
 			ready = false
@@ -1234,7 +1297,24 @@ func _tick_workshop(b: Dictionary, dt: float) -> void:
 		b.timer = 0.0
 		for g in rec.in:
 			b.stock[g] -= rec.in[g]
+		if alt != "":
+			b.stock[alt] -= 1
 		_produce(b, rec.out)
+
+
+# Fisher and hunter: one good every `period` seconds while their surroundings allow it.
+func _tick_gatherer(b: Dictionary, dt: float, good: String, period: float, ok: bool, problem: String) -> void:
+	if b.out.size() >= 2:
+		b.status = "blocked"
+		return
+	if not ok:
+		b.status = problem
+		return
+	b.status = "working"
+	b.timer += dt
+	if b.timer >= period:
+		b.timer = 0.0
+		_produce(b, good)
 
 
 func _tick_well(b: Dictionary, dt: float) -> void:
@@ -1250,6 +1330,7 @@ func _tick_well(b: Dictionary, dt: float) -> void:
 
 func _tick_quarry(b: Dictionary, dt: float) -> void:
 	_request(b, "bread", 2)
+	_request(b, "rations", 1)
 	if b.out.size() >= 2:
 		b.status = "blocked"
 		return
@@ -1258,10 +1339,11 @@ func _tick_quarry(b: Dictionary, dt: float) -> void:
 		b.status = "no rocks"
 		return
 	if b.food <= 0:
-		if b.stock.get("bread", 0) <= 0:
-			b.status = "needs bread"
+		var meal = "bread" if b.stock.get("bread", 0) > 0 else "rations"
+		if b.stock.get(meal, 0) <= 0:
+			b.status = "needs food"
 			return
-		b.stock["bread"] -= 1
+		b.stock[meal] -= 1
 		b.food = STONE_PER_BREAD
 	b.status = "working"
 	b.timer += dt

@@ -310,6 +310,49 @@ const BREAD = [
 	"..........",
 ]
 
+const FISH = [
+	"..........",
+	"...UUUU..U",
+	"..UkUUUUUU",
+	"..uuuuuuuu",
+	"...uuuu..u",
+	"..........",
+]
+
+const MEAT = [
+	"..........",
+	"...ff.....",
+	"..fRRf....",
+	"..fRfff...",
+	"..ffffF...",
+	"...FFFSS..",
+	"......SSS.",
+	"..........",
+]
+
+# A bundle of smoked rations, tied with string.
+const RATIONS = [
+	"..........",
+	"...WWWW...",
+	"..WWpWWW..",
+	"..pppppp..",
+	"..WwpWWw..",
+	"..wwpwww..",
+	"..........",
+]
+
+# A pond, for build-menu buttons.
+const POND = [
+	"..........",
+	"..l.......",
+	".lG.......",
+	".GUUUUUU..",
+	".UuuUuuuU.",
+	".uuuuuuuu.",
+	"..uuuuuu..",
+	"..........",
+]
+
 const HOURGLASS = [
 	"kkkkkkk",
 	".kpppk.",
@@ -337,8 +380,9 @@ func build() -> void:
 		_add("flag%d" % i, grid(FLAG[i]))
 	_add("log", grid(LOG))
 	_add("plank", grid(PLANK))
-	for name in ["stone", "wheat", "flour", "water", "bread"]:
-		var g = grid({"stone": STONE, "wheat": WHEAT, "flour": FLOUR, "water": WATER, "bread": BREAD}[name])
+	for name in ["stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations", "pond"]:
+		var g = grid({"stone": STONE, "wheat": WHEAT, "flour": FLOUR, "water": WATER, "bread": BREAD,
+			"fish": FISH, "meat": MEAT, "rations": RATIONS, "pond": POND}[name])
 		outline(g)
 		_add(name, g)
 	_add("rock_big", _rock(16, 12, 1))
@@ -360,6 +404,9 @@ func build() -> void:
 	_add("woodcutter", _house("r", "R", "q", true, func(img): blit(img, grid(LOG_PILE), 17, 17)))
 	_add("forester", _house("e", "E", "t", false, func(img): blit(img, grid(FENCED_SPROUT), 17, 16)))
 	_add("sawmill", _sawmill())
+	_add("fisher", _house("s", "S", "d", false, func(img): blit(img, imgs["fish"], 15, 16)))
+	_add("hunter", _house("G", "l", "g", false, func(img): blit(img, imgs["meat"], 16, 14)))
+	_add("smokehouse", _smokehouse())
 	_add("scaffold", _scaffold())
 	_add("shadow_s", _shadow(14, 5))
 	_add("shadow_l", _shadow(24, 7))
@@ -496,6 +543,14 @@ func _house(r: String, rl: String, rd: String, chimney: bool, extra: Callable) -
 	window(img, 6, 14)
 	window(img, 16, 14)
 	extra.call(img)
+	return img
+
+
+func _smokehouse() -> Image:
+	var img = _house("d", "s", "x", true, func(img): blit(img, imgs["rations"], 16, 15))
+	# Smoke curling from the chimney.
+	for q in [[16, 0], [17, 1], [15, 1], [18, 0]]:
+		px(img, q[0], q[1], "S")
 	return img
 
 
@@ -857,6 +912,50 @@ func paint_road(img: Image, path: Array) -> void:
 			var existing = img.get_pixel(q.x, q.y)
 			if existing.a == 0.0 or existing == DIRT_EDGE:
 				img.set_pixel(q.x, q.y, DIRT_EDGE)
+
+
+# Paints ponds (a set of tile positions) into the ground image: rounded outer corners,
+# a lighter rim, a few ripples, and a dark muddy bank round the edge.
+func paint_water(img: Image, tiles: Dictionary) -> void:
+	var deep = Color("3b6fa8")
+	var rim = Color("6fa3d6")
+	var ripple = Color("8fc1e8")
+	var bank = Color("3d3020")
+	var wet = {}
+	for t in tiles:
+		for ly in TILE:
+			for lx in TILE:
+				if _water_px(tiles, t, lx, ly):
+					wet[Vector2i(t.x * TILE + lx, t.y * TILE + ly)] = true
+	var w = img.get_width()
+	var h = img.get_height()
+	for p in wet:
+		var edge = false
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+			if not wet.has(p + d):
+				edge = true
+		var n = _hash(p.x, p.y) % 71
+		img.set_pixel(p.x, p.y, rim if edge else (ripple if n == 0 else deep))
+		if not edge and n == 1 and wet.has(p + Vector2i(1, 0)) and p.x + 1 < w:
+			img.set_pixel(p.x, p.y, ripple)
+	for p in wet:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q = p + d
+			if q.x >= 0 and q.y >= 0 and q.x < w and q.y < h and not wet.has(q):
+				img.set_pixel(q.x, q.y, bank)
+
+
+func _water_px(tiles: Dictionary, t: Vector2i, lx: int, ly: int) -> bool:
+	var r = 6.0
+	for c in [[-1, -1], [1, -1], [-1, 1], [1, 1]]:
+		var sx = c[0]
+		var sy = c[1]
+		var cx = lx if sx < 0 else TILE - 1 - lx
+		var cy = ly if sy < 0 else TILE - 1 - ly
+		if cx < r and cy < r and not tiles.has(t + Vector2i(sx, 0)) and not tiles.has(t + Vector2i(0, sy)):
+			if Vector2(r - cx - 0.5, r - cy - 0.5).length() > r:
+				return false
+	return true
 
 
 func _mark(set: Dictionary, x0: int, y0: int, x1: int, y1: int) -> void:

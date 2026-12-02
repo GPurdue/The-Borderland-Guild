@@ -172,6 +172,24 @@ func plan_site(center: Vector2i, max_d: int, need: Callable) -> Array:
 	return []
 
 
+func nearest_water(from: Vector2i) -> Vector2i:
+	var best = from
+	var best_d = 999
+	for w in game.water:
+		if game._dist(w, from) < best_d:
+			best = w
+			best_d = game._dist(w, from)
+	return best
+
+
+func trees_near(p: Vector2i, r: int) -> int:
+	var n = 0
+	for t in game.trees:
+		if game._dist(t, p) <= r:
+			n += 1
+	return n
+
+
 func shot(name: String) -> void:
 	await process_frame
 	await process_frame
@@ -322,6 +340,9 @@ func _run() -> void:
 		["farm", hq_tile + Vector2i(5, -3), 5, func(q): return farm_room(q) >= 4],
 		["mill", hq_tile + Vector2i(-4, -2), 5, func(_q): return true],
 		["bakery", hq_tile + Vector2i(4, 3), 5, func(_q): return true],
+		["fisher", nearest_water(hq_tile), 4, func(q): return game._water_near(q, game.FISH_RADIUS - 1)],
+		["hunter", hq_tile + Vector2i(0, 6), 6, func(q): return trees_near(q, game.HUNT_RADIUS) >= game.HUNT_MIN_TREES + 4],
+		["smokehouse", hq_tile + Vector2i(-4, 3), 5, func(_q): return true],
 	]
 	for c in chain:
 		var spot = plan_site(c[1], c[2], c[3])
@@ -385,7 +406,7 @@ func _run() -> void:
 	check(game.saplings.size() > 0 or grown_near > 0, "forester planted trees (%d saplings, %d trees in range)" % [game.saplings.size(), grown_near])
 	check(building("woodcutter").status != "no trees", "woodcutter still has trees after 245s (%s)" % building("woodcutter").status)
 	print("produced: ", game.produced)
-	for g in ["water", "wheat", "flour", "bread", "stone"]:
+	for g in ["water", "wheat", "flour", "bread", "stone", "fish", "meat", "rations"]:
 		check(game.produced.get(g, 0) > 0, "%s was produced (%d)" % [g, game.produced.get(g, 0)])
 	await wheel(Vector2(270, 480), true, 6)
 	game.cam.position = game._node_pos(building("forester").pos)
