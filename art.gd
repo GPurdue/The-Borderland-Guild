@@ -1181,7 +1181,24 @@ const vec3 W_GLINT = %s;
 bool same(vec3 a, vec3 b) { return all(lessThan(abs(a - b), vec3(0.006))); }
 bool flower(vec3 c) { return same(c, F_A) || same(c, F_B) || same(c, F_C) || same(c, F_D); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float gust(vec2 t, float time) { return sin(t.x * 0.05 + t.y * 0.025 - time * 0.9) + 0.35 * sin(t.y * 0.09 - t.x * 0.03 + time * 0.6); }
+// Gusts: two layers of smooth value noise blowing past at different speeds and slightly
+// different angles, so patches grow, merge and fade instead of repeating. (Mirrored in
+// game.gd's _gust, which the trees, leaves and wisps follow.)
+float lattice(vec2 p) {
+	vec3 p3 = fract(vec3(p.x, p.y, p.x) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise(vec2 q) {
+	vec2 i = floor(q);
+	vec2 f = q - i;
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(lattice(i), lattice(i + vec2(1.0, 0.0)), u.x), mix(lattice(i + vec2(0.0, 1.0)), lattice(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float gust(vec2 t, float time) {
+	float n = 0.62 * vnoise(t * 0.018 - vec2(0.27, 0.07) * time) + 0.38 * vnoise(t * 0.043 - vec2(0.9, -0.2) * time + vec2(17.0, 5.0));
+	return (n - 0.5) * 4.0;
+}
 vec3 at(sampler2D tex, vec2 ps, vec2 t) { return texture(tex, (t + 0.5) * ps).rgb; }
 bool tip(sampler2D tex, vec2 ps, vec2 t, vec3 c) {
 	return same(c, G_LIGHT) && same(at(tex, ps, t + vec2(-1.0, 1.0)), G_DEEP) && same(at(tex, ps, t + vec2(1.0, 1.0)), G_DEEP);

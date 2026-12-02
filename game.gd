@@ -1846,7 +1846,21 @@ func _draw_carrier(r: Dictionary) -> void:
 # The same gust field the ground shader uses, at a tile's centre.
 func _gust(p: Vector2i) -> float:
 	var t = Vector2(p) * Art.TILE + Vector2(8, 8)
-	return sin(t.x * 0.05 + t.y * 0.025 - wind_t * 0.9) + 0.35 * sin(t.y * 0.09 - t.x * 0.03 + wind_t * 0.6)
+	var n = 0.62 * _vnoise(t * 0.018 - Vector2(0.27, 0.07) * wind_t) + 0.38 * _vnoise(t * 0.043 - Vector2(0.9, -0.2) * wind_t + Vector2(17.0, 5.0))
+	return (n - 0.5) * 4.0
+
+
+func _lattice(p: Vector2) -> float:
+	var a = Vector3(fposmod(p.x * 0.1031, 1.0), fposmod(p.y * 0.1031, 1.0), fposmod(p.x * 0.1031, 1.0))
+	a += Vector3.ONE * a.dot(Vector3(a.y, a.z, a.x) + Vector3.ONE * 33.33)
+	return fposmod((a.x + a.y) * a.z, 1.0)
+
+
+func _vnoise(q: Vector2) -> float:
+	var i = q.floor()
+	var f = q - i
+	var u = f * f * (Vector2(3, 3) - 2.0 * f)
+	return lerpf(lerpf(_lattice(i), _lattice(i + Vector2(1, 0)), u.x), lerpf(_lattice(i + Vector2(0, 1)), _lattice(i + Vector2(1, 1)), u.x), u.y)
 
 
 func _lean(p: Vector2i) -> int:
@@ -1886,14 +1900,14 @@ func _update_wind(dt: float) -> void:
 func _update_streaks(dt: float, view: Rect2) -> void:
 	for st in streaks:
 		st.age += dt
-		st.pos.x += 150.0 * dt
+		st.pos.x += 45.0 * dt
 	streaks = streaks.filter(func(st): return st.age < st.life)
-	if streaks.size() >= 12 or leaf_rng.randf() > dt * 8.0:
+	if streaks.size() >= 3 or leaf_rng.randf() > dt * 0.8:
 		return
 	for attempt in 6:
 		var p = view.position + Vector2(leaf_rng.randf() * view.size.x * 0.8, leaf_rng.randf() * view.size.y)
-		if _gust(_to_node(p)) > 0.6:
-			streaks.append({"pos": p, "age": 0.0, "life": leaf_rng.randf_range(0.9, 1.4),
+		if _gust(_to_node(p)) > 0.9:
+			streaks.append({"pos": p, "age": 0.0, "life": leaf_rng.randf_range(2.2, 3.2),
 				"len": leaf_rng.randi_range(14, 24), "phase": leaf_rng.randf() * TAU})
 			return
 
@@ -1906,7 +1920,7 @@ func _draw_streaks() -> void:
 		var n = int(st.len * minf(1.0, f * 3.0))
 		for i in n:
 			var x = st.pos.x + i * PIX
-			var y = st.pos.y + roundf(sin(i * 0.35 + st.phase + st.age * 4.0) * 1.5) * PIX
+			var y = st.pos.y + roundf(sin(i * 0.35 + st.phase + st.age * 1.5) * 1.5) * PIX
 			if i > n - 4:
 				y -= (i - (n - 4)) * PIX * 0.5
 			draw_rect(Rect2((Vector2(x, y) / PIX).round() * PIX, Vector2(PIX, PIX)), Color(1, 1, 1, alpha))
