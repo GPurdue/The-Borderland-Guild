@@ -1,32 +1,54 @@
-# The Borderland Guild (prototype)
+# The Borderland Guild
 
-Godot 4.3+ project. Open `project.godot` in Godot, press Play. Portrait 540x960, touch-friendly.
+An original Settlers-style economy game made in Godot 4.3, for phones, desktop and the web.
+Place buildings, link their flags with roads, and carriers pass goods hand to hand along the
+network: logs become planks, wheat becomes flour and bread, fish and meat become rations, and
+the quarry digs stone. All the pixel art is drawn in code.
+
+![The game running on a phone](screenshots/playtest.png)
 
 ## How to play
-1. Tap **Wood**, then tap an empty spot near the trees. A door flag appears below it.
-2. Tap **Road**, tap the HQ flag (below the red HQ), then tap the new building's flag.
-3. HQ sends planks along the road; carriers move them flag to flag. The building finishes after delivery.
-4. Add a **Saw** and a road to it. Woodcutter logs go to the sawmill, planks go back to the HQ.
-5. **Speed** cycles x1 / x3 / x6.
+1. Tap **Build** and pick a **Woodcutter**, then tap an empty spot near trees. Its flag appears below it.
+2. Tap **Road**, tap the HQ's flag, then tap the new building's flag. Carriers bring planks and it gets built.
+3. Add a **Sawmill** next and link it with a road: logs go in, planks come out. A **Forester** replants trees.
+4. The build menu lists buildings in the order you need them, with what goes in, what comes out and the cost.
+5. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
+6. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
+   On desktop, arrows or WASD pan, + and - zoom, and Esc closes menus.
+
+## Production chains
+- Wood: woodcutter → sawmill (planks), forester replants
+- Bread: farm (wheat) → mill (flour) + well (water) → bakery
+- Food: fisher (near ponds) and hunter (in forests) → smokehouse (rations)
+- Stone: quarry, fed with bread or rations
 
 ## Files
-- `game.gd` - all game logic and drawing (no art assets)
-- `main.tscn` - single Node2D with the script
-- `project.godot` - portrait, touch, GL Compatibility renderer (works on phones)
-- `tests/playtest.gd` - plays the game through simulated taps and saves screenshots
-- `screenshots/playtest.png` - start, first road, sawmill running, and later
+- `game.gd` - game logic, input, UI and drawing
+- `art.gd` - every sprite, the ground, water, roads and the wind shader, drawn in code
+- `main.tscn` - a single Node2D with the game script
+- `project.godot` - GL Compatibility renderer, stretches to any screen, upright or sideways
+- `fonts/` - Silkscreen pixel font (SIL Open Font License, see `fonts/OFL.txt`)
+- `tests/playtest.gd` - plays the game through simulated taps and checks the economy
+- `web/` - web build script and the page that loads it
+- `screenshots/` - pictures of the game
 
 ## Automated playtest
-Builds a woodcutter and a sawmill with roads to the HQ by tapping the buttons and the map, runs at x6 speed, prints the economy and saves screenshots (to `$SHOT_DIR`, or Godot's `user://` folder):
+Builds every production chain on a generated map by tapping the buttons and the map, runs the
+economy, checks that every good gets made and that removals leave roads, flags and goods
+consistent, and saves screenshots (to `$SHOT_DIR`, or Godot's `user://` folder):
 
 ```
-SHOT_DIR=/some/folder godot --resolution 540x960 -s tests/playtest.gd
+SHOT_DIR=/some/folder MAP_SEED=1 godot --resolution 540x960 -s tests/playtest.gd
 ```
 
 On a machine without a screen, wrap it in `xvfb-run -a`.
 
 ## Web build
-`export_presets.cfg` has a Web preset (no threads, so it runs without special server headers). `web/build_web.sh` exports it and packs it into `export/site/` for publishing with `web/play.html`. The engine is stored gzipped as base64 text, which `play.html` decodes in the browser, because the raw 35 MB `.wasm` is too large to host as one file. If the sizes the script prints change, update `FILES` and `fileSizes` in `play.html`.
+`export_presets.cfg` has a Web preset (no threads, so it runs without special server headers).
+`web/build_web.sh` exports it and packs it into `export/site/` for publishing with `web/play.html`.
+The engine is stored gzipped as base64 text, which `play.html` decodes in the browser, because
+the raw 35 MB `.wasm` is too large to host as one file. If the sizes the script prints change,
+update `FILES` and `fileSizes` in `play.html`.
 
 ## Android export
 Editor > Project > Install Android Build Template, set up the Android SDK, then Project > Export > Android.
