@@ -48,6 +48,9 @@ const PAL = {
 	"I": Color("cfc3a6"),  # sack shade
 	"j": Color("5aa9e6"),  # water
 	"J": Color("8fcaf2"),  # water light
+	"A": Color("3a3d47"),  # tarred tower
+	"D": Color("5a5f6d"),  # tarred tower, lit side
+	"H": Color("262830"),  # tarred tower, shade
 }
 
 const TREE_ROUND = [
@@ -699,41 +702,90 @@ func _well() -> Image:
 	return img
 
 
+const MILL_W = 40
+const MILL_H = 46
+const MILL_HUB = Vector2(20, 14)
+
+
+# A tarred tower mill: a black tapering tower with a white ogee cap and finial, a white
+# lattice gallery round its middle, and small white-framed windows.
 func _mill_base() -> Image:
-	var img = Image.create(30, 34, false, Image.FORMAT_RGBA8)
-	for y in range(12, 33):
-		var half = 5 + (y - 12) / 3
-		fill(img, 15 - half, y, 14 + half, y, "i")
-		px(img, 15 - half, y, "I")
-		px(img, 14 + half, y, "I")
-	for y in range(15, 33, 4):
-		var half = 5 + (y - 12) / 3
-		fill(img, 15 - half + 1, y, 14 + half - 1, y, "I")
-	roof(img, 15.0, 6, 12, 7, "w", "W", "b")
+	var img = Image.create(MILL_W, MILL_H, false, Image.FORMAT_RGBA8)
+	var cx = MILL_W / 2
+	var top = 16
+	var bottom = MILL_H - 2
+	for y in range(top, bottom + 1):
+		var half = 4 + (y - top) * 4 / (bottom - top)
+		fill(img, cx - half, y, cx + half - 1, y, "A")
+		px(img, cx - half, y, "D")
+		px(img, cx - half + 1, y, "D")
+		px(img, cx + half - 1, y, "H")
+		px(img, cx + half - 2, y, "H")
+	# The cap: a white dome with a flared rim, topped by a red ball on a stalk.
+	for y in range(8, 17):
+		var half = [2, 4, 5, 5, 6, 6, 6, 5, 6][y - 8]
+		fill(img, cx - half, y, cx + half - 1, y, "i")
+		px(img, cx + half - 1, y, "I")
+		px(img, cx + half - 2, y, "I")
+	fill(img, cx - 6, 15, cx + 5, 15, "I")
+	px(img, cx - 3, 9, "m")
+	px(img, cx - 4, 10, "m")
+	fill(img, cx - 1, 6, cx, 7, "i")
+	fill(img, cx - 1, 4, cx, 5, "f")
+	px(img, cx - 1, 4, "R")
+	# The gallery: a rail, a lattice of crossed struts and a deck, wider than the tower.
+	var gy = 33
+	var gh = 8
+	fill(img, cx - gh, gy, cx + gh - 1, gy, "i")
+	for x in range(cx - gh, cx + gh):
+		var k = (x - cx + gh) % 4
+		px(img, x, gy + 1, "i" if k == 0 or k == 2 else "A")
+		px(img, x, gy + 2, "i" if k == 1 or k == 3 else "A")
+		if k == 0:
+			px(img, x, gy + 2, "i")
+	fill(img, cx - gh, gy + 3, cx + gh - 1, gy + 3, "I")
 	outline(img)
-	door(img, 13, 32, 4, 6)
-	window(img, 14, 16)
+	_mill_window(img, cx - 1, 23)
+	_mill_window(img, cx - 1, 28)
+	# The door, framed in white.
+	fill(img, cx - 3, bottom - 6, cx + 2, bottom, "i")
+	fill(img, cx - 2, bottom - 5, cx + 1, bottom, "w")
+	px(img, cx - 1, bottom - 5, "b")
+	px(img, cx - 1, bottom - 4, "b")
+	px(img, cx + 1, bottom - 2, "y")
 	return img
 
 
-# Four sails around the hub at angle `a`, on the same canvas as the mill.
+func _mill_window(img: Image, x: int, y: int) -> void:
+	fill(img, x - 1, y - 1, x + 2, y + 2, "i")
+	fill(img, x, y, x + 1, y + 1, "x")
+
+
+# Four white lattice sails around the hub at angle `a`, on the same canvas as the mill.
+# Each sail is a stock from the hub with a frame of rails and crossbars on one side.
 func _mill_sails(a: float) -> Image:
-	var img = Image.create(30, 34, false, Image.FORMAT_RGBA8)
-	var hub = Vector2(15, 10)
-	for k in 4:
-		var ang = a + k * PI / 2.0
-		var dir = Vector2(cos(ang), sin(ang))
-		var side = Vector2(-dir.y, dir.x)
-		for t in range(2, 11):
-			var c = hub + dir * t
-			px(img, int(round(c.x)), int(round(c.y)), "w")
-			if t >= 4:
-				for w in range(1, 4):
-					var q = c + side * w
-					px(img, int(round(q.x)), int(round(q.y)), "i" if (t + w) % 3 else "I")
+	var img = Image.create(MILL_W, MILL_H, false, Image.FORMAT_RGBA8)
+	var reach = 16.0
+	for y in MILL_H:
+		for x in MILL_W:
+			var d = Vector2(x + 0.5, y + 0.5) - MILL_HUB
+			for k in 4:
+				var ang = a + k * PI / 2.0
+				var dir = Vector2(cos(ang), sin(ang))
+				var t = d.dot(dir)
+				var w = d.dot(Vector2(-dir.y, dir.x))
+				if t < 1.0 or t > reach:
+					continue
+				if absf(w) < 0.55:
+					img.set_pixel(x, y, PAL["I"])     # the stock
+				elif t > 3.5 and absf(w) < 3.0:
+					var bar = fposmod(t, 3.0) < 1.0
+					var rail = absf(w) > 2.1 or t > reach - 0.8
+					img.set_pixel(x, y, PAL["i"] if bar or rail else PAL["M"])
 	outline(img)
-	fill(img, 14, 9, 16, 11, "w")
-	px(img, 15, 10, "y")
+	var h = Vector2i(MILL_HUB)
+	fill(img, h.x - 1, h.y - 1, h.x, h.y, "w")
+	px(img, h.x - 1, h.y - 1, "W")
 	return img
 
 
