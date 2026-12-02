@@ -209,7 +209,7 @@ func _ready() -> void:
 	cam.position = _node_pos(HQ_POS + Vector2i(0, 3))
 	_clamp_cam()
 	_set_mode("road")
-	_toast("Drag to move, pinch to zoom. Build a woodcutter!")
+	_toast("Drag to look around. Build a woodcutter!")
 
 
 # ---------------------------------------------------------------- setup
@@ -257,7 +257,6 @@ func _stock(parent: Control, icon: Texture2D) -> Label:
 	tr.custom_minimum_size = Vector2(20, 28)
 	parent.add_child(tr)
 	var lb = Label.new()
-	lb.add_theme_font_override("font", font_bold)
 	lb.add_theme_font_size_override("font_size", 16)
 	lb.custom_minimum_size = Vector2(24, 0)
 	parent.add_child(lb)
