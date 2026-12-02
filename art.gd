@@ -38,6 +38,16 @@ const PAL = {
 	"m": Color("d5dde5"),  # metal light
 	"M": Color("7b8794"),  # metal
 	"a": Color("b98c55"),  # dirt
+	"z": Color("d9b45a"),  # straw
+	"Z": Color("ecd282"),  # straw light
+	"Y": Color("a8853a"),  # straw dark
+	"B": Color("c27a35"),  # crust / clay roof
+	"O": Color("e0a35a"),  # crust light
+	"N": Color("7e4a22"),  # crust dark
+	"i": Color("efe6d2"),  # sack cloth / plaster
+	"I": Color("cfc3a6"),  # sack shade
+	"j": Color("5aa9e6"),  # water
+	"J": Color("8fcaf2"),  # water light
 }
 
 const TREE_ROUND = [
@@ -218,6 +228,58 @@ const PLANK_STACK = [
 	"kkkkkkk",
 ]
 
+# Goods have a 1px clear margin; outline() adds their dark edge.
+const STONE = [
+	"..........",
+	"...SSSs...",
+	"..SSssssd.",
+	"..Sssssdd.",
+	"..sssdddd.",
+	"..........",
+]
+
+const WHEAT = [
+	"..........",
+	"..Z.Z.Z...",
+	"..zZzZz...",
+	"...zzz....",
+	"...YwY....",
+	"...zYz....",
+	"..z.Y.z...",
+	"..........",
+]
+
+const FLOUR = [
+	"..........",
+	"....w.....",
+	"...iii....",
+	"..iiiii...",
+	"..iiYii...",
+	"..iiiiI...",
+	"...III....",
+	"..........",
+]
+
+const WATER = [
+	"..........",
+	"..M...M...",
+	"...MMM....",
+	"..wJjjw...",
+	"..wWWWw...",
+	"..wWwWw...",
+	"...www....",
+	"..........",
+]
+
+const BREAD = [
+	"..........",
+	"...OOOO...",
+	"..OBOBOO..",
+	"..BOBOBB..",
+	"..NNNNNN..",
+	"..........",
+]
+
 const HOURGLASS = [
 	"kkkkkkk",
 	".kpppk.",
@@ -243,6 +305,22 @@ func build() -> void:
 		_add("flag%d" % i, grid(FLAG[i]))
 	_add("log", grid(LOG))
 	_add("plank", grid(PLANK))
+	for name in ["stone", "wheat", "flour", "water", "bread"]:
+		var g = grid({"stone": STONE, "wheat": WHEAT, "flour": FLOUR, "water": WATER, "bread": BREAD}[name])
+		outline(g)
+		_add(name, g)
+	_add("rock_big", _rock(16, 12, 1))
+	_add("rock_small", _rock(11, 8, 2))
+	for st in 3:
+		_add("field%d" % st, _field(st))
+	_add("farm", _house("z", "Z", "Y", false, func(img): blit(img, imgs["wheat"], 16, 15)))
+	_add("bakery", _bakery())
+	_add("quarry", _quarry())
+	_add("well", _well())
+	_add("mill", _mill_base())
+	for f in 4:
+		_add("mill_sails%d" % f, _mill_sails(f * PI / 8.0))
+	_add("build_icon", _hammer())
 	_add("hourglass", grid(HOURGLASS))
 	_add("hq", _hq())
 	_add("woodcutter", _house("r", "R", "q", true, func(img): blit(img, grid(LOG_PILE), 17, 17)))
@@ -450,6 +528,153 @@ func _hq() -> Image:
 	for x in [7, 23]:
 		fill(img, x - 1, 15, x + 1, 20, "k")
 		fill(img, x, 16, x, 19, "o")
+	return img
+
+
+func _bakery() -> Image:
+	var img = Image.create(25, 23, false, Image.FORMAT_RGBA8)
+	fill(img, 5, 2, 7, 8, "s")      # oven chimney
+	fill(img, 5, 2, 7, 2, "d")
+	timber_walls(img, 4, 12, 19, 21)
+	fill(img, 4, 12, 19, 21, "i")   # plastered walls with timber beams
+	for x in [4, 11, 19]:
+		fill(img, x, 12, x, 21, "w")
+	fill(img, 4, 16, 19, 16, "w")
+	roof(img, 12.0, 2, 12, 10, "B", "O", "N")
+	outline(img)
+	door(img, 13, 21, 4, 6)
+	window(img, 6, 17)
+	blit(img, imgs["bread"], 15, 16)
+	return img
+
+
+func _quarry() -> Image:
+	var img = Image.create(25, 23, false, Image.FORMAT_RGBA8)
+	fill(img, 3, 13, 17, 21, "s")
+	for y in range(13, 22):
+		if (y - 13) % 3 == 2:
+			fill(img, 3, y, 17, y, "d")
+		else:
+			for x in range(3, 18):
+				if (x + (y - 13) / 3 * 2) % 5 == 0:
+					px(img, x, y, "d")
+	roof(img, 10.0, 4, 13, 9, "M", "m", "d")
+	outline(img)
+	door(img, 8, 21, 4, 6)
+	blit(img, imgs["stone"], 15, 16)
+	blit(img, imgs["stone"], 14, 13)
+	# Pickaxe leaning on the wall.
+	for i in 6:
+		px(img, 19 + i / 3, 21 - i, "w")
+	for x in range(17, 23):
+		px(img, x, 15 - absi(x - 19) / 2, "M")
+	return img
+
+
+func _well() -> Image:
+	var img = Image.create(18, 20, false, Image.FORMAT_RGBA8)
+	fill(img, 2, 13, 15, 18, "s")        # stone ring
+	fill(img, 2, 13, 15, 13, "S")
+	for x in range(2, 16, 3):
+		fill(img, x, 14, x, 18, "d")
+	fill(img, 4, 14, 13, 14, "x")
+	fill(img, 3, 5, 3, 13, "w")          # posts and roof
+	fill(img, 14, 5, 14, 13, "w")
+	roof(img, 9.0, 1, 5, 8, "r", "R", "q")
+	fill(img, 4, 8, 13, 8, "W")          # windlass
+	outline(img)
+	fill(img, 8, 9, 8, 10, "k")          # rope and bucket
+	blit(img, imgs["water"], 4, 9)
+	return img
+
+
+func _mill_base() -> Image:
+	var img = Image.create(30, 34, false, Image.FORMAT_RGBA8)
+	for y in range(12, 33):
+		var half = 5 + (y - 12) / 3
+		fill(img, 15 - half, y, 14 + half, y, "i")
+		px(img, 15 - half, y, "I")
+		px(img, 14 + half, y, "I")
+	for y in range(15, 33, 4):
+		var half = 5 + (y - 12) / 3
+		fill(img, 15 - half + 1, y, 14 + half - 1, y, "I")
+	roof(img, 15.0, 6, 12, 7, "w", "W", "b")
+	outline(img)
+	door(img, 13, 32, 4, 6)
+	window(img, 14, 16)
+	return img
+
+
+# Four sails around the hub at angle `a`, on the same canvas as the mill.
+func _mill_sails(a: float) -> Image:
+	var img = Image.create(30, 34, false, Image.FORMAT_RGBA8)
+	var hub = Vector2(15, 10)
+	for k in 4:
+		var ang = a + k * PI / 2.0
+		var dir = Vector2(cos(ang), sin(ang))
+		var side = Vector2(-dir.y, dir.x)
+		for t in range(2, 11):
+			var c = hub + dir * t
+			px(img, int(round(c.x)), int(round(c.y)), "w")
+			if t >= 4:
+				for w in range(1, 4):
+					var q = c + side * w
+					px(img, int(round(q.x)), int(round(q.y)), "i" if (t + w) % 3 else "I")
+	outline(img)
+	fill(img, 14, 9, 16, 11, "w")
+	px(img, 15, 10, "y")
+	return img
+
+
+func _hammer() -> Image:
+	var img = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for i in 10:
+		px(img, 4 + i, 13 - i, "W")
+		px(img, 5 + i, 13 - i, "w")
+	fill(img, 8, 1, 14, 4, "M")
+	fill(img, 8, 1, 14, 1, "m")
+	outline(img)
+	return img
+
+
+func _rock(w: int, h: int, seed_n: int) -> Image:
+	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = seed_n
+	for y in h:
+		for x in w:
+			var dx = (x + 0.5 - w / 2.0) / (w / 2.0)
+			var dy = (y + 0.5 - h * 0.6) / (h * 0.6)
+			if dx * dx + dy * dy > 1.0 or (y < h * 0.25 and absf(dx) > 0.6):
+				continue
+			var shade = dx * 0.6 + dy * 0.8
+			var ch = "S" if shade < -0.45 else ("s" if shade < 0.35 else "d")
+			if rng.randf() < 0.08:
+				ch = "d" if ch != "d" else "s"
+			px(img, x + 1, y + 1, ch)
+	for i in 2:   # cracks
+		var x = 3 + rng.randi() % maxi(1, w - 6)
+		for t in 3:
+			px(img, x + t, h / 2 + t - 1, "d")
+	outline(img)
+	return img
+
+
+# A wheat field tile: 0 ploughed, 1 green shoots, 2 ripe.
+func _field(stage: int) -> Image:
+	var img = Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
+	for y in range(1, TILE - 1):
+		for x in range(1, TILE - 1):
+			var row = (y - 1) % 3
+			img.set_pixel(x, y, Color("6e4b2a") if row == 2 else Color("8a6036"))
+	if stage >= 1:
+		for y in range(2, TILE - 1, 3):
+			for x in range(2, TILE - 2, 2):
+				var tall = 1 if stage == 1 else 3
+				for t in tall:
+					px(img, x, y - t, "l" if stage == 1 else ("z" if t < 2 else "Z"))
+				if stage == 2:
+					px(img, x + 1, y - 2, "Y")
 	return img
 
 

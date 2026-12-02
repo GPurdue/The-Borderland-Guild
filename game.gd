@@ -17,7 +17,6 @@ const DIRS = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 const BUILD_TIME = 6.0
 const CHOP_TIME = 6.0
-const SAW_TIME = 5.0
 # The woodcutter reaches further than the forester plants, so a woodcutter within two tiles of a
 # forester can reach every tree it plants (otherwise the forester can fill up its far side and stop).
 const WOOD_RADIUS = 5
@@ -33,28 +32,62 @@ const ZOOM_MAX = 3.0
 const ZOOM_START = 1.5
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
+const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread"]
+const BUILDING_TYPES = ["woodcutter", "forester", "sawmill", "quarry", "well", "farm", "mill", "bakery"]
 const COSTS = {
 	"woodcutter": {"plank": 2},
 	"forester": {"plank": 2},
 	"sawmill": {"plank": 2, "log": 1},
+	"quarry": {"plank": 2},
+	"well": {"plank": 1, "stone": 1},
+	"farm": {"plank": 2, "stone": 1},
+	"mill": {"plank": 2, "stone": 2},
+	"bakery": {"plank": 2, "stone": 2},
 }
+const TITLES = {
+	"woodcutter": "Woodcutter", "forester": "Forester", "sawmill": "Sawmill", "quarry": "Quarry",
+	"well": "Well", "farm": "Farm", "mill": "Mill", "bakery": "Bakery",
+}
+const BLURBS = {
+	"woodcutter": "build near trees", "forester": "plants trees around it",
+	"sawmill": "logs into planks", "quarry": "cuts stone, eats bread",
+	"well": "draws water", "farm": "sows and harvests wheat",
+	"mill": "wheat into flour", "bakery": "flour and water into bread",
+}
+# Workshops: goods used for each one made, and seconds to make it.
+const RECIPES = {
+	"sawmill": {"in": {"log": 1}, "out": "plank", "time": 5.0},
+	"mill": {"in": {"wheat": 1}, "out": "flour", "time": 6.0},
+	"bakery": {"in": {"flour": 1, "water": 1}, "out": "bread", "time": 8.0},
+}
+const WELL_TIME = 8.0
+const QUARRY_RADIUS = 4
+const CUT_TIME = 7.0
+const STONE_PER_ROCK = 4
+const STONE_PER_BREAD = 2   # quarry workers eat one loaf per two stones
+const FARM_RADIUS = 2
+const FARM_FIELDS = 6
+const SOW_TIME = 5.0
+const FIELD_TIME = 40.0
+const HARVEST_TIME = 4.0
+const STATUS_SHOWN = ["no trees", "no room", "no rocks", "needs bread"]
 const UI_DARK = Color("2a1d1a")
 const UI_WOOD = Color("5b3a22")
 const UI_WOOD_LIGHT = Color("7a5233")
 const UI_TEXT = Color("f3e2b8")
 const UI_GOLD = Color("f2c94c")
 # Where goods wait around a flag (top-left of each 16x8 sprite, relative to the flag).
-const GOOD_SLOTS = [Vector2(4, 0), Vector2(-20, 0), Vector2(4, -8), Vector2(-20, -8), Vector2(4, -16), Vector2(-20, -16)]
+const GOOD_SLOTS = [Vector2(14, 7), Vector2(-12, 7), Vector2(14, -3), Vector2(-12, -3), Vector2(14, -13), Vector2(-12, -13)]
 const HINTS = {
 	"road": "Road: tap a flag or road, then another",
 	"flag": "Flag: tap an empty spot, or a road to split it",
-	"woodcutter": "Woodcutter (2 planks): build near trees",
-	"forester": "Forester (2 planks): plants trees around it",
-	"sawmill": "Sawmill (2 planks, 1 log): logs into planks",
 }
 
 var occ = {}        # Vector2i -> "tree" | "sapling" | "building" | "flag" | "road"
 var trees = []      # Array of Vector2i (fully grown)
+var rocks = {}      # Vector2i -> stone left
+var fields = {}     # Vector2i -> {age, farm}
+var produced = {}   # good -> how many have been made
 var saplings = {}   # Vector2i -> age in seconds
 var flags = {}      # Vector2i -> {pos, goods:[], roads:[road ids]}
 var roads = []      # Array of road dictionaries (index == road id)
@@ -80,9 +113,10 @@ var font_regular: FontFile
 var font_bold: FontFile
 var top_panel: ColorRect
 var bottom_bar: HBoxContainer
-var log_label: Label
-var plank_label: Label
-var tree_label: Label
+var stock_labels = {}
+var build_panel: PanelContainer
+var build_btn: Button
+var build_buttons = {}
 var msg_label: Label
 var style_selected: StyleBoxFlat
 
@@ -114,8 +148,9 @@ func _ready() -> void:
 	cam.make_current()
 	_build_ui()
 	_make_trees()
+	_make_rocks()
 	var hq = _add_building("hq", HQ_POS, true)
-	hq.stock = {"log": 4, "plank": 12}
+	hq.stock = {"log": 4, "plank": 16, "stone": 6, "bread": 4}
 	hq_id = hq.id
 	cam.zoom = Vector2(ZOOM_START, ZOOM_START)
 	cam.position = _node_pos(HQ_POS + Vector2i(0, 3))
@@ -166,12 +201,12 @@ func _stock(parent: Control, icon: Texture2D) -> Label:
 	var tr = TextureRect.new()
 	tr.texture = icon
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	tr.custom_minimum_size = Vector2(36, 28)
+	tr.custom_minimum_size = Vector2(24, 28)
 	parent.add_child(tr)
 	var lb = Label.new()
 	lb.add_theme_font_override("font", font_bold)
-	lb.add_theme_font_size_override("font_size", 20)
-	lb.custom_minimum_size = Vector2(44, 0)
+	lb.add_theme_font_size_override("font_size", 18)
+	lb.custom_minimum_size = Vector2(30, 0)
 	parent.add_child(lb)
 	return lb
 
@@ -201,9 +236,8 @@ func _build_ui() -> void:
 	row.position = Vector2(8, 4)
 	row.add_theme_constant_override("separation", 2)
 	top_panel.add_child(row)
-	log_label = _stock(row, art.scaled("log", 3))
-	plank_label = _stock(row, art.scaled("plank", 3))
-	tree_label = _stock(row, art.scaled("sapling2", 2))
+	for g in GOODS:
+		stock_labels[g] = _stock(row, art.scaled(g, 2))
 	msg_label = Label.new()
 	msg_label.position = Vector2(14, 36)
 	msg_label.add_theme_font_size_override("font_size", 15)
@@ -233,26 +267,80 @@ func _build_ui() -> void:
 	var defs = [
 		["road", "Road", art.scaled("road_icon", 2)],
 		["flag", "Flag", art.scaled("flag0", 3)],
-		["woodcutter", "Wood", art.scaled("woodcutter", 2)],
-		["forester", "Forest", art.scaled("forester", 2)],
-		["sawmill", "Saw", art.scaled("sawmill", 2)],
+		["build", "Build", art.scaled("build_icon", 2)],
 		["speed", "x1", art.scaled("hourglass", 4)],
 	]
 	for d in defs:
-		var btn = Button.new()
-		btn.text = d[1]
-		btn.icon = d[2]
-		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var btn = _icon_button(d[1], d[2])
 		btn.pressed.connect(_on_btn.bind(d[0]))
 		bottom_bar.add_child(btn)
-		if d[0] == "speed":
-			speed_btn = btn
-		else:
-			buttons[d[0]] = btn
+		match d[0]:
+			"speed":
+				speed_btn = btn
+			"build":
+				build_btn = btn
+			_:
+				buttons[d[0]] = btn
+
+	# The build menu: a panel of buildings above the bar.
+	build_panel = PanelContainer.new()
+	var panel_style = _box(Color(UI_DARK, 0.96), UI_WOOD, 3)
+	panel_style.set_content_margin_all(6)
+	build_panel.add_theme_stylebox_override("panel", panel_style)
+	build_panel.anchor_right = 1.0
+	build_panel.anchor_top = 1.0
+	build_panel.anchor_bottom = 1.0
+	build_panel.offset_top = -BOTTOM_BAR - 214
+	build_panel.offset_bottom = -BOTTOM_BAR
+	build_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # extra height goes up, not over the bar
+	build_panel.visible = false
+	ui.add_child(build_panel)
+	var grid = GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	build_panel.add_child(grid)
+	for t in BUILDING_TYPES:
+		var btn = _icon_button("%s\n%s" % [TITLES[t], _cost_short(t)], art.scaled(t, 2))
+		btn.add_theme_font_size_override("font_size", 12)
+		btn.custom_minimum_size = Vector2(0, 92)
+		btn.pressed.connect(_choose_building.bind(t))
+		grid.add_child(btn)
+		build_buttons[t] = btn
+
+
+func _icon_button(text: String, icon: Texture2D) -> Button:
+	var btn = Button.new()
+	btn.text = text
+	btn.icon = icon
+	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return btn
+
+
+func _cost_short(t: String) -> String:
+	var parts = []
+	for g in COSTS[t]:
+		parts.append("%d %s" % [COSTS[t][g], {"plank": "pl", "log": "log", "stone": "st"}[g]])
+	return " ".join(parts)
+
+
+func _cost_long(t: String) -> String:
+	var parts = []
+	for g in COSTS[t]:
+		var n = COSTS[t][g]
+		parts.append("%d %s%s" % [n, g, "s" if n > 1 else ""])
+	return ", ".join(parts)
+
+
+func _choose_building(t: String) -> void:
+	build_panel.visible = false
+	build_btn.icon = art.scaled(t, 2)
+	build_btn.text = TITLES[t]
+	_set_mode(t)
 
 
 # Forests grow in clumps; one clump is always close to the HQ so the first woodcutter has work.
@@ -275,6 +363,24 @@ func _make_trees() -> void:
 			n -= 1
 
 
+# Boulders in a few clusters; one is always near the HQ for the first quarry.
+func _make_rocks() -> void:
+	var centers = [Vector2(HQ_POS) + Vector2(randf_range(-5, 5), randf_range(-7, -5))]
+	for i in 4:
+		centers.append(Vector2(randf_range(2, GW - 3), randf_range(2, GH - 3)))
+	for c in centers:
+		var n = randi_range(3, 6)
+		for k in n * 4:
+			if n <= 0:
+				break
+			var p = Vector2i(roundi(c.x + randfn(0.0, 1.4)), roundi(c.y + randfn(0.0, 1.4)))
+			if not _in_bounds(p) or occ.has(p) or Vector2(p).distance_to(Vector2(HQ_POS)) < 3.5:
+				continue
+			occ[p] = "rock"
+			rocks[p] = STONE_PER_ROCK
+			n -= 1
+
+
 func _on_btn(key: String) -> void:
 	if key == "speed":
 		if Engine.time_scale < 2.0:
@@ -284,20 +390,34 @@ func _on_btn(key: String) -> void:
 		else:
 			Engine.time_scale = 1.0
 		speed_btn.text = "x%d" % int(Engine.time_scale)
+	elif key == "build":
+		build_panel.visible = not build_panel.visible
 	else:
+		build_panel.visible = false
 		_set_mode(key)
 
 
 func _set_mode(key: String) -> void:
 	mode = key
 	sel_flag = null
+	var selected = {}
 	for k in buttons:
+		selected[buttons[k]] = k == key
+	selected[build_btn] = key in BUILDING_TYPES
+	for t in build_buttons:
+		selected[build_buttons[t]] = t == key
+	for btn in selected:
 		for state in ["normal", "hover", "pressed"]:
-			if k == key:
-				buttons[k].add_theme_stylebox_override(state, style_selected)
+			if selected[btn]:
+				btn.add_theme_stylebox_override(state, style_selected)
 			else:
-				buttons[k].remove_theme_stylebox_override(state)
-	_toast(HINTS[key])
+				btn.remove_theme_stylebox_override(state)
+	if key in BUILDING_TYPES:
+		_toast("%s (%s): %s" % [TITLES[key], _cost_long(key), BLURBS[key]])
+	else:
+		build_btn.text = "Build"
+		build_btn.icon = art.scaled("build_icon", 2)
+		_toast(HINTS[key])
 
 
 func _toast(m: String) -> void:
@@ -334,6 +454,7 @@ func _add_building(type: String, pos: Vector2i, built: bool) -> Dictionary:
 		"id": next_id, "type": type, "pos": pos, "flag": fpos,
 		"hq": type == "hq", "built": built, "constructing": false, "timer": 0.0,
 		"have": {}, "req": {}, "incoming": {}, "stock": {}, "out": [], "status": "",
+		"timer2": 0.0, "food": 0,
 	}
 	next_id += 1
 	if not built:
@@ -470,9 +591,13 @@ func _reachable(a: Vector2i, b: Vector2i) -> bool:
 
 
 func _nearest_tree(pos: Vector2i, radius: int) -> Variant:
+	return _nearest(trees, pos, radius)
+
+
+func _nearest(list, pos: Vector2i, radius: int) -> Variant:
 	var best = null
 	var best_d = 999
-	for t in trees:
+	for t in list:
 		var d = _dist(t, pos)
 		if d <= radius and d < best_d:
 			best = t
@@ -525,6 +650,8 @@ func _clamp_cam() -> void:
 # ---------------------------------------------------------------- input
 
 func _over_ui(sp: Vector2) -> bool:
+	if build_panel.visible and build_panel.get_global_rect().has_point(sp):
+		return true
 	return top_panel.get_global_rect().has_point(sp) or bottom_bar.get_global_rect().has_point(sp)
 
 
@@ -627,8 +754,9 @@ func _tap(p: Vector2i) -> void:
 				_add_flag(p)
 		"road":
 			_try_road(p)
-		"woodcutter", "forester", "sawmill":
-			_try_building(mode, p)
+		_:
+			if mode in BUILDING_TYPES:
+				_try_building(mode, p)
 
 
 func _try_road(p: Vector2i) -> void:
@@ -692,6 +820,8 @@ func _try_building(type: String, p: Vector2i) -> void:
 
 func _process(delta: float) -> void:
 	_grow_saplings(delta)
+	for f in fields:
+		fields[f].age = minf(fields[f].age + delta, FIELD_TIME)
 	_update_buildings(delta)
 	for r in roads:
 		_tick_carrier(r, delta)
@@ -708,9 +838,8 @@ func _process(delta: float) -> void:
 
 func _update_hud() -> void:
 	var hq = buildings[hq_id]
-	log_label.text = str(hq.stock.get("log", 0))
-	plank_label.text = str(hq.stock.get("plank", 0))
-	tree_label.text = str(trees.size())
+	for g in GOODS:
+		stock_labels[g].text = str(hq.stock.get(g, 0))
 	msg_label.text = msg if msg_time > 0.0 else ""
 
 
@@ -749,8 +878,15 @@ func _update_buildings(dt: float) -> void:
 				_tick_woodcutter(b, dt)
 			"forester":
 				_tick_forester(b, dt)
-			"sawmill":
-				_tick_sawmill(b, dt)
+			"quarry":
+				_tick_quarry(b, dt)
+			"well":
+				_tick_well(b, dt)
+			"farm":
+				_tick_farm(b, dt)
+			_:
+				if RECIPES.has(b.type):
+					_tick_workshop(b, dt)
 
 
 func _tick_woodcutter(b: Dictionary, dt: float) -> void:
@@ -767,7 +903,7 @@ func _tick_woodcutter(b: Dictionary, dt: float) -> void:
 		b.timer = 0.0
 		trees.erase(tree)
 		occ.erase(tree)
-		b.out.append("log")
+		_produce(b, "log")
 
 
 # Plants a sapling on a free spot in range every PLANT_TIME seconds. It leaves the spots
@@ -810,19 +946,116 @@ func _next_to_structure(q: Vector2i) -> bool:
 	return false
 
 
-func _tick_sawmill(b: Dictionary, dt: float) -> void:
-	var want = 2 - b.stock.get("log", 0) - b.req.get("log", 0) - b.incoming.get("log", 0)
+func _produce(b: Dictionary, good: String) -> void:
+	b.out.append(good)
+	produced[good] = produced.get(good, 0) + 1
+
+
+# Asks for deliveries so that `keep` of a good are in stock or on their way.
+func _request(b: Dictionary, good: String, keep: int) -> void:
+	var want = keep - b.stock.get(good, 0) - b.req.get(good, 0) - b.incoming.get(good, 0)
 	if want > 0:
-		b.req["log"] = b.req.get("log", 0) + want
-	if b.stock.get("log", 0) > 0 and b.out.size() < 2:
-		b.status = "sawing"
-		b.timer += dt
-		if b.timer >= SAW_TIME:
-			b.timer = 0.0
-			b.stock["log"] -= 1
-			b.out.append("plank")
-	else:
+		b.req[good] = b.req.get(good, 0) + want
+
+
+func _tick_workshop(b: Dictionary, dt: float) -> void:
+	var rec = RECIPES[b.type]
+	for g in rec.in:
+		_request(b, g, 2)
+	var ready = b.out.size() < 2
+	for g in rec.in:
+		if b.stock.get(g, 0) < rec.in[g]:
+			ready = false
+	if not ready:
 		b.status = "waiting"
+		return
+	b.status = "working"
+	b.timer += dt
+	if b.timer >= rec.time:
+		b.timer = 0.0
+		for g in rec.in:
+			b.stock[g] -= rec.in[g]
+		_produce(b, rec.out)
+
+
+func _tick_well(b: Dictionary, dt: float) -> void:
+	if b.out.size() >= 2:
+		b.status = "blocked"
+		return
+	b.status = "working"
+	b.timer += dt
+	if b.timer >= WELL_TIME:
+		b.timer = 0.0
+		_produce(b, "water")
+
+
+func _tick_quarry(b: Dictionary, dt: float) -> void:
+	_request(b, "bread", 2)
+	if b.out.size() >= 2:
+		b.status = "blocked"
+		return
+	var rock = _nearest(rocks.keys(), b.pos, QUARRY_RADIUS)
+	if rock == null:
+		b.status = "no rocks"
+		return
+	if b.food <= 0:
+		if b.stock.get("bread", 0) <= 0:
+			b.status = "needs bread"
+			return
+		b.stock["bread"] -= 1
+		b.food = STONE_PER_BREAD
+	b.status = "working"
+	b.timer += dt
+	if b.timer >= CUT_TIME:
+		b.timer = 0.0
+		rocks[rock] -= 1
+		if rocks[rock] <= 0:
+			rocks.erase(rock)
+			occ.erase(rock)
+		b.food -= 1
+		_produce(b, "stone")
+
+
+# The farmer harvests ripe fields first, otherwise sows new ones (up to FARM_FIELDS).
+func _tick_farm(b: Dictionary, dt: float) -> void:
+	var own = []
+	for f in fields:
+		if fields[f].farm == b.id:
+			own.append(f)
+	var ripe = null
+	for f in own:
+		if fields[f].age >= FIELD_TIME:
+			ripe = f
+			break
+	if ripe != null and b.out.size() < 2:
+		b.status = "working"
+		b.timer2 += dt
+		if b.timer2 >= HARVEST_TIME:
+			b.timer2 = 0.0
+			fields.erase(ripe)
+			occ.erase(ripe)
+			_produce(b, "wheat")
+		return
+	if own.size() >= FARM_FIELDS:
+		b.status = "growing"
+		return
+	b.timer += dt
+	if b.timer < SOW_TIME:
+		return
+	b.timer = 0.0
+	var spots = []
+	for dx in range(-FARM_RADIUS, FARM_RADIUS + 1):
+		for dy in range(-FARM_RADIUS, FARM_RADIUS + 1):
+			var q = b.pos + Vector2i(dx, dy)
+			if _in_bounds(q) and not occ.has(q) and not _next_to_structure(q):
+				spots.append(q)
+	if spots.is_empty():
+		b.status = "no room" if own.is_empty() else "growing"
+		return
+	b.status = "sowing"
+	var q: Vector2i = spots[randi() % spots.size()]
+	fields[q] = {"age": 0.0, "farm": b.id}
+	occ[q] = "field"
 
 
 func _assign(b: Dictionary, t: String) -> void:
@@ -1009,6 +1242,10 @@ func _draw() -> void:
 	var map_rect = Rect2(ORIGIN - Vector2(CELL, CELL) / 2.0, Vector2(GW, GH) * CELL)
 	draw_rect(map_rect.grow(4.0), Color("0f1c12"))
 	draw_texture_rect(ground_tex, map_rect, false)
+	for f in fields:
+		var age = fields[f].age
+		var stage = 0 if age < FIELD_TIME * 0.25 else (1 if age < FIELD_TIME else 2)
+		draw_texture_rect(art.tex["field%d" % stage], Rect2(_node_pos(f) - Vector2(16, 16), Vector2(32, 32)), false)
 	draw_texture_rect(road_tex, map_rect, false)
 	if sel_flag != null:
 		var c = _node_pos(sel_flag)
@@ -1021,6 +1258,8 @@ func _draw() -> void:
 		items.append([_node_pos(t).y + 12.0, 0, t])
 	for sp in saplings:
 		items.append([_node_pos(sp).y + 10.0, 1, sp])
+	for rk in rocks:
+		items.append([_node_pos(rk).y + 10.0, 5, rk])
 	for id in buildings:
 		items.append([_node_pos(buildings[id].pos).y + 14.0, 2, buildings[id]])
 	for fp in flags:
@@ -1043,10 +1282,14 @@ func _draw() -> void:
 				_draw_flag(it[2])
 			4:
 				_draw_carrier(it[2])
+			5:
+				var p = _node_pos(it[2])
+				_spr("shadow_s", p + Vector2(0, 11))
+				_spr("rock_big" if rocks[it[2]] > 2 else "rock_small", p + Vector2(0, 10))
 
 	for id in buildings:
 		var b = buildings[id]
-		if b.built and (b.status == "no trees" or b.status == "no room"):
+		if b.built and b.status in STATUS_SHOWN:
 			_label(b.status, _node_pos(b.pos) + Vector2(-40, -38), Color("ffb0a0"))
 
 
@@ -1056,6 +1299,9 @@ func _draw_building(b: Dictionary) -> void:
 	_spr("shadow_l", foot + Vector2(0, 3))
 	if b.built:
 		_spr(b.type, foot)
+		if b.type == "mill":
+			var frame = int(anim_t * 6.0) % 4 if b.status == "working" else 0
+			_spr("mill_sails%d" % frame, foot)
 		return
 	# Under construction: the building rises out of its scaffold.
 	var t: Texture2D = art.tex[b.type]
@@ -1082,7 +1328,7 @@ func _draw_flag(fp: Vector2i) -> void:
 	draw_texture_rect(art.tex["flag%d" % frame], Rect2(p + Vector2(-2, -14), Vector2(14, 20)), false)
 	var goods = flags[fp].goods
 	for i in mini(goods.size(), GOOD_SLOTS.size()):
-		draw_texture_rect(art.tex[goods[i].type], Rect2(p + GOOD_SLOTS[i], Vector2(16, 8)), false)
+		_spr(goods[i].type, p + GOOD_SLOTS[i])
 
 
 func _draw_carrier(r: Dictionary) -> void:

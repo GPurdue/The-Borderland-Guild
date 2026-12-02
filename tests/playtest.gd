@@ -74,8 +74,17 @@ func wheel(pos: Vector2, up: bool, times: int) -> void:
 		await send(ev)
 
 
+# Taps a bar button, or opens the Build menu and taps a building in it.
 func tap_button(key: String) -> void:
-	var btn = game.speed_btn if key == "speed" else game.buttons[key]
+	var btn
+	if key == "speed":
+		btn = game.speed_btn
+	elif key in game.BUILDING_TYPES:
+		if not game.build_panel.visible:
+			await tap_at(game.build_btn.get_global_rect().get_center())
+		btn = game.build_buttons[key]
+	else:
+		btn = game.buttons[key]
 	await tap_at(btn.get_global_rect().get_center())
 
 
@@ -128,16 +137,23 @@ func acceptable_route(from: Vector2i, to: Vector2i) -> bool:
 # A forester site near the woodcutter, and the nearest road or flag its door can be joined to,
 # the way a player would pick them. Returns [site, join] or [].
 func plan_forester(wc: Vector2i) -> Array:
+	return plan_site(wc, 2, func(_p): return true)
+
+
+# A site within max_d of center that passes need(site), plus the nearest road or flag its
+# door can be joined to. Returns [site, join] or [].
+func plan_site(center: Vector2i, max_d: int, need: Callable) -> Array:
+	var wc = center
 	var tried = []
-	for r in range(1, 5):
+	for r in range(1, max_d + 3):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				var p = wc + Vector2i(dx, dy)
 				var f = p + Vector2i(0, 1)
-				if p in tried or game._dist(p, wc) > 2 or not game._in_bounds(f) or not on_screen(f):
+				if p in tried or game._dist(p, wc) > max_d or not game._in_bounds(f) or not on_screen(f):
 					continue
 				tried.append(p)
-				if game.occ.has(f) or game._build_problem(p) != "":
+				if game.occ.has(f) or game._build_problem(p) != "" or not need.call(p):
 					continue
 				var joins = []
 				for q in game.occ:
@@ -166,6 +182,17 @@ func shot(name: String) -> void:
 
 func wait_game(seconds: float) -> void:
 	await create_timer(seconds, true, false, false).timeout
+
+
+# Free tiles around a farm site where fields could go.
+func farm_room(q: Vector2i) -> int:
+	var n = 0
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			var t = q + Vector2i(dx, dy)
+			if game._in_bounds(t) and not game.occ.has(t) and t != q + Vector2i(0, 1):
+				n += 1
+	return n
 
 
 func status() -> String:
@@ -253,6 +280,36 @@ func _run() -> void:
 	check(game.roads.size() == roads_after_forester + 1, "road from HQ to sawmill")
 	await shot("02_built")
 
+	# 4b. The food and stone chain: quarry by the rocks, then well, farm, mill and bakery,
+	#     each joined to the road network. Zoom out a little first to see more of the map.
+	await wheel(Vector2(270, 480), false, 4)
+	var hq_tile: Vector2i = hq.pos
+	var chain = [
+		["quarry", hq_tile + Vector2i(0, -5), 4, func(q): return game._nearest(game.rocks.keys(), q, game.QUARRY_RADIUS - 1) != null],
+		["well", hq_tile + Vector2i(4, 0), 4, func(_q): return true],
+		["farm", hq_tile + Vector2i(5, -3), 5, func(q): return farm_room(q) >= 4],
+		["mill", hq_tile + Vector2i(-4, -2), 5, func(_q): return true],
+		["bakery", hq_tile + Vector2i(4, 3), 5, func(_q): return true],
+	]
+	for c in chain:
+		var spot = plan_site(c[1], c[2], c[3])
+		check(not spot.is_empty(), "found a %s site joined to the roads" % c[0])
+		if spot.is_empty():
+			continue
+		await tap_button(c[0])
+		await tap_node(spot[0])
+		var placed = false
+		for id in game.buildings:
+			if game.buildings[id].pos == spot[0] and game.buildings[id].type == c[0]:
+				placed = true
+		var before = game.roads.size()
+		await tap_button("road")
+		await tap_node(spot[0] + Vector2i(0, 1))
+		await tap_node(spot[1])
+		check(placed and game.roads.size() > before, "%s placed at %s and joined at %s" % [c[0], spot[0], spot[1]])
+	await wheel(Vector2(270, 480), true, 4)
+	await shot("02b_food_chain")
+
 	# Speed x6.
 	await tap_button("speed")
 	await tap_button("speed")
@@ -284,6 +341,9 @@ func _run() -> void:
 			grown_near += 1
 	check(game.saplings.size() > 0 or grown_near > 0, "forester planted trees (%d saplings, %d trees in range)" % [game.saplings.size(), grown_near])
 	check(building("woodcutter").status != "no trees", "woodcutter still has trees after 245s (%s)" % building("woodcutter").status)
+	print("produced: ", game.produced)
+	for g in ["water", "wheat", "flour", "bread", "stone"]:
+		check(game.produced.get(g, 0) > 0, "%s was produced (%d)" % [g, game.produced.get(g, 0)])
 	await wheel(Vector2(270, 480), true, 6)
 	game.cam.position = game._node_pos(building("forester").pos)
 	game._clamp_cam()
