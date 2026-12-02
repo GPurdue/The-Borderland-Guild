@@ -706,17 +706,18 @@ func _well() -> Image:
 
 
 const MILL_W = 40
-const MILL_H = 46
-const MILL_HUB = Vector2(20, 14)
+const MILL_H = 50
+const MILL_TOP = 4          # clear space above the cap, so an upright sail isn't cut off
+const MILL_HUB = Vector2(20, 14 + MILL_TOP)
 
 
 # A tarred tower mill: a black tapering tower with a white ogee cap and finial, a white
 # lattice gallery round its middle, and small white-framed windows.
 func _mill_base() -> Image:
-	var img = Image.create(MILL_W, MILL_H, false, Image.FORMAT_RGBA8)
+	var img = Image.create(MILL_W, MILL_H - MILL_TOP, false, Image.FORMAT_RGBA8)
 	var cx = MILL_W / 2
 	var top = 16
-	var bottom = MILL_H - 2
+	var bottom = MILL_H - MILL_TOP - 2
 	for y in range(top, bottom + 1):
 		var half = 4 + (y - top) * 4 / (bottom - top)
 		fill(img, cx - half, y, cx + half - 1, y, "A")
@@ -756,7 +757,9 @@ func _mill_base() -> Image:
 	px(img, cx - 1, bottom - 5, "b")
 	px(img, cx - 1, bottom - 4, "b")
 	px(img, cx + 1, bottom - 2, "y")
-	return img
+	var tall = Image.create(MILL_W, MILL_H, false, Image.FORMAT_RGBA8)
+	tall.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(0, MILL_TOP))
+	return tall
 
 
 func _mill_window(img: Image, x: int, y: int) -> void:
