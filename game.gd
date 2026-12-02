@@ -30,6 +30,7 @@ const BOTTOM_BAR = 88.0
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 3.0
 const ZOOM_START = 1.815
+const ZOOM_STEP = 1.1     # each scroll notch or zoom button press
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
 const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations"]
@@ -157,6 +158,8 @@ var top_panel: ColorRect
 var bottom_bar: HBoxContainer
 var stock_labels = {}
 var build_panel: PanelContainer
+var zoom_box: VBoxContainer
+var zoom_label: Label
 var build_grid: GridContainer
 var build_btn: Button
 var build_buttons = {}
@@ -202,6 +205,7 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(_layout)
 	_layout()
 	cam.zoom = Vector2(ZOOM_START, ZOOM_START)
+	_update_zoom_label()
 	cam.position = _node_pos(HQ_POS + Vector2i(0, 3))
 	_clamp_cam()
 	_set_mode("road")
@@ -294,6 +298,7 @@ func _build_ui() -> void:
 	msg_label.clip_text = true
 	msg_label.add_theme_color_override("font_color", UI_GOLD)
 	top_panel.add_child(msg_label)
+	_build_zoom_controls(ui)
 
 	var bar_bg = ColorRect.new()
 	bar_bg.color = UI_DARK
@@ -424,6 +429,44 @@ func _small_label(text: String, size: int, color: Color) -> Label:
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	return l
+
+
+# Zoom buttons down the right edge under the top bar: + on top, the zoom level, - below.
+func _build_zoom_controls(ui: Control) -> void:
+	zoom_box = VBoxContainer.new()
+	zoom_box.anchor_left = 1.0
+	zoom_box.anchor_right = 1.0
+	zoom_box.offset_left = -56
+	zoom_box.offset_right = -8
+	zoom_box.offset_top = TOP_BAR + 8
+	zoom_box.add_theme_constant_override("separation", 0)
+	ui.add_child(zoom_box)
+	var plus = _icon_button("+", null)
+	var minus = _icon_button("-", null)
+	zoom_label = Label.new()
+	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	zoom_label.custom_minimum_size = Vector2(48, 26)
+	zoom_label.add_theme_font_override("font", font_bold)
+	zoom_label.add_theme_font_size_override("font_size", 12)
+	zoom_label.add_theme_color_override("font_color", UI_GOLD)
+	var bg = StyleBoxFlat.new()
+	bg.bg_color = Color(UI_DARK, 0.94)
+	zoom_label.add_theme_stylebox_override("normal", bg)
+	for b in [plus, minus]:
+		b.custom_minimum_size = Vector2(48, 44)
+		b.add_theme_font_override("font", font_bold)
+		b.add_theme_font_size_override("font_size", 24)
+	plus.pressed.connect(func(): _zoom_at(ZOOM_STEP, _view_size() / 2.0))
+	minus.pressed.connect(func(): _zoom_at(1.0 / ZOOM_STEP, _view_size() / 2.0))
+	zoom_box.add_child(plus)
+	zoom_box.add_child(zoom_label)
+	zoom_box.add_child(minus)
+
+
+func _update_zoom_label() -> void:
+	if zoom_label != null:
+		zoom_label.text = "%.1fx" % cam.zoom.x
 
 
 func _icon_button(text: String, icon: Texture2D) -> Button:
@@ -975,6 +1018,7 @@ func _zoom_at(factor: float, sp: Vector2) -> void:
 	var anchor = _screen_to_world(sp)
 	var z = clampf(cam.zoom.x * factor, ZOOM_MIN, ZOOM_MAX)
 	cam.zoom = Vector2(z, z)
+	_update_zoom_label()
 	cam.position = anchor - (sp - _view_size() / 2.0) / cam.zoom
 	_clamp_cam()
 
@@ -997,6 +1041,8 @@ func _clamp_cam() -> void:
 
 func _over_ui(sp: Vector2) -> bool:
 	if build_panel.visible and build_panel.get_global_rect().has_point(sp):
+		return true
+	if zoom_box.visible and zoom_box.get_global_rect().has_point(sp):
 		return true
 	return top_panel.get_global_rect().has_point(sp) or bottom_bar.get_global_rect().has_point(sp)
 
@@ -1061,9 +1107,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# A real mouse (touches also arrive as emulated mouse events, which are skipped here).
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_zoom_at(1.1, event.position)
+			_zoom_at(ZOOM_STEP, event.position)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_zoom_at(1.0 / 1.1, event.position)
+			_zoom_at(1.0 / ZOOM_STEP, event.position)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				mouse_down = true
@@ -1239,6 +1285,7 @@ func _process(delta: float) -> void:
 
 
 func _update_hud() -> void:
+	zoom_box.visible = not build_panel.visible   # out of the way of the build menu
 	var hq = buildings[hq_id]
 	for g in GOODS:
 		stock_labels[g].text = str(hq.stock.get(g, 0))
