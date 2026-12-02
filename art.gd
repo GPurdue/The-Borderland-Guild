@@ -1100,15 +1100,7 @@ func _thick(img: Image, a: Vector2, b: Vector2, ch: String, r := 0) -> void:
 				px(img, int(round(p.x)) + dx, int(round(p.y)) + dy, ch)
 
 
-# A little pennant on a dark post whose foot is at (x, y).
-func _mini_flag(img: Image, x: int, y: int) -> void:
-	fill(img, x, y - 6, x, y, "w")
-	fill(img, x + 1, y - 6, x + 3, y - 4, "f")
-	px(img, x + 3, y - 4, "F")
-	px(img, x + 1, y - 6, "R")
-
-
-# A dirt road winding across a patch of meadow, with a flag where it ends.
+# A dirt road winding across a patch of meadow.
 func _road_icon() -> Image:
 	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
 	fill(img, 1, 6, 16, 16, "G")
@@ -1128,7 +1120,6 @@ func _road_icon() -> Image:
 		px(img, r, y, "P")
 		if y % 3 == 1:
 			px(img, int(round(cx)), y, "p")
-	_mini_flag(img, 9, 6)
 	outline(img)
 	return img
 
@@ -1154,40 +1145,37 @@ func _flag_icon() -> Image:
 	return img
 
 
-# A cottage with a red roof and a hammer leaning against it.
+# A hammer: a wooden haft with an iron head, flat face on the right, claw on the left.
 func _build_icon() -> Image:
 	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
-	fill(img, 2, 8, 11, 15, "i")
-	fill(img, 2, 15, 11, 15, "I")
-	fill(img, 4, 11, 6, 15, "w")
-	px(img, 6, 13, "y")
-	fill(img, 8, 10, 9, 11, "o")
-	for y in range(1, 8):
-		fill(img, 7 - y, y, 6 + y, y, "r" if y % 2 else "q")
-		px(img, 7 - y, y, "R")
-	fill(img, 6, 1, 7, 1, "R")
-	fill(img, 13, 10, 14, 16, "W")
-	fill(img, 14, 10, 14, 16, "w")
-	fill(img, 12, 7, 16, 9, "M")
-	fill(img, 12, 7, 16, 7, "m")
+	fill(img, 8, 7, 8, 16, "W")
+	fill(img, 9, 7, 9, 16, "w")
+	fill(img, 4, 3, 13, 6, "M")
+	fill(img, 4, 3, 13, 3, "m")
+	fill(img, 4, 6, 13, 6, "d")
+	fill(img, 12, 2, 14, 7, "M")
+	fill(img, 12, 2, 14, 2, "m")
+	fill(img, 12, 7, 14, 7, "d")
+	fill(img, 2, 5, 3, 6, "M")
+	px(img, 1, 6, "M")
+	px(img, 2, 7, "d")
+	fill(img, 7, 7, 10, 7, "d")
 	outline(img)
 	return img
 
 
-# A pickaxe: a wooden haft with a curved iron head, for knocking things down.
+# A chunky red cross.
 func _remove_icon() -> Image:
 	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
-	_thick(img, Vector2(2, 16), Vector2(11, 7), "W")
-	_thick(img, Vector2(3, 16), Vector2(12, 7), "w")
-	for i in 13:
-		var t = i / 12.0
-		var p = Vector2(4, 5).bezier_interpolate(Vector2(8, 1), Vector2(13, 1), Vector2(16, 9), t)
-		px(img, int(round(p.x)), int(round(p.y)), "M")
-		px(img, int(round(p.x)), int(round(p.y)) + 1, "M")
-		if t > 0.15 and t < 0.85:
-			px(img, int(round(p.x)), int(round(p.y)), "m")
-	fill(img, 10, 5, 12, 7, "d")
-	px(img, 10, 5, "s")
+	for i in range(2, 16):
+		for w in range(-1, 2):
+			px(img, i + w, i, "f")
+			px(img, 17 - i + w, i, "f")
+		px(img, i - 1, i, "R")
+		px(img, 17 - i - 1, i, "R")
+		px(img, i + 1, i, "F")
+		px(img, 17 - i + 1, i, "F")
+	fill(img, 8, 8, 9, 9, "f")
 	outline(img)
 	return img
 
