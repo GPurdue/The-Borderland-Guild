@@ -13,6 +13,8 @@ const PIX = 2.0                  # world pixels per art pixel
 const HQ_POS = Vector2i(20, 17)
 const CARRIER_SPEED = 3.0
 const FLAG_CAP = 6
+const INPUT_KEEP = 4      # a workshop asks for this many of each input (in stock plus on the way)
+const STOCK_DETOUR = 6    # road tiles a good will go further to reach a building with one fewer in hand
 const DIRS = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 const BUILD_TIME = 6.0
@@ -1098,6 +1100,27 @@ func _first_road(a: Vector2i, b: Vector2i) -> int:
 	return -1
 
 
+# Walking distance in road tiles from flag a to every flag it connects to.
+func _road_dists(a: Vector2i) -> Dictionary:
+	var dist = {a: 0}
+	var open = [a]
+	while not open.is_empty():
+		var bi = 0
+		for i in open.size():
+			if dist[open[i]] < dist[open[bi]]:
+				bi = i
+		var cur: Vector2i = open[bi]
+		open.remove_at(bi)
+		for rid in flags[cur].roads:
+			var r = roads[rid]
+			var n: Vector2i = r.b if r.a == cur else r.a
+			var d = dist[cur] + r.path.size() - 1
+			if not dist.has(n) or d < dist[n]:
+				dist[n] = d
+				open.append(n)
+	return dist
+
+
 func _reachable(a: Vector2i, b: Vector2i) -> bool:
 	return a == b or _first_road(a, b) != -1
 
@@ -1645,10 +1668,10 @@ func _request(b: Dictionary, good: String, keep: int) -> void:
 func _tick_workshop(b: Dictionary, dt: float) -> void:
 	var rec = RECIPES[b.type]
 	for g in rec.in:
-		_request(b, g, 2)
+		_request(b, g, INPUT_KEEP)
 	var alt = ""   # which of the "any" goods this batch uses: the one in most supply
 	for g in rec.get("any", []):
-		_request(b, g, 1)
+		_request(b, g, INPUT_KEEP / 2)
 		if b.stock.get(g, 0) > 0 and (alt == "" or b.stock[g] > b.stock[alt]):
 			alt = g
 	var ready = b.out.size() < 2 and (alt != "" or not rec.has("any"))
@@ -1831,26 +1854,26 @@ func _dispatch_from_hq() -> void:
 				_spawn_good(t, b.id, hq.flag)
 
 
-# Where a good should go: to the building that asked for it and has least of it (so one
-# far-off mine isn't starved by a nearer one), the nearest of those; otherwise the HQ.
+# Where a good should go: first to a building that asked for it and has none at all, the
+# nearest by road (so a far-off building is never starved); failing that, the shortest walk
+# by road, going up to STOCK_DETOUR tiles further for each one fewer it has; otherwise the HQ.
 func _pick_consumer(type: String, from_flag: Vector2i) -> Variant:
+	var dist = _road_dists(from_flag)
 	var best = null
-	var best_d = 99999
+	var best_d = INF
 	for id in buildings:
 		var b = buildings[id]
-		if b.hq or b.req.get(type, 0) <= 0:
-			continue
-		if not _reachable(from_flag, b.flag):
+		if b.hq or b.req.get(type, 0) <= 0 or not dist.has(b.flag):
 			continue
 		var have = b.stock.get(type, 0) + b.incoming.get(type, 0)
-		var d = have * 1000 + absi(b.pos.x - from_flag.x) + absi(b.pos.y - from_flag.y)
+		var d = dist[b.flag] + (have * STOCK_DETOUR + 100000 if have > 0 else 0)
 		if d < best_d:
 			best = b
 			best_d = d
 	if best != null:
 		return best
 	var hq = buildings[hq_id]
-	if _reachable(from_flag, hq.flag):
+	if dist.has(hq.flag):
 		return hq
 	return null
 
