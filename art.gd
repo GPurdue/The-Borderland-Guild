@@ -506,6 +506,37 @@ func build() -> void:
 		_add("sound_" + ("on" if on else "off"), _speaker_icon(on))
 		_add("music_" + ("on" if on else "off"), _note_icon(on))
 	_add("new_map", _map_icon())
+	_add("post", grid(["kkkk", "kffk", "kFFk", "kWwk", "kWwk", "kWwk", "kWwk", "kkkk"]))
+	_add("watchtower", grid([
+		"........kk........",
+		"........kffk......",
+		"........kfffk.....",
+		"........kFFk......",
+		"........kk........",
+		"......kkkkkk......",
+		"....kkRRRRRRkk....",
+		"..kkRRRRRRRRRRkk..",
+		".kqqqqqqqqqqqqqqk.",
+		"..kWkWWWWWWWWkWk..",
+		"..kWkxxxxxxxxkWk..",
+		"..kWkxxxxxxxxkWk..",
+		".kWWWWWWWWWWWWWWk.",
+		".kwwwwwwwwwwwwwwk.",
+		"..kWkk......kkWk..",
+		"..kWk.kk..kk.kWk..",
+		"..kWk...kk...kWk..",
+		"..kWk.kk..kk.kWk..",
+		"..kWkk......kkWk..",
+		"..kWk.kk..kk.kWk..",
+		"..kWk...kk...kWk..",
+		"..kWk.kk..kk.kWk..",
+		".kkSSSSSSSSSSSSkk.",
+		".kSSsSSdSSSsSSdSk.",
+		".kSdSSSSsSSSSSSSk.",
+		".kSSSsSSSSdSSsSSk.",
+		".kSSSSSSSSSSSSSSk.",
+		".kkkkkkkkkkkkkkkk.",
+	]))
 	# The "makes" arrow on build buttons.
 	_add("arrow", grid(["....y..", "....yy.", "yyyyyyy", "....yy.", "....y.."]))
 	_add("hq", _hq())

@@ -12,22 +12,26 @@ quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for 
 2. Tap **Road**, tap the HQ's flag, then tap the new building's flag. Carriers bring planks and it gets built.
 3. Add a **Sawmill** next and link it with a road: logs go in, planks come out. A **Forester** replants trees.
 4. The build menu lists buildings in the order you need them, with what goes in, what comes out and the cost.
-5. Every new worker needs a tool. The HQ starts with 8; after that, the toolmaker makes them.
+5. Every new worker needs a tool. The HQ starts with 10; after that, the toolmaker makes them.
    Mines go on the rocky wastes in a far corner of the map, next to boulders veined with coal or iron ore.
-6. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
-7. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
+6. You start with the land within 8 tiles of the HQ; beyond it the map is dark. Build a **Watchtower**
+   inside your land and the land within 6 tiles of it becomes yours. You can only build, and your
+   workers only gather, on your own land. Removing a watchtower gives its land back.
+7. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
+8. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
    On desktop, arrows or WASD pan, + and - zoom, and Esc closes menus.
-8. The note and speaker buttons under the zoom turn the music and the sound effects on or off.
-9. The game saves itself every 15 seconds and when you leave, and picks up where you left off.
+9. The note and speaker buttons under the zoom turn the music and the sound effects on or off.
+10. The game saves itself every 15 seconds and when you leave, and picks up where you left off.
    The map button under the speaker starts a new map (tap it twice; the old one is lost).
-10. The board at the top left shows your current goal. Reach it and its reward is added to the HQ;
-   15 goals take you through every production chain.
+11. The board at the top left shows your current goal. Reach it and its reward is added to the HQ;
+   17 goals take you through every production chain.
 
 ## Production chains
 - Wood: woodcutter → sawmill (planks), forester replants
 - Bread: farm (wheat) → mill (flour) + well (water) → bakery
 - Food: fisher (near ponds) and hunter (in forests) → smokehouse (rations)
 - Stone: quarry, fed with bread or rations
+- Land: watchtower (planks and stone) claims the land around it
 - Metal: coal mine and iron mine on the rocky wastes (fed with bread or rations) → smelter (iron) → toolmaker (tools, with a plank)
 
 Goods go straight to the building that needs them: one that has none comes first, otherwise
