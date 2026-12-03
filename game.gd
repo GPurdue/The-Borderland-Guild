@@ -189,6 +189,8 @@ var wind_t = 0.0      # real seconds, drives the wind on the grass, trees and le
 var leaves = []       # falling leaves: {pos, vel, life, phase, col}
 var leaf_rng = RandomNumberGenerator.new()
 var streaks = []      # wind wisps: {pos, age, life, len, phase}
+var dust = []         # dust blown off the wastes: {pos, vel, life, max, phase, col}
+var waste_tiles = []  # the wastes' tiles, for picking where dust lifts
 var font_regular: FontFile
 var font_bold: FontFile
 var top_panel: ColorRect
@@ -267,6 +269,7 @@ func _ready() -> void:
 	_setup_audio()
 	_make_ponds()
 	_make_wastes()
+	waste_tiles = wastes.keys()
 	_make_trees()
 	_make_rocks()
 	var ground_img = art.ground(GW, GH)
@@ -2107,6 +2110,7 @@ func _draw() -> void:
 				_spr("ore_%s%s%d" % [ores[it[2]].type, "" if ores[it[2]].left > ORE_PER_SEAM / 3 else "_low", h % 2], p + Vector2(0, 10), h / 2 % 2 == 0)
 
 	_draw_leaves()
+	_draw_dust()
 	_draw_streaks()
 	if remove_pending != null:
 		var tiles = []
@@ -2248,6 +2252,7 @@ func _update_wind(dt: float) -> void:
 	var vs = _view_size() / cam.zoom
 	var view = Rect2(cam.position - vs / 2.0, vs).grow(32.0)
 	_update_streaks(dt, view)
+	_update_dust(dt, view)
 	if trees.is_empty() or leaves.size() >= 50 or leaf_rng.randf() > dt * 20.0:
 		return
 	for attempt in 6:
@@ -2262,6 +2267,53 @@ func _update_wind(dt: float) -> void:
 			"col": cols[leaf_rng.randi() % cols.size()],
 		})
 		return
+
+
+# Dust: strong gusts lift little puffs of grit off the wastes, which skim along low and fast
+# with the wind and thin out.
+func _update_dust(dt: float, view: Rect2) -> void:
+	for d in dust:
+		d.life -= dt
+		d.pos += d.vel * dt + Vector2(0, sin(wind_t * 6.0 + d.phase) * 6.0 * dt)
+		d.vel.x = maxf(d.vel.x - 6.0 * dt, 20.0)
+	dust = dust.filter(func(d): return d.life > 0.0)
+	if waste_tiles.is_empty() or dust.size() >= 60 or leaf_rng.randf() > dt * 6.0:
+		return
+	var cols = [Color("f4ead2"), Color("e6d8b6"), Color("d4c39e")]
+	for attempt in 8:
+		var tp: Vector2i = waste_tiles[leaf_rng.randi() % waste_tiles.size()]
+		var at = _node_pos(tp) + Vector2(leaf_rng.randf_range(-14, 14), leaf_rng.randf_range(-10, 12))
+		if _gust(tp) < 0.75 or not view.has_point(at):
+			continue
+		# A puff: a faint cloud that spreads as it goes, and a few specks lifting with it.
+		dust.append({"pos": at, "vel": Vector2(leaf_rng.randf_range(40, 55), -3.0), "life": 1.6, "max": 1.6,
+			"phase": 0.0, "col": cols[1], "cloud": true})
+		for i in leaf_rng.randi_range(4, 8):
+			var life = leaf_rng.randf_range(0.9, 1.8)
+			dust.append({
+				"pos": at + Vector2(leaf_rng.randf_range(-6, 6), leaf_rng.randf_range(-3, 3)),
+				"vel": Vector2(leaf_rng.randf_range(45, 75), leaf_rng.randf_range(-7, 2)),
+				"life": life, "max": life, "phase": leaf_rng.randf() * TAU,
+				"col": cols[leaf_rng.randi() % cols.size()], "cloud": false,
+			})
+		return
+
+
+func _draw_dust() -> void:
+	for d in dust:
+		var c: Color = d.col
+		var f = d.life / d.max
+		c.a = 0.85 * minf(1.0, minf(f * 3.0, (1.0 - f) * 8.0))
+		var p = (d.pos / PIX).round() * PIX
+		if d.cloud:   # a soft blob, growing and thinning as it blows away
+			var s = roundf(lerpf(3.0, 7.0, 1.0 - f))
+			c.a *= 0.3
+			draw_rect(Rect2(p - Vector2(s, s * 0.5).round() * PIX * 0.5, Vector2(s, maxf(2.0, roundf(s * 0.5))) * PIX), c)
+			draw_rect(Rect2(p - Vector2(s - 2.0, s * 0.5 + 1.0).round() * PIX * 0.5, Vector2(s - 2.0, maxf(2.0, roundf(s * 0.5)) + 1.0) * PIX), c)
+			continue
+		draw_rect(Rect2(p, Vector2(PIX, PIX)), c)
+		if d.vel.x > 55.0:   # the fastest specks leave a short trail
+			draw_rect(Rect2(p - Vector2(PIX, 0), Vector2(PIX, PIX)), Color(c, c.a * 0.5))
 
 
 # Wind streaks: short pale wisps that blow across the view inside gusts.

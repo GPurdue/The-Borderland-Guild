@@ -1549,6 +1549,10 @@ const vec3 W_MID = %s;
 const vec3 W_OPEN = %s;
 const vec3 W_DEEP = %s;
 const vec3 W_GLINT = %s;
+const vec3 D_BASE = %s;
+const vec3 D_DARK = %s;
+const vec3 D_LIGHT = %s;
+const vec3 D_DEEP = %s;
 
 bool same(vec3 a, vec3 b) { return all(lessThan(abs(a - b), vec3(0.006))); }
 bool flower(vec3 c) { return same(c, F_A) || same(c, F_B) || same(c, F_C) || same(c, F_D); }
@@ -1572,20 +1576,20 @@ float gust(vec2 t, float time) {
 	return (n - 0.5) * 4.0;
 }
 vec3 at(sampler2D tex, vec2 ps, vec2 t) { return texture(tex, (t + 0.5) * ps).rgb; }
-bool tip(sampler2D tex, vec2 ps, vec2 t, vec3 c) {
-	return same(c, G_LIGHT) && same(at(tex, ps, t + vec2(-1.0, 1.0)), G_DEEP) && same(at(tex, ps, t + vec2(1.0, 1.0)), G_DEEP);
+bool tip(sampler2D tex, vec2 ps, vec2 t, vec3 c, vec3 light, vec3 deep) {
+	return same(c, light) && same(at(tex, ps, t + vec2(-1.0, 1.0)), deep) && same(at(tex, ps, t + vec2(1.0, 1.0)), deep);
 }
 // The upper two rows of a tuft: its tip, or one of the two blades just below it.
-bool blade(sampler2D tex, vec2 ps, vec2 t, vec3 c) {
-	if (tip(tex, ps, t, c)) {
+bool blade(sampler2D tex, vec2 ps, vec2 t, vec3 c, vec3 light, vec3 deep) {
+	if (tip(tex, ps, t, c, light, deep)) {
 		return true;
 	}
-	if (!same(c, G_DEEP)) {
+	if (!same(c, deep)) {
 		return false;
 	}
 	vec2 l = t + vec2(1.0, -1.0);
 	vec2 r = t + vec2(-1.0, -1.0);
-	return tip(tex, ps, l, at(tex, ps, l)) || tip(tex, ps, r, at(tex, ps, r));
+	return tip(tex, ps, l, at(tex, ps, l), light, deep) || tip(tex, ps, r, at(tex, ps, r), light, deep);
 }
 
 void fragment() {
@@ -1604,15 +1608,30 @@ void fragment() {
 		if (sin(wind_t * 1.7 + hash(t) * 6.2832) > 0.985) {
 			c = W_SHORE;
 		}
+	} else if (same(c, D_BASE) || same(c, D_DARK) || same(c, D_LIGHT) || same(c, D_DEEP)) {
+		// Dry grass by the wastes: its tufts lean and it pales in the gusts like the green.
+		float g = gust(t, wind_t);
+		if (gust((floor(t / 16.0) + 0.5) * 16.0, wind_t) > 0.6) {
+			vec2 lt = t - vec2(1.0, 0.0);
+			vec3 l = at(TEXTURE, ps, lt);
+			if (blade(TEXTURE, ps, lt, l, D_LIGHT, D_DEEP)) {
+				c = l;
+			} else if (blade(TEXTURE, ps, t, c, D_LIGHT, D_DEEP)) {
+				c = D_BASE;
+			}
+		}
+		if (same(c, D_BASE) || same(c, D_DARK)) {
+			c = mix(c, D_LIGHT, g > 0.8 ? 0.5 : (g > 0.45 ? 0.25 : 0.0));
+		}
 	} else {
 		float g = gust(t, wind_t);
 		// Each tile leans as one, so a flower or tuft is never split by a gust's edge.
 		if (gust((floor(t / 16.0) + 0.5) * 16.0, wind_t) > 0.6) {
 			vec2 lt = t - vec2(1.0, 0.0);
 			vec3 l = at(TEXTURE, ps, lt);
-			if (blade(TEXTURE, ps, lt, l) || flower(l)) {
+			if (blade(TEXTURE, ps, lt, l, G_LIGHT, G_DEEP) || flower(l)) {
 				c = l;
-			} else if (blade(TEXTURE, ps, t, c) || flower(c)) {
+			} else if (blade(TEXTURE, ps, t, c, G_LIGHT, G_DEEP) || flower(c)) {
 				c = G_BASE;
 			}
 		}
@@ -1624,7 +1643,8 @@ void fragment() {
 }
 """ % [v.call(GRASS), v.call(GRASS_DARK), v.call(GRASS_DEEP), v.call(GRASS_LIGHT),
 		v.call(Color("e08a3c")), v.call(Color("b8433a")), v.call(Color("f4efe0")), v.call(Color("f2c94c")),
-		v.call(Color("86bde4")), v.call(Color("5f97cd")), v.call(Color("4b80ba")), v.call(Color("3c6ca6")), v.call(Color("7fb2dd"))]
+		v.call(Color("86bde4")), v.call(Color("5f97cd")), v.call(Color("4b80ba")), v.call(Color("3c6ca6")), v.call(Color("7fb2dd")),
+		v.call(DRY[0]), v.call(DRY[1]), v.call(DRY[2]), v.call(DRY_TUFT)]
 
 
 # Paints one road (a list of tile positions) as a dirt track into the road overlay.
@@ -1746,6 +1766,9 @@ func paint_water(img: Image, tiles: Dictionary) -> void:
 # covers the tiles themselves, with a smooth edge like the ponds; around it the grass dries
 # out in two stages, from green to straw-coloured to the bare rock, each change dithered so it
 # fades instead of stopping at a line. The rock is mottled, cracked and strewn with stones.
+const DRY = [Color("a39d58"), Color("908a4b"), Color("b8ad68")]   # dry grass: base, dark, light
+const DRY_TUFT = Color("7f7a3e")
+
 func paint_wastes(img: Image, tiles: Dictionary) -> void:
 	if tiles.is_empty():
 		return
@@ -1781,8 +1804,8 @@ func paint_wastes(img: Image, tiles: Dictionary) -> void:
 	var dark = PAL["2"]
 	var light = PAL["3"]
 	var mottle = [Color("857760"), rock, Color("998a6f")]
-	var dry = [Color("a39d58"), Color("908a4b"), Color("b8ad68")]   # base, dark, light
-	var dry_tuft = Color("7f7a3e")
+	var dry = DRY
+	var dry_tuft = DRY_TUFT
 	for p in field:
 		var f: float = field[p]
 		var c: Color
