@@ -13,7 +13,7 @@ quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for 
 3. Add a **Sawmill** next and link it with a road: logs go in, planks come out. A **Forester** replants trees.
 4. The build menu lists buildings in the order you need them, with what goes in, what comes out and the cost.
 5. Every new worker needs a tool. The HQ starts with 8; after that, the toolmaker makes them.
-   Mines go on the rocky wastes, next to seams of coal or iron ore.
+   Mines go on the rocky wastes out near the edge of the map, next to boulders veined with coal or iron ore.
 6. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
 7. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
    On desktop, arrows or WASD pan, + and - zoom, and Esc closes menus.

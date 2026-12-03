@@ -255,11 +255,13 @@ func farm_room(q: Vector2i) -> int:
 func flag_long_roads() -> void:
 	await tap_button("flag")
 	var done = true
-	for pass_n in 6:
+	var tried = {}
+	for pass_n in 24:
 		done = true
 		for r in game.roads:
-			if r.path.size() >= 6:
-				var p: Vector2i = r.path[3]
+			var p: Vector2i = r.path[r.path.size() / 2]
+			if r.path.size() >= 6 and not tried.has(p):
+				tried[p] = true
 				game.cam.position = game._node_pos(p)
 				game._clamp_cam()
 				await process_frame
@@ -409,9 +411,9 @@ func _run() -> void:
 		["toolmaker", hq_tile + Vector2i(3, -4), 5, func(q): return clear_of_farm(q)],
 		["coalmine", nearest_seam("coal", hq_tile), 3, func(q): return seams_near("coal", q)],
 		["ironmine", nearest_seam("iron", hq_tile), 3, func(q): return seams_near("iron", q)],
+		["smokehouse", hq_tile + Vector2i(-4, 3), 7, func(q): return clear_of_farm(q)],
 		["fisher", nearest_water(hq_tile), 4, func(q): return game._water_near(q, game.FISH_RADIUS - 1) and clear_of_farm(q)],
 		["hunter", hq_tile + Vector2i(0, 6), 8, func(q): return wild_trees_near(q) >= game.HUNT_MIN_TREES + 2],
-		["smokehouse", hq_tile + Vector2i(-4, 3), 7, func(q): return clear_of_farm(q)],
 	]
 	for c in chain:
 		# Look at the area first (the wastes are further out, so zoom out for the mines).

@@ -111,7 +111,9 @@ const RECIPES = {
 const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"]}
 const MINE_RADIUS = 2
 const MINE_TIME = 8.0
-const ORE_PER_SEAM = 15   # loads in each ore boulder
+const ORE_PER_SEAM = 40   # loads in each ore boulder
+const WASTE_AREAS = 2      # big patches of rocky wastes, out towards the edge of the map
+const WASTE_EDGE = 7.0     # how far a patch's centre keeps from the edge of the map
 const ORE_PER_MEAL = 4     # miners eat one loaf (or ration) per four loads
 const MINE_STOCK = 8       # a mine rests while the HQ holds this many of what it digs
 # A building's worker needs a tool before starting. The HQ has a few to begin with; the
@@ -127,7 +129,7 @@ const FISH_TIME = 10.0
 const HUNT_RADIUS = 5
 const HUNT_TIME = 12.0
 const HUNT_MIN_TREES = 6   # game needs a real forest, not a few trees
-const STONE_PER_ROCK = 4
+const STONE_PER_ROCK = 12
 const STONE_PER_BREAD = 2   # quarry workers eat one loaf per two stones
 const STONE_STOCK = 10     # the quarry rests while the HQ holds this much stone
 const FARM_RADIUS = 2
@@ -643,57 +645,65 @@ func _make_ponds() -> void:
 				occ[p] = "water"
 
 
-# Dry rocky wastes for mines: one a fair walk from the HQ with seams of both coal and iron,
-# and a few more about the map. Each is a wobbly oval, kept clear of the HQ and of the ponds.
+# Dry rocky wastes for mines: one or two big ones out towards the edge of the map, each with
+# seams of both coal and iron. Each is a wobbly oval, kept clear of the ponds.
 func _make_wastes() -> void:
 	var centers = []
 	var ang = randf() * TAU
-	for i in 12:   # the first one: 8-10 tiles out, in a direction clear of the ponds
-		var c = Vector2(HQ_POS) + Vector2.from_angle(ang + i * TAU / 12.0) * randf_range(8.0, 10.0)
-		if c.x > 4 and c.y > 4 and c.x < GW - 5 and c.y < GH - 5 and not _water_near(Vector2i(c.round()), 4):
+	for i in 16:   # the first: out from the HQ towards the edge, in a direction clear of the ponds
+		var dir = Vector2.from_angle(ang + i * TAU / 16.0)
+		var c = Vector2(HQ_POS)
+		while c.x > WASTE_EDGE and c.y > WASTE_EDGE and c.x < GW - 1 - WASTE_EDGE and c.y < GH - 2 - WASTE_EDGE:
+			c += dir * 0.5
+		c -= dir * 0.5
+		if c.distance_to(Vector2(HQ_POS)) >= 11.0 and not _water_near(Vector2i(c.round()), 5):
 			centers.append(c)
 			break
 	var tries = 0
-	while centers.size() < 1 + GW * GH / 500 and tries < 200:
+	while centers.size() < WASTE_AREAS and tries < 300:   # a second, well away from the first
 		tries += 1
-		var c = Vector2(randf_range(4, GW - 5), randf_range(4, GH - 5))
-		var clear = c.distance_to(Vector2(HQ_POS)) >= 12.0 and not _water_near(Vector2i(c.round()), 4)
+		var c = Vector2(randf_range(WASTE_EDGE, GW - 1 - WASTE_EDGE), randf_range(WASTE_EDGE, GH - 2 - WASTE_EDGE))
+		var by_edge = minf(minf(c.x, c.y), minf(GW - 1 - c.x, GH - 2 - c.y)) <= WASTE_EDGE + 1.0
+		var clear = by_edge and c.distance_to(Vector2(HQ_POS)) >= 12.0 and not _water_near(Vector2i(c.round()), 5)
 		for o in centers:
-			if c.distance_to(o) < 9.0:
+			if c.distance_to(o) < 18.0:
 				clear = false
 		if clear:
 			centers.append(c)
 	for i in centers.size():
 		var c: Vector2 = centers[i]
-		var r = randf_range(2.6, 3.2)
+		var r = randf_range(4.8, 5.6)
 		var stretch = randf_range(0.8, 1.25)
 		var p1 = randf() * TAU
 		var own = []
-		for dy in range(-5, 6):
-			for dx in range(-5, 6):
+		for dy in range(-8, 9):
+			for dx in range(-8, 9):
 				var p = Vector2i(roundi(c.x) + dx, roundi(c.y) + dy)
 				if p.x < 1 or p.y < 1 or p.x > GW - 2 or p.y > GH - 3 or occ.has(p) or _water_near(p, 1):
 					continue
 				var d = (Vector2(p) - c) * Vector2(1.0 / stretch, stretch)
-				if d.length() > r * (1.0 + 0.15 * sin(2.0 * d.angle() + p1)):
+				if d.length() > r * (1.0 + 0.12 * sin(2.0 * d.angle() + p1) + 0.06 * sin(5.0 * d.angle() + p1 * 2.0)):
 					continue
 				if Vector2(p).distance_to(Vector2(HQ_POS)) < 6.0:
 					continue
 				wastes[p] = true
 				own.append(p)
-		if own.is_empty():
+		if own.size() < 10:
 			continue
-		# Seams: the first patch always has both; the others have one or the other, or both.
-		var kinds = ["coal", "iron"] if i == 0 else (["coal", "iron"] if randf() < 0.4 else [["coal", "iron"][randi() % 2]])
-		own.shuffle()
-		# Each seam is a few veined boulders standing together, which block the ground like rocks.
-		for k in kinds.size():
-			var seed_tile: Vector2i = own[k * own.size() / kinds.size()]
+		# Seams of coal and of iron, on opposite sides of the patch so each mine has room. Each is
+		# a few veined boulders standing together, which block the ground like rocks.
+		var side = Vector2.from_angle(randf() * TAU)
+		for kind in ["coal", "iron"]:
+			var want = c + side * r * 0.45 * (1.0 if kind == "coal" else -1.0)
+			var seed_tile: Vector2i = own[0]
+			for p in own:
+				if Vector2(p).distance_to(want) < Vector2(seed_tile).distance_to(want):
+					seed_tile = p
 			var near = own.filter(func(p): return _dist(p, seed_tile) == 1 and not occ.has(p))
 			near.shuffle()
 			for p in [seed_tile] + near.slice(0, 2):
 				if not occ.has(p):
-					ores[p] = {"type": kinds[k], "left": ORE_PER_SEAM}
+					ores[p] = {"type": kind, "left": ORE_PER_SEAM}
 					occ[p] = "ore"
 
 
@@ -2089,12 +2099,12 @@ func _draw() -> void:
 				var p = _node_pos(it[2])
 				_spr("shadow_s", p + Vector2(0, 11))
 				var rv = art._hash(it[2].x * 5 + 1, it[2].y * 3 + 7) % 4
-				_spr(("rock_big" if rocks[it[2]] > 2 else "rock_small") + ("" if rv == 0 else str(rv)), p + Vector2(0, 10))
+				_spr(("rock_big" if rocks[it[2]] > STONE_PER_ROCK / 3 else "rock_small") + ("" if rv == 0 else str(rv)), p + Vector2(0, 10))
 			6:   # an ore boulder, worn down to a small one as it is mined
 				var p = _node_pos(it[2])
 				var h = art._hash(it[2].x * 13 + 1, it[2].y * 17 + 3)
 				_spr("shadow_s", p + Vector2(0, 10))
-				_spr("ore_%s%s%d" % [ores[it[2]].type, "" if ores[it[2]].left > 5 else "_low", h % 2], p + Vector2(0, 10), h / 2 % 2 == 0)
+				_spr("ore_%s%s%d" % [ores[it[2]].type, "" if ores[it[2]].left > ORE_PER_SEAM / 3 else "_low", h % 2], p + Vector2(0, 10), h / 2 % 2 == 0)
 
 	_draw_leaves()
 	_draw_streaks()
