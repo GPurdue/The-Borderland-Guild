@@ -1774,6 +1774,7 @@ func paint_water(img: Image, tiles: Dictionary) -> void:
 # fades instead of stopping at a line. The rock is mottled, cracked and strewn with stones.
 const DRY = [Color("a39d58"), Color("908a4b"), Color("b8ad68")]   # dry grass: base, dark, light
 const DRY_TUFT = Color("7f7a3e")
+const DUSTY = [Color("9a9062"), Color("918659"), Color("a59a6e")]   # dusty earth: between straw and rock
 
 func paint_wastes(img: Image, tiles: Dictionary) -> void:
 	if tiles.is_empty():
@@ -1790,6 +1791,7 @@ func paint_wastes(img: Image, tiles: Dictionary) -> void:
 			for dx in range(-3, 4):
 				area[t + Vector2i(dx, dy)] = true
 	var field = {}   # pixel -> 0..1 dry grass, or 1 + depth for bare rock
+	var dusty = {}   # pixels of dusty earth between the dry grass and the rock
 	for t in area:
 		if t.x < 0 or t.y < 0 or t.x * TILE >= w or t.y * TILE >= h:
 			continue
@@ -1800,11 +1802,16 @@ func paint_wastes(img: Image, tiles: Dictionary) -> void:
 				var wob = 0.08 * sin(x * 0.27 + y * 0.11) * sin(y * 0.33 - x * 0.07)
 				var r = (_hash(x * 7 + 3, y * 5 + 1) % 1000) / 1000.0   # dither
 				var fr = rock_f.get_pixel(x, y).r + wob
-				if fr > 0.47 + 0.1 * (r - 0.5):
+				var edge = 0.47 + 0.3 * (r - 0.5)   # a wide dither, so the rock frays at its edge
+				if fr > edge:
 					field[Vector2i(x, y)] = 1.0 + fr
 					continue
+				if fr > maxf(edge - 0.12, 0.26):   # then a band of dusty earth, mixed into both
+					field[Vector2i(x, y)] = 0.99
+					dusty[Vector2i(x, y)] = true
+					continue
 				var fd = dry_f.get_pixel(x, y).r + wob
-				if fd > 0.12 + 0.22 * r:
+				if fd > 0.08 + 0.2 * r:
 					field[Vector2i(x, y)] = fd
 	var rock = PAL["1"]
 	var dark = PAL["2"]
@@ -1815,7 +1822,9 @@ func paint_wastes(img: Image, tiles: Dictionary) -> void:
 	for p in field:
 		var f: float = field[p]
 		var c: Color
-		if f < 1.0:
+		if dusty.has(p):
+			c = DUSTY[_hash(p.x * 3, p.y * 5) % 3]
+		elif f < 1.0:
 			# Dry grass: straw-coloured, keeping the green grass's specks and tufts in dry tones.
 			var old = img.get_pixel(p.x, p.y)
 			c = dry[0]
@@ -1881,7 +1890,7 @@ func paint_wastes(img: Image, tiles: Dictionary) -> void:
 			clump[t + Vector2i(0, -2)] = true
 	# Mark the bare rock (alpha 254) so the ground shader can lighten it in the gusts too.
 	for p in field:
-		if field[p] >= 1.0 and not clump.has(p):
+		if (field[p] >= 1.0 or dusty.has(p)) and not clump.has(p):
 			var c = img.get_pixel(p.x, p.y)
 			c.a8 = 254
 			img.set_pixel(p.x, p.y, c)
