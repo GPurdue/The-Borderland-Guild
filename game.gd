@@ -354,8 +354,12 @@ func _build_ui() -> void:
 	edge.color = UI_WOOD
 	edge.anchor_right = 1.0
 	top_panel.add_child(edge)
-	var row = HBoxContainer.new()
-	row.position = Vector2(8, 4)
+	var row = HBoxContainer.new()   # centred across the bar
+	row.anchor_right = 1.0
+	row.offset_left = 8
+	row.offset_right = -8
+	row.offset_top = 4
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 0)
 	top_panel.add_child(row)
 	for g in GOODS:
@@ -367,6 +371,7 @@ func _build_ui() -> void:
 	msg_label = Label.new()
 	msg_label.position = Vector2(14, top_bar_h - 28)
 	msg_label.add_theme_font_size_override("font_size", 16)
+	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	msg_label.clip_text = true
 	msg_label.add_theme_color_override("font_color", UI_GOLD)
