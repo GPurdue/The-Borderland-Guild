@@ -669,8 +669,8 @@ func _make_wastes() -> void:
 	var ph = randf() * TAU
 	var ph2 = randf() * TAU
 	var k = 0.8   # under 1, so the inner edge bows in a little towards the corner
-	for y in range(1, GH - 2):
-		for x in range(1, GW - 1):
+	for y in GH:   # right out to the edges of the map, so the corner is rock all the way
+		for x in GW:
 			var p = Vector2i(x, y)
 			if occ.has(p) or _water_near(p, 1) or Vector2(p).distance_to(Vector2(HQ_POS)) < 10.0:
 				continue
@@ -705,7 +705,7 @@ func _make_wastes() -> void:
 
 # How far a tile is from the two map edges that meet at a corner (0 or 1 on each axis).
 func _corner_uv(p: Vector2i, corner: Vector2i) -> Vector2:
-	return Vector2(p.x if corner.x == 0 else GW - 1 - p.x, p.y if corner.y == 0 else GH - 2 - p.y)
+	return Vector2(p.x if corner.x == 0 else GW - 1 - p.x, p.y if corner.y == 0 else GH - 1 - p.y)
 
 
 # On the wastes or right beside them: trees and boulders keep off the dry ground.

@@ -1819,6 +1819,11 @@ func paint_wastes(img: Image, tiles: Dictionary) -> void:
 	var mottle = [Color("857760"), rock, Color("998a6f")]
 	var dry = DRY
 	var dry_tuft = DRY_TUFT
+	var meadow = [GRASS, GRASS_DARK, GRASS_LIGHT, GRASS_DEEP, Color("e08a3c"), Color("b8433a"), Color("f4efe0"), Color("f2c94c")]
+	for p in field.keys():   # only the meadow turns to dry ground: ponds and their shores stay
+		if not img.get_pixel(p.x, p.y) in meadow:
+			field.erase(p)
+			dusty.erase(p)
 	for p in field:
 		var f: float = field[p]
 		var c: Color
