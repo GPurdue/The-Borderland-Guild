@@ -224,24 +224,24 @@ const WORK_SOUNDS = {
 	"smelter": ["working", "furnace", 2.6],
 	"toolmaker": ["working", "anvil", 1.2],
 }
-# Goals, in order: [kind, what, how many, text, reward]. "build" counts finished buildings of
+# Goals, in order: [kind, what, how many, text, reward, hint]. "build" counts finished buildings of
 # a type, "make" counts goods made since the start, "count" counts every finished building.
 const GOALS = [
-	["build", "woodcutter", 1, "Build a woodcutter", {"log": 4}],
-	["build", "sawmill", 1, "Build a sawmill", {"plank": 4}],
-	["make", "plank", 15, "Make 15 planks", {"stone": 4}],
-	["build", "forester", 1, "Build a forester", {"plank": 4}],
-	["build", "farm", 1, "Build a farm", {"plank": 4}],
-	["make", "bread", 5, "Bake 5 bread", {"stone": 6}],
-	["build", "quarry", 1, "Build a quarry", {"bread": 4}],
-	["make", "stone", 10, "Cut 10 stone", {"plank": 6, "tools": 2}],
-	["make", "coal", 10, "Mine 10 coal", {"bread": 6}],
-	["make", "iron", 5, "Smelt 5 iron", {"plank": 8}],
-	["make", "tools", 5, "Make 5 tools", {"stone": 8}],
-	["make", "rations", 5, "Smoke 5 rations", {"tools": 2}],
-	["count", "", 20, "Have 20 buildings", {"tools": 3}],
-	["make", "plank", 100, "Make 100 planks", {"stone": 10}],
-	["make", "bread", 50, "Bake 50 bread", {"tools": 4}],
+	["build", "woodcutter", 1, "Build a woodcutter", {"log": 4}, "Put it near trees, then build a\nroad from its flag to the castle"],
+	["build", "sawmill", 1, "Build a sawmill", {"plank": 4}, "Anywhere on your roads:\nit turns logs into planks"],
+	["make", "plank", 15, "Make 15 planks", {"stone": 4}, "Keep the woodcutter and sawmill\nbusy; a second woodcutter helps"],
+	["build", "forester", 1, "Build a forester", {"plank": 4}, "Next to the woodcutter, so it\nreplants the trees it fells"],
+	["build", "farm", 1, "Build a farm", {"plank": 4}, "It needs open grass around it\nfor its fields"],
+	["make", "bread", 5, "Bake 5 bread", {"stone": 6}, "A mill grinds the wheat; a well\nand a bakery make the bread"],
+	["build", "quarry", 1, "Build a quarry", {"bread": 4}, "Near grey boulders. Its workers\neat bread or rations"],
+	["make", "stone", 10, "Cut 10 stone", {"plank": 6, "tools": 2}, "Keep bread coming to the quarry"],
+	["make", "coal", 10, "Mine 10 coal", {"bread": 6}, "A coal mine beside dark-veined\nboulders in the rocky wastes"],
+	["make", "iron", 5, "Smelt 5 iron", {"plank": 8}, "An iron mine by rust-veined\nboulders, then a smelter"],
+	["make", "tools", 5, "Make 5 tools", {"stone": 8}, "A toolmaker turns iron and\nplanks into tools"],
+	["make", "rations", 5, "Smoke 5 rations", {"tools": 2}, "A fisher by a pond or a hunter\nin a forest, then a smokehouse"],
+	["count", "", 20, "Have 20 buildings", {"tools": 3}, "Grow every chain: more of each\nbuilding makes more goods"],
+	["make", "plank", 100, "Make 100 planks", {"stone": 10}, "Add more woodcutters, foresters\nand sawmills"],
+	["make", "bread", 50, "Bake 50 bread", {"tools": 4}, "More farms, and a second mill\nand bakery"],
 ]
 var goal_idx = 0
 var goal_panel: PanelContainer
@@ -251,6 +251,7 @@ var goal_count: Label
 var goal_bar: ColorRect
 var goal_fill: ColorRect
 var goal_reward: HBoxContainer
+var goal_hint: Label
 const SETTINGS_PATH = "user://settings.cfg"
 const SAVE_PATH = "user://save.dat"
 const SAVE_VERSION = 1
@@ -2674,6 +2675,10 @@ func _build_goal_panel(ui: Control) -> void:
 	goal_fill = ColorRect.new()
 	goal_fill.color = UI_GOLD
 	goal_bar.add_child(goal_fill)
+	goal_hint = Label.new()
+	goal_hint.add_theme_color_override("font_color", Color("cdb994"))
+	goal_hint.add_theme_constant_override("line_spacing", 2)
+	col.add_child(goal_hint)
 	goal_reward = HBoxContainer.new()
 	goal_reward.add_theme_constant_override("separation", 4)
 	col.add_child(goal_reward)
@@ -2709,6 +2714,7 @@ func _update_goal() -> void:
 	goal_panel.visible = not build_panel.visible
 	if goal_text.text != g[3]:   # a new goal: set its picture and reward once
 		goal_text.text = g[3]
+		goal_hint.text = g[5]
 		goal_icon.texture = art.scaled("mill_icon", 1) if g[1] == "mill" else art.scaled(g[1] if g[1] != "" else "hq", 1 if g[0] != "make" else 2)
 		for c in goal_reward.get_children():
 			c.queue_free()
