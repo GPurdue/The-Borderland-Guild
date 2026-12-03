@@ -961,6 +961,8 @@ func _remove_target(p: Vector2i) -> Dictionary:
 		var label = "this flag"
 		if b != null:
 			label = "this flag and the " + TITLES[b.type]
+		elif _can_merge_at(p):
+			label = "this flag (the road stays)"
 		elif not flags[p].roads.is_empty():
 			label = "this flag and its roads"
 		return {"kind": "flag", "key": p, "label": label}
@@ -1044,7 +1046,55 @@ func _remove_road(r: Dictionary) -> void:
 	roads.erase(r)
 
 
+# A bare flag in the middle of a road, between two other flags: removing it joins the two
+# halves back into one road.
+func _can_merge_at(fp: Vector2i) -> bool:
+	var rs: Array = flags[fp].roads
+	if rs.size() != 2 or _building_at_flag(fp) != null:
+		return false
+	var e0 = _far_end(roads[rs[0]], fp)
+	var e1 = _far_end(roads[rs[1]], fp)
+	return e0 != fp and e1 != fp and e0 != e1
+
+
+func _far_end(r: Dictionary, fp: Vector2i) -> Vector2i:
+	return r.b if r.a == fp else r.a
+
+
+func _merge_at_flag(fp: Vector2i) -> void:
+	var r1 = roads[flags[fp].roads[0]]
+	var r2 = roads[flags[fp].roads[1]]
+	var p1: Array = r1.path.duplicate()
+	if p1[0] == fp:
+		p1.reverse()   # runs from r1's far end to fp
+	var p2: Array = r2.path.duplicate()
+	if p2[p2.size() - 1] == fp:
+		p2.reverse()   # runs from fp to r2's far end
+	var path = p1 + p2.slice(1)
+	# Carriers drop what they hold at their far flag; goods waiting here move to the nearer end.
+	for r in [r1, r2]:
+		if r.hand != null:
+			flags[_far_end(r, fp)].goods.append(r.hand)
+			r.hand = null
+	var near_end = p1[0] if p1.size() <= p2.size() else p2[p2.size() - 1]
+	for g in flags[fp].goods:
+		flags[near_end].goods.append(g)
+	# The first road's carrier walks the joined road from where it stands.
+	var t1 = r1.t if r1.path[r1.path.size() - 1] == fp else float(r1.path.size() - 1) - r1.t
+	roads.erase(r1)
+	roads.erase(r2)
+	flags.erase(fp)
+	var m = _new_road(0, path)
+	m.t = t1
+	m.state = "return"
+	roads.append(m)
+	occ[fp] = "road"
+
+
 func _remove_flag(fp: Vector2i) -> void:
+	if _can_merge_at(fp):
+		_merge_at_flag(fp)
+		return
 	var b = _building_at_flag(fp)
 	if b != null:
 		_remove_building(b, false)

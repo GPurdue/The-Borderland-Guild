@@ -513,7 +513,7 @@ func _run() -> void:
 	await shot("05_forest")
 
 	# 7. Removing things: two taps each. A building (its flag stays), a road, a flag with its
-	#    building, and the HQ (refused). Then the economy keeps running without errors.
+	#    building, a flag between two roads (they join up), and the HQ (refused). Then the economy keeps running without errors.
 	await tap_button("remove")
 	var bakery = building("bakery")
 	if not bakery.is_empty():
@@ -533,6 +533,22 @@ func _run() -> void:
 		var n_before = game.buildings.size()
 		await remove_at(well.flag)
 		check(not game.flags.has(well.flag) and game.buildings.size() == n_before - 1, "removing a flag removes its building")
+	var mid_flag = null
+	for fp in game.flags:
+		if game._can_merge_at(fp):
+			mid_flag = fp
+			break
+	if mid_flag != null:
+		var ends = []
+		for rid in game.flags[mid_flag].roads:
+			ends.append(game._far_end(game.roads[rid], mid_flag))
+		var roads_n = game.roads.size()
+		await remove_at(mid_flag)
+		var joined = game.roads.any(func(r): return (r.a == ends[0] and r.b == ends[1]) or (r.a == ends[1] and r.b == ends[0]))
+		check(not game.flags.has(mid_flag) and game.roads.size() == roads_n - 1 and joined
+			and game.occ.get(mid_flag) == "road", "removing a flag between two roads joins them into one")
+	else:
+		check(false, "found a flag between two roads to remove")
 	var n_before_hq = game.buildings.size()
 	await remove_at(hq.pos)
 	check(game.buildings.size() == n_before_hq and game.buildings.has(game.hq_id), "the HQ can't be removed")
