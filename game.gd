@@ -112,8 +112,8 @@ const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"]}
 const MINE_RADIUS = 2
 const MINE_TIME = 8.0
 const ORE_PER_SEAM = 40   # loads in each ore boulder
-const WASTE_AREAS = 2      # big patches of rocky wastes, out towards the edge of the map
-const WASTE_EDGE = 7.0     # how far a patch's centre keeps from the edge of the map
+const SEAMS = 6           # clumps of ore boulders in the wastes, coal and iron in turn
+const WASTE_SIZE = 22.0    # how far the corner wastes reach along each edge of the map
 const ORE_PER_MEAL = 4     # miners eat one loaf (or ration) per four loads
 const MINE_STOCK = 8       # a mine rests while the HQ holds this many of what it digs
 # A building's worker needs a tool before starting. The HQ has a few to begin with; the
@@ -648,66 +648,64 @@ func _make_ponds() -> void:
 				occ[p] = "water"
 
 
-# Dry rocky wastes for mines: one or two big ones out towards the edge of the map, each with
-# seams of both coal and iron. Each is a wobbly oval, kept clear of the ponds.
+# Dry rocky wastes for mines: one big wedge tucked into a corner of the map and running along
+# both its edges, with clumps of coal and iron scattered through it, so the metal is a long
+# haul from the HQ. The corner is picked at random, passing over any with much water in the way.
 func _make_wastes() -> void:
-	var centers = []
-	var ang = randf() * TAU
-	for i in 16:   # the first: out from the HQ towards the edge, in a direction clear of the ponds
-		var dir = Vector2.from_angle(ang + i * TAU / 16.0)
-		var c = Vector2(HQ_POS)
-		while c.x > WASTE_EDGE and c.y > WASTE_EDGE and c.x < GW - 1 - WASTE_EDGE and c.y < GH - 2 - WASTE_EDGE:
-			c += dir * 0.5
-		c -= dir * 0.5
-		if c.distance_to(Vector2(HQ_POS)) >= 11.0 and not _water_near(Vector2i(c.round()), 5):
-			centers.append(c)
+	var corners = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
+	corners.shuffle()
+	var best = corners[0]
+	var best_wet = 1 << 30
+	for cn in corners:   # the first (in a random order) with little water, else the driest
+		var wet = 0
+		for w in water:
+			if _corner_uv(w, cn).x + _corner_uv(w, cn).y < WASTE_SIZE * 0.75:   # ponds at the rim are fine
+				wet += 1
+		if wet < best_wet:
+			best = cn
+			best_wet = wet
+		if wet <= 10:
 			break
-	var tries = 0
-	while centers.size() < WASTE_AREAS and tries < 300:   # a second, well away from the first
-		tries += 1
-		var c = Vector2(randf_range(WASTE_EDGE, GW - 1 - WASTE_EDGE), randf_range(WASTE_EDGE, GH - 2 - WASTE_EDGE))
-		var by_edge = minf(minf(c.x, c.y), minf(GW - 1 - c.x, GH - 2 - c.y)) <= WASTE_EDGE + 1.0
-		var clear = by_edge and c.distance_to(Vector2(HQ_POS)) >= 12.0 and not _water_near(Vector2i(c.round()), 5)
-		for o in centers:
-			if c.distance_to(o) < 18.0:
+	var ph = randf() * TAU
+	var ph2 = randf() * TAU
+	var k = 0.8   # under 1, so the inner edge bows in a little towards the corner
+	for y in range(1, GH - 2):
+		for x in range(1, GW - 1):
+			var p = Vector2i(x, y)
+			if occ.has(p) or _water_near(p, 1) or Vector2(p).distance_to(Vector2(HQ_POS)) < 10.0:
+				continue
+			var uv = _corner_uv(p, best)
+			var s = (uv.x - uv.y) / maxf(uv.x + uv.y, 0.001)   # -1 along one edge, 1 along the other
+			var size = WASTE_SIZE * (1.0 + 0.1 * sin(3.0 * PI * s + ph) + 0.05 * sin(7.0 * s + ph2))
+			if pow(uv.x, k) + pow(uv.y, k) < pow(size, k):
+				wastes[p] = true
+	# Seams: small clumps of veined boulders, coal and iron mixed, scattered through the wastes
+	# and spaced apart so each has room for a mine. They block the ground like rocks.
+	var spots = wastes.keys().filter(func(p): return p.x > 1 and p.y > 1 and p.x < GW - 2 and p.y < GH - 3)
+	spots.shuffle()
+	var seeds = []
+	for p in spots:
+		var clear = true
+		for o in seeds:
+			if _dist(p, o) < 5:
 				clear = false
 		if clear:
-			centers.append(c)
-	for i in centers.size():
-		var c: Vector2 = centers[i]
-		var r = randf_range(4.8, 5.6)
-		var stretch = randf_range(0.8, 1.25)
-		var p1 = randf() * TAU
-		var own = []
-		for dy in range(-8, 9):
-			for dx in range(-8, 9):
-				var p = Vector2i(roundi(c.x) + dx, roundi(c.y) + dy)
-				if p.x < 1 or p.y < 1 or p.x > GW - 2 or p.y > GH - 3 or occ.has(p) or _water_near(p, 1):
-					continue
-				var d = (Vector2(p) - c) * Vector2(1.0 / stretch, stretch)
-				if d.length() > r * (1.0 + 0.12 * sin(2.0 * d.angle() + p1) + 0.06 * sin(5.0 * d.angle() + p1 * 2.0)):
-					continue
-				if Vector2(p).distance_to(Vector2(HQ_POS)) < 6.0:
-					continue
-				wastes[p] = true
-				own.append(p)
-		if own.size() < 10:
-			continue
-		# Seams of coal and of iron, on opposite sides of the patch so each mine has room. Each is
-		# a few veined boulders standing together, which block the ground like rocks.
-		var side = Vector2.from_angle(randf() * TAU)
-		for kind in ["coal", "iron"]:
-			var want = c + side * r * 0.45 * (1.0 if kind == "coal" else -1.0)
-			var seed_tile: Vector2i = own[0]
-			for p in own:
-				if Vector2(p).distance_to(want) < Vector2(seed_tile).distance_to(want):
-					seed_tile = p
-			var near = own.filter(func(p): return _dist(p, seed_tile) == 1 and not occ.has(p))
-			near.shuffle()
-			for p in [seed_tile] + near.slice(0, 2):
-				if not occ.has(p):
-					ores[p] = {"type": kind, "left": ORE_PER_SEAM}
-					occ[p] = "ore"
+			seeds.append(p)
+		if seeds.size() >= SEAMS:
+			break
+	for i in seeds.size():
+		var kind = "coal" if i % 2 == 0 else "iron"
+		var near = wastes.keys().filter(func(p): return _dist(p, seeds[i]) == 1 and not occ.has(p))
+		near.shuffle()
+		for p in [seeds[i]] + near.slice(0, randi_range(1, 2)):
+			if not occ.has(p):
+				ores[p] = {"type": kind, "left": ORE_PER_SEAM}
+				occ[p] = "ore"
+
+
+# How far a tile is from the two map edges that meet at a corner (0 or 1 on each axis).
+func _corner_uv(p: Vector2i, corner: Vector2i) -> Vector2:
+	return Vector2(p.x if corner.x == 0 else GW - 1 - p.x, p.y if corner.y == 0 else GH - 2 - p.y)
 
 
 # On the wastes or right beside them: trees and boulders keep off the dry ground.
