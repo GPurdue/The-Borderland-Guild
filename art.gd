@@ -365,10 +365,10 @@ const RATIONS = [
 # Coal: black lumps with a dull sheen.
 const COAL = [
 	"..........",
-	"....DA....",
-	"..DAHAD...",
-	"..AHHAADA.",
-	"..HHxHHHH.",
+	"....MD....",
+	"..DMADAD..",
+	"..ADDAHDA.",
+	"..HAHHAHH.",
 	"..........",
 ]
 

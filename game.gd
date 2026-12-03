@@ -192,9 +192,8 @@ var font_bold: FontFile
 var top_panel: ColorRect
 var bottom_bar: HBoxContainer
 var stock_labels = {}
-var stock_cells = []   # one icon and number per good, laid out in one row or two
-var stock_rows = []
-var top_bar_h = 64.0   # taller when the goods take two rows
+var stock_cells = []   # one per good: its icon with the number below
+var top_bar_h = 80.0
 var edge: ColorRect
 var build_scroll: ScrollContainer
 var build_panel: PanelContainer
@@ -328,11 +327,11 @@ func _stock(parent: Control, icon: Texture2D) -> Label:
 	var tr = TextureRect.new()
 	tr.texture = icon
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	tr.custom_minimum_size = Vector2(20, 28)
+	tr.custom_minimum_size = Vector2(20, 22)
 	parent.add_child(tr)
 	var lb = Label.new()
 	lb.add_theme_font_size_override("font_size", 16)
-	lb.custom_minimum_size = Vector2(24, 0)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	parent.add_child(lb)
 	return lb
 
@@ -355,19 +354,14 @@ func _build_ui() -> void:
 	edge.color = UI_WOOD
 	edge.anchor_right = 1.0
 	top_panel.add_child(edge)
-	var rows = VBoxContainer.new()
-	rows.position = Vector2(8, 4)
-	rows.add_theme_constant_override("separation", 0)
-	top_panel.add_child(rows)
-	for i in 2:
-		var row = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		rows.add_child(row)
-		stock_rows.append(row)
+	var row = HBoxContainer.new()
+	row.position = Vector2(8, 4)
+	row.add_theme_constant_override("separation", 0)
+	top_panel.add_child(row)
 	for g in GOODS:
-		var cell = HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 2)
-		stock_rows[0].add_child(cell)
+		var cell = VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 0)
+		row.add_child(cell)
 		stock_cells.append(cell)
 		stock_labels[g] = _stock(cell, art.scaled(g, 2))
 	msg_label = Label.new()
@@ -1126,14 +1120,10 @@ func _layout() -> void:
 		_layout.call_deferred()   # lay out again once the view has its new size
 		return
 	var vs = _view_size()
-	# The goods along the top: one row when they fit, otherwise two.
-	var two = vs.x < GOODS.size() * 56.0 + 16.0
-	for i in stock_cells.size():
-		var row = stock_rows[1] if two and i >= (GOODS.size() + 1) / 2 else stock_rows[0]
-		if stock_cells[i].get_parent() != row:
-			stock_cells[i].reparent(row)
-	stock_rows[1].visible = two
-	top_bar_h = 64.0 + (28.0 if two else 0.0)
+	# The goods along the top, each icon over its number, spread evenly across the bar.
+	var cell_w = clampf(floorf((vs.x - 16.0) / GOODS.size()), 30.0, 46.0)
+	for cell in stock_cells:
+		cell.custom_minimum_size = Vector2(cell_w, 0)
 	top_panel.offset_bottom = top_bar_h
 	edge.offset_top = top_bar_h - 3
 	edge.offset_bottom = top_bar_h
