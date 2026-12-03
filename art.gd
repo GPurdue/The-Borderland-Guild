@@ -1050,15 +1050,12 @@ func _ore_rock(w: int, h: int, seed_n: int, kind: String, style: String) -> Imag
 		if w > 13:
 			_dome(img, rng, w * 0.78, w * 0.42, h * 0.55, base)
 	# Grey stone to the wastes' browns, the damp foot darker still.
-	var swap = {PAL["S"]: PAL["3"], PAL["s"]: PAL["1"], PAL["d"]: PAL["2"]}
+	var swap = {PAL["S"]: Color("cbbb98"), PAL["s"]: Color("ab9a7a"), PAL["d"]: Color("8a7a5f")}
 	for y in img.get_height():
 		for x in img.get_width():
 			var c = img.get_pixel(x, y)
 			if swap.has(c):
 				img.set_pixel(x, y, swap[c])
-	for x in img.get_width():
-		if img.get_pixel(x, base).a > 0.0:
-			px(img, x, base, "4")
 	# Veins: short streaks wandering across the face, with a lit edge above.
 	var main = "8" if kind == "coal" else "5"
 	var lit = "9" if kind == "coal" else "6"
@@ -1083,15 +1080,22 @@ func _ore_rock(w: int, h: int, seed_n: int, kind: String, style: String) -> Imag
 		if img.get_pixel(x, y).a > 0.0 and img.get_pixel(x, y - 1).a > 0.0:
 			px(img, x, y, lit if i == 0 else main)
 	outline(img)
-	# Grit around the foot instead of grass.
+	# It juts out of the ground: no outline along the foot, which fades into the ground's
+	# browns, with a little rubble against it at either end.
+	for x in img.get_width():
+		for y in range(base, img.get_height()):
+			if img.get_pixel(x, y) == PAL["k"]:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
 	var foot = []
-	for x in range(0, w + 2):
+	for x in img.get_width():
 		if img.get_pixel(x, base).a > 0.0:
 			foot.append(x)
-	for x in [foot[0] - 1, foot[foot.size() / 2 + rng.randi_range(-2, 2)], foot[foot.size() - 1] + 1]:
-		px(img, x, base + 1, "2")
-		px(img, x + 1, base + 1, "3")
-	px(img, foot[2], base + 1, main)
+			img.set_pixel(x, base, Color("7a6b53") if rng.randf() < 0.6 else PAL["2"])
+	px(img, foot[0] - 1, base, "2")
+	px(img, foot[0] - 2, base, "3")
+	px(img, foot[foot.size() - 1] + 1, base, "2")
+	px(img, foot[foot.size() - 1] + 2, base, "1")
+	px(img, foot[foot.size() / 2 + rng.randi_range(-2, 2)], base, main)
 	return img
 
 

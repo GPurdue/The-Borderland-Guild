@@ -2093,7 +2093,7 @@ func _draw() -> void:
 			6:   # an ore boulder, worn down to a small one as it is mined
 				var p = _node_pos(it[2])
 				var h = art._hash(it[2].x * 13 + 1, it[2].y * 17 + 3)
-				_spr("shadow_s", p + Vector2(0, 11))
+				_spr("shadow_s", p + Vector2(0, 10))
 				_spr("ore_%s%s%d" % [ores[it[2]].type, "" if ores[it[2]].left > 5 else "_low", h % 2], p + Vector2(0, 10), h / 2 % 2 == 0)
 
 	_draw_leaves()
