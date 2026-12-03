@@ -985,10 +985,10 @@ func _mill_sails(a: float) -> Image:
 # A boulder half sunk in the ground: a lumpy dome on a flat base, darker where it meets the
 # earth, with grass tufts growing up over its foot. Big ones get a smaller stone beside them.
 func _rock(w: int, h: int, seed_n: int, style := "plain") -> Image:
-	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
+	var img = Image.create(w + 2, h + 3, false, Image.FORMAT_RGBA8)   # a spare row above for the outline
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_n
-	var base = h   # the ground line (image row), just above the outline row
+	var base = h + 1   # the ground line (image row), just above the outline row
 	match style:
 		"crag":   # a tall pointed stone with a lower shoulder
 			_dome(img, rng, (w + 2) * 0.58, w * 0.8, h, base, 0.14)
@@ -1038,10 +1038,10 @@ func _rock(w: int, h: int, seed_n: int, style := "plain") -> Image:
 
 # A boulder of the wastes' muddy stone with veins of coal or iron ore running through it.
 func _ore_rock(w: int, h: int, seed_n: int, kind: String, style: String) -> Image:
-	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
+	var img = Image.create(w + 2, h + 4, false, Image.FORMAT_RGBA8)   # room above for the peak's outline
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_n
-	var base = h
+	var base = h + 2
 	if style == "crag":
 		_dome(img, rng, (w + 2) * 0.56, w * 0.8, h, base, 0.14)
 		_dome(img, rng, (w + 2) * 0.34, w * 0.66, h * 0.6, base)
