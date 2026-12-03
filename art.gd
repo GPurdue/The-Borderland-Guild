@@ -1553,6 +1553,7 @@ const vec3 D_BASE = %s;
 const vec3 D_DARK = %s;
 const vec3 D_LIGHT = %s;
 const vec3 D_DEEP = %s;
+const vec3 R_LIGHT = %s;
 
 bool same(vec3 a, vec3 b) { return all(lessThan(abs(a - b), vec3(0.006))); }
 bool flower(vec3 c) { return same(c, F_A) || same(c, F_B) || same(c, F_C) || same(c, F_D); }
@@ -1597,7 +1598,12 @@ void fragment() {
 	vec2 t = floor(UV / ps);
 	vec4 src = texture(TEXTURE, (t + 0.5) * ps);
 	vec3 c = src.rgb;
-	if (same(c, W_OPEN) || same(c, W_DEEP) || same(c, W_GLINT)) {
+	bool rock = src.a > 0.99 && src.a < 0.999;
+	if (rock) {
+		// Bare rock on the wastes: the gusts pass over it as a faint lightening.
+		float g = gust(t, wind_t);
+		c = mix(c, R_LIGHT, g > 0.8 ? 0.42 : (g > 0.45 ? 0.22 : 0.0));
+	} else if (same(c, W_OPEN) || same(c, W_DEEP) || same(c, W_GLINT)) {
 		c = same(c, W_GLINT) ? W_OPEN : c;
 		vec2 cell = vec2(floor((t.x - wind_t * 1.5) / 3.0), t.y);
 		float h = hash(cell);
@@ -1639,12 +1645,12 @@ void fragment() {
 			c = mix(c, G_LIGHT, g > 0.8 ? 0.55 : (g > 0.45 ? 0.3 : 0.0));
 		}
 	}
-	COLOR = vec4(c, src.a);
+	COLOR = vec4(c, rock ? 1.0 : src.a);
 }
 """ % [v.call(GRASS), v.call(GRASS_DARK), v.call(GRASS_DEEP), v.call(GRASS_LIGHT),
 		v.call(Color("e08a3c")), v.call(Color("b8433a")), v.call(Color("f4efe0")), v.call(Color("f2c94c")),
 		v.call(Color("86bde4")), v.call(Color("5f97cd")), v.call(Color("4b80ba")), v.call(Color("3c6ca6")), v.call(Color("7fb2dd")),
-		v.call(DRY[0]), v.call(DRY[1]), v.call(DRY[2]), v.call(DRY_TUFT)]
+		v.call(DRY[0]), v.call(DRY[1]), v.call(DRY[2]), v.call(DRY_TUFT), v.call(Color("d8caa6"))]
 
 
 # Paints one road (a list of tile positions) as a dirt track into the road overlay.
@@ -1846,6 +1852,39 @@ func paint_wastes(img: Image, tiles: Dictionary) -> void:
 			img.set_pixel(p.x + 1, p.y, light)
 			img.set_pixel(p.x, p.y + 1, dark)
 			img.set_pixel(p.x + 1, p.y + 1, PAL["4"])
+	# A few clumps of dry grass hanging on in the rock, thinning towards the middle.
+	var clump = {}
+	for p in field:
+		var f: float = field[p]
+		if f < 1.0 or _hash(p.x * 5 + 7, p.y * 9 + 2) % int(lerpf(200.0, 900.0, clampf((f - 1.5) * 2.5, 0.0, 1.0))) != 0:
+			continue
+		var ok = true
+		for dy in range(-4, 3):
+			for dx in range(-5, 6):
+				if field.get(p + Vector2i(dx, dy), 0.0) < 1.0 or clump.has(p + Vector2i(dx, dy)):
+					ok = false
+		if not ok:
+			continue
+		var big = _hash(p.x * 3, p.y + 5) % 3 != 0
+		for dy in range(-2, 3):   # a little patch of straw for it to stand in
+			for dx in range(-5, 6):
+				if absi(dx) + absi(dy) * 2 <= (5 if big else 3) and _hash(p.x + dx * 7, p.y + dy * 5) % 5 != 0:
+					var q = p + Vector2i(dx, dy)
+					img.set_pixel(q.x, q.y, dry[1] if _hash(q.x, q.y * 7) % 3 == 0 else dry[0])
+					clump[q] = true
+		var tufts = [p + Vector2i(-2, 0), p + Vector2i(2, 1), p + Vector2i(0, -1)] if big else [p]
+		for t in tufts:   # the same shape as the meadow's tufts, so the gusts bend them
+			for q in [t, t + Vector2i(-1, -1), t + Vector2i(1, -1)]:
+				img.set_pixel(q.x, q.y, dry_tuft)
+				clump[q] = true
+			img.set_pixel(t.x, t.y - 2, dry[2])
+			clump[t + Vector2i(0, -2)] = true
+	# Mark the bare rock (alpha 254) so the ground shader can lighten it in the gusts too.
+	for p in field:
+		if field[p] >= 1.0 and not clump.has(p):
+			var c = img.get_pixel(p.x, p.y)
+			c.a8 = 254
+			img.set_pixel(p.x, p.y, c)
 
 
 # A smooth 0..1 field over the whole map at pixel scale: 1 on the given tiles, blurred
