@@ -505,6 +505,7 @@ func build() -> void:
 	for on in [true, false]:
 		_add("sound_" + ("on" if on else "off"), _speaker_icon(on))
 		_add("music_" + ("on" if on else "off"), _note_icon(on))
+	_add("new_map", _map_icon())
 	# The "makes" arrow on build buttons.
 	_add("arrow", grid(["....y..", "....yy.", "yyyyyyy", "....yy.", "....y.."]))
 	_add("hq", _hq())
@@ -1439,6 +1440,26 @@ func _note_icon(on: bool) -> Image:
 	fill(img, 9, 9, 12, 11, c)
 	if not on:
 		_cross(img, 1, 1, 15)
+	outline(img)
+	return img
+
+
+# A folded parchment map with a dotted route to a red X, for starting a new map.
+func _map_icon() -> Image:
+	var img = Image.create(17, 13, false, Image.FORMAT_RGBA8)
+	blit(img, grid([
+		"ZZZZZzzzzzZZZZZ",
+		"ZllZZzzzzzZZUUZ",
+		"ZlllZzzzzzZUUUZ",
+		"ZZlZZzzllzZZUZZ",
+		"ZZZZZzlllzZZZZZ",
+		"ZZZZZzzlzzZfZfZ",
+		"ZZZZZzzzzzZZfZZ",
+		"ZZZZZzzzzzZfZfZ",
+		"ZfZfZfzfzfZZZZZ",
+		"ZZZZZzzzzzZZZZZ",
+		"ZZZZZzzzzzZZZZZ",
+	]), 1, 1)
 	outline(img)
 	return img
 

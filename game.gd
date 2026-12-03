@@ -225,6 +225,13 @@ const WORK_SOUNDS = {
 	"toolmaker": ["working", "anvil", 1.2],
 }
 const SETTINGS_PATH = "user://settings.cfg"
+const SAVE_PATH = "user://save.dat"
+const SAVE_VERSION = 1
+const AUTOSAVE_EVERY = 15.0   # real seconds
+var map_seed = 0
+var save_timer = AUTOSAVE_EVERY
+var new_map_pending = 0.0     # seconds left to tap New map again to confirm
+var new_map_btn: Button
 var sounds = {}
 var sfx_players = []
 var music_player: AudioStreamPlayer
@@ -254,10 +261,17 @@ var mouse_down = false
 
 func _ready() -> void:
 	Engine.time_scale = SPEEDS[0][0]
+	# A saved game rebuilds the same map from its seed, then puts everything back as it was.
+	# Tests (a fixed seed) never load or save.
+	var saved = _read_save() if fixed_seed < 0 else null
 	if fixed_seed >= 0:
-		seed(fixed_seed)
+		map_seed = fixed_seed
+	elif saved != null:
+		map_seed = saved.seed
 	else:
 		randomize()
+		map_seed = randi()
+	seed(map_seed)
 	RenderingServer.set_default_clear_color(Color("16261a"))
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	art = Art.new()
@@ -276,22 +290,30 @@ func _ready() -> void:
 	waste_tiles = wastes.keys()
 	_make_trees()
 	_make_rocks()
+	if saved != null:
+		_apply_save(saved)
 	var ground_img = art.ground(GW, GH)
 	art.paint_water(ground_img, water)
 	art.paint_wastes(ground_img, wastes)
 	ground_tex = ImageTexture.create_from_image(ground_img)
 	_make_ground_layer()
-	var hq = _add_building("hq", HQ_POS, true)
-	hq.stock = {"log": 4, "plank": 16, "stone": 7, "bread": 4, "tools": START_TOOLS}
-	hq_id = hq.id
+	if saved == null:
+		var hq = _add_building("hq", HQ_POS, true)
+		hq.stock = {"log": 4, "plank": 16, "stone": 7, "bread": 4, "tools": START_TOOLS}
+		hq_id = hq.id
+	else:
+		_after_network_change()   # paints the saved roads and footpaths
 	get_tree().root.size_changed.connect(_layout)
 	_layout()
 	cam.zoom = Vector2(ZOOM_START, ZOOM_START)
-	_update_zoom_label()
 	cam.position = _node_pos(HQ_POS + Vector2i(0, 3))
+	if saved != null:
+		cam.zoom = saved.get("zoom", cam.zoom)
+		cam.position = saved.get("cam", cam.position)
+	_update_zoom_label()
 	_clamp_cam()
 	_set_mode("road")
-	_toast("Drag to look around. Build a woodcutter!")
+	_toast("Welcome back!" if saved != null else "Drag to look around. Build a woodcutter!")
 
 
 # ---------------------------------------------------------------- setup
@@ -557,7 +579,9 @@ func _build_zoom_controls(ui: Control) -> void:
 	zoom_box.add_child(gap)
 	music_btn = _icon_button("", null)
 	sound_btn = _icon_button("", null)
-	for b in [music_btn, sound_btn]:
+	new_map_btn = _icon_button("", art.scaled("new_map", 2))
+	new_map_btn.pressed.connect(_new_map_tapped)
+	for b in [music_btn, sound_btn, new_map_btn]:
 		b.custom_minimum_size = Vector2(48, 44)
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		zoom_box.add_child(b)
@@ -1577,6 +1601,11 @@ func _process(delta: float) -> void:
 		_flush_outputs()
 	msg_time -= delta
 	anim_t += delta
+	new_map_pending -= _real(delta)
+	if fixed_seed == -1:
+		save_timer -= _real(delta)
+		if save_timer <= 0.0:
+			save_game()
 	_update_wind(_real(delta))
 	_update_ambience()
 	if remove_pending != null:
@@ -2568,6 +2597,81 @@ func _save_settings() -> void:
 	cfg.set_value("audio", "sound", sound_on)
 	cfg.set_value("audio", "music", music_on)
 	cfg.save(SETTINGS_PATH)
+
+
+# ---------------------------------------------------------------- saving
+
+# The whole game: the map's seed and land, and everything built, grown, dug and carried.
+func _save_data() -> Dictionary:
+	return {
+		"version": SAVE_VERSION, "seed": map_seed,
+		"water": water, "wastes": wastes, "occ": occ, "trees": trees, "rocks": rocks,
+		"ores": ores, "fields": fields, "produced": produced, "saplings": saplings,
+		"flags": flags, "roads": roads, "buildings": buildings, "next_id": next_id,
+		"hq_id": hq_id, "cam": cam.position, "zoom": cam.zoom,
+	}
+
+
+func save_game() -> void:
+	save_timer = AUTOSAVE_EVERY
+	if fixed_seed != -1:   # tests, or a new map on its way
+		return
+	var f = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var(_save_data())
+	f.close()
+
+
+func _read_save() -> Variant:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return null
+	var f = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return null
+	var d = f.get_var()
+	f.close()
+	if typeof(d) != TYPE_DICTIONARY or d.get("version", 0) != SAVE_VERSION:
+		return null
+	return d
+
+
+func _apply_save(d: Dictionary) -> void:
+	water = d.water
+	wastes = d.wastes
+	waste_tiles = wastes.keys()
+	occ = d.occ
+	trees = d.trees
+	rocks = d.rocks
+	ores = d.ores
+	fields = d.fields
+	produced = d.produced
+	saplings = d.saplings
+	flags = d.flags
+	roads = d.roads
+	buildings = d.buildings
+	next_id = d.next_id
+	hq_id = d.hq_id
+
+
+# New map: the first tap asks, a second within a few seconds throws the save away and starts over.
+func _new_map_tapped() -> void:
+	if new_map_pending <= 0.0:
+		new_map_pending = 4.0
+		_toast("Tap again to start a new map (this one is lost)")
+		return
+	new_map_pending = 0.0
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(SAVE_PATH)
+	fixed_seed = -2   # nothing saves on the way out
+	get_tree().reload_current_scene()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED,
+			NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		if is_inside_tree() and cam != null and fixed_seed == -1:
+			save_game()
 
 
 func _exit_tree() -> void:

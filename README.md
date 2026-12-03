@@ -18,6 +18,8 @@ quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for 
 7. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
    On desktop, arrows or WASD pan, + and - zoom, and Esc closes menus.
 8. The note and speaker buttons under the zoom turn the music and the sound effects on or off.
+9. The game saves itself every 15 seconds and when you leave, and picks up where you left off.
+   The map button under the speaker starts a new map (tap it twice; the old one is lost).
 
 ## Production chains
 - Wood: woodcutter → sawmill (planks), forester replants
