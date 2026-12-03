@@ -1478,8 +1478,31 @@ func _draw_area(b: Dictionary, on_top: bool) -> void:
 		else:
 			draw_rect(rect, Color(1.0, 0.88, 0.35, 0.32))
 	if on_top:
-		var c = _node_pos(b.pos)
-		draw_rect(Rect2(c - Vector2(18, 42), Vector2(36, 60)), Color.WHITE, false, 2.0)
+		_draw_brackets(b)
+
+
+# Four white corner brackets, outlined dark, around the selected building's picture,
+# breathing out a pixel and back.
+func _draw_brackets(b: Dictionary) -> void:
+	var t: Texture2D = art.tex[b.type]
+	var size = t.get_size() * PIX
+	var foot = _node_pos(b.pos) + Vector2(0, 14)
+	var pos = ((foot - Vector2(size.x / 2.0, size.y)) / PIX).round() * PIX
+	var pad = PIX * (3 if fmod(anim_t, 1.2) < 0.6 else 4)
+	var box = Rect2(pos, size).grow(pad)
+	var arm = PIX * 5
+	var th = PIX
+	for layer in 2:
+		var col = Color("1a1410") if layer == 0 else Color.WHITE
+		var g = th if layer == 0 else 0.0
+		for corner in [box.position, Vector2(box.end.x, box.position.y), Vector2(box.position.x, box.end.y), box.end]:
+			var dx = 1.0 if corner.x == box.position.x else -1.0
+			var dy = 1.0 if corner.y == box.position.y else -1.0
+			var o = corner - Vector2(th if dx < 0 else 0.0, th if dy < 0 else 0.0)
+			var h = Rect2(Vector2(o.x if dx > 0 else o.x - arm + th, o.y), Vector2(arm, th))
+			var v = Rect2(Vector2(o.x, o.y if dy > 0 else o.y - arm + th), Vector2(th, arm))
+			draw_rect(h.grow(g), col)
+			draw_rect(v.grow(g), col)
 
 
 # ---------------------------------------------------------------- simulation
