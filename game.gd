@@ -224,6 +224,32 @@ const WORK_SOUNDS = {
 	"smelter": ["working", "furnace", 2.6],
 	"toolmaker": ["working", "anvil", 1.2],
 }
+# Goals, in order: [kind, what, how many, text, reward]. "build" counts finished buildings of
+# a type, "make" counts goods made since the start, "count" counts every finished building.
+const GOALS = [
+	["build", "woodcutter", 1, "Build a woodcutter", {"log": 4}],
+	["build", "sawmill", 1, "Build a sawmill", {"plank": 4}],
+	["make", "plank", 15, "Make 15 planks", {"stone": 4}],
+	["build", "forester", 1, "Build a forester", {"plank": 4}],
+	["build", "quarry", 1, "Build a quarry", {"bread": 4}],
+	["make", "stone", 10, "Cut 10 stone", {"plank": 6}],
+	["make", "bread", 5, "Bake 5 bread", {"stone": 6}],
+	["make", "rations", 5, "Smoke 5 rations", {"tools": 2}],
+	["make", "coal", 10, "Mine 10 coal", {"bread": 6}],
+	["make", "iron", 5, "Smelt 5 iron", {"plank": 8}],
+	["make", "tools", 5, "Make 5 tools", {"stone": 8}],
+	["count", "", 20, "Have 20 buildings", {"tools": 3}],
+	["make", "plank", 100, "Make 100 planks", {"stone": 10}],
+	["make", "bread", 50, "Bake 50 bread", {"tools": 4}],
+]
+var goal_idx = 0
+var goal_panel: PanelContainer
+var goal_icon: TextureRect
+var goal_text: Label
+var goal_count: Label
+var goal_bar: ColorRect
+var goal_fill: ColorRect
+var goal_reward: HBoxContainer
 const SETTINGS_PATH = "user://settings.cfg"
 const SAVE_PATH = "user://save.dat"
 const SAVE_VERSION = 1
@@ -399,6 +425,7 @@ func _build_ui() -> void:
 		row.add_child(cell)
 		stock_cells.append(cell)
 		stock_labels[g] = _stock(cell, art.scaled(g, 2))
+	_build_goal_panel(ui)
 	msg_label = Label.new()
 	msg_label.position = Vector2(14, top_bar_h - 28)
 	msg_label.add_theme_font_size_override("font_size", 16)
@@ -1248,6 +1275,7 @@ func _layout() -> void:
 	edge.offset_bottom = top_bar_h
 	msg_label.position.y = top_bar_h - 28
 	zoom_box.offset_top = top_bar_h + 8
+	goal_panel.offset_top = top_bar_h + 8
 	msg_label.size = Vector2(vs.x - 28.0, 24.0)
 	# Bottom bar: full width on phones, no wider than 720 on big screens.
 	var bar_w = minf(vs.x - 4.0, 720.0)
@@ -1333,6 +1361,8 @@ func _over_ui(sp: Vector2) -> bool:
 	if build_panel.visible and build_panel.get_global_rect().has_point(sp):
 		return true
 	if zoom_box.visible and zoom_box.get_global_rect().has_point(sp):
+		return true
+	if goal_panel.visible and goal_panel.get_global_rect().has_point(sp):
 		return true
 	return top_panel.get_global_rect().has_point(sp) or bottom_bar.get_global_rect().has_point(sp)
 
@@ -1622,6 +1652,7 @@ func _update_hud() -> void:
 	for g in GOODS:
 		stock_labels[g].text = str(hq.stock.get(g, 0))
 	msg_label.text = msg if msg_time > 0.0 else ""
+	_update_goal()
 
 
 func _grow_saplings(dt: float) -> void:
@@ -2599,6 +2630,117 @@ func _save_settings() -> void:
 	cfg.save(SETTINGS_PATH)
 
 
+# ---------------------------------------------------------------- goals
+
+# A small board under the top bar: the goal's picture, what to do, how far along, and the
+# goods it pays out to the HQ.
+func _build_goal_panel(ui: Control) -> void:
+	goal_panel = PanelContainer.new()
+	goal_panel.offset_left = 8
+	goal_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box = _box(Color(UI_DARK, 0.88), UI_WOOD_LIGHT, 2)
+	box.content_margin_left = 8
+	box.content_margin_right = 10
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	goal_panel.add_theme_stylebox_override("panel", box)
+	ui.add_child(goal_panel)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	goal_panel.add_child(row)
+	goal_icon = TextureRect.new()
+	goal_icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	goal_icon.custom_minimum_size = Vector2(36, 36)
+	goal_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(goal_icon)
+	var col = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 3)
+	row.add_child(col)
+	var top = HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	col.add_child(top)
+	goal_text = Label.new()
+	goal_text.add_theme_color_override("font_color", UI_GOLD)
+	top.add_child(goal_text)
+	goal_count = Label.new()
+	goal_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	goal_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(goal_count)
+	goal_bar = ColorRect.new()
+	goal_bar.color = UI_WOOD
+	goal_bar.custom_minimum_size = Vector2(0, 4)
+	col.add_child(goal_bar)
+	goal_fill = ColorRect.new()
+	goal_fill.color = UI_GOLD
+	goal_bar.add_child(goal_fill)
+	goal_reward = HBoxContainer.new()
+	goal_reward.add_theme_constant_override("separation", 4)
+	col.add_child(goal_reward)
+
+
+func _goal_progress(g: Array) -> int:
+	match g[0]:
+		"build":
+			var n = 0
+			for id in buildings:
+				if buildings[id].built and buildings[id].type == g[1]:
+					n += 1
+			return n
+		"make":
+			return produced.get(g[1], 0)
+		_:
+			var n = 0
+			for id in buildings:
+				if buildings[id].built and not buildings[id].hq:
+					n += 1
+			return n
+
+
+func _update_goal() -> void:
+	if goal_idx >= GOALS.size():
+		goal_panel.visible = false
+		return
+	var g = GOALS[goal_idx]
+	var have = mini(_goal_progress(g), g[2])
+	if have >= g[2]:
+		_complete_goal(g)
+		return
+	goal_panel.visible = not build_panel.visible
+	if goal_text.text != g[3]:   # a new goal: set its picture and reward once
+		goal_text.text = g[3]
+		goal_icon.texture = art.scaled("mill_icon", 1) if g[1] == "mill" else art.scaled(g[1] if g[1] != "" else "hq", 1 if g[0] != "make" else 2)
+		for c in goal_reward.get_children():
+			c.queue_free()
+		var lb = Label.new()
+		lb.text = "Reward"
+		goal_reward.add_child(lb)
+		for t in g[4]:
+			var tr = TextureRect.new()
+			tr.texture = art.scaled(t, 2)
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			tr.custom_minimum_size = Vector2(22, 20)
+			goal_reward.add_child(tr)
+			var n = Label.new()
+			n.text = "x%d" % g[4][t]
+			goal_reward.add_child(n)
+		goal_panel.reset_size.call_deferred()   # shrink to the new text
+	goal_count.text = "%d/%d" % [have, g[2]]
+	goal_fill.size = Vector2(goal_bar.size.x * float(have) / g[2], goal_bar.size.y)
+
+
+func _complete_goal(g: Array) -> void:
+	var hq = buildings[hq_id]
+	var parts = []
+	for t in g[4]:
+		hq.stock[t] = hq.stock.get(t, 0) + g[4][t]
+		parts.append("%d %s" % [g[4][t], t])
+	goal_idx += 1
+	goal_text.text = ""
+	_sfx("built")
+	_toast(("Every goal done! +" if goal_idx >= GOALS.size() else "Goal done! +") + ", ".join(parts))
+	save_game()
+
+
 # ---------------------------------------------------------------- saving
 
 # The whole game: the map's seed and land, and everything built, grown, dug and carried.
@@ -2608,7 +2750,7 @@ func _save_data() -> Dictionary:
 		"water": water, "wastes": wastes, "occ": occ, "trees": trees, "rocks": rocks,
 		"ores": ores, "fields": fields, "produced": produced, "saplings": saplings,
 		"flags": flags, "roads": roads, "buildings": buildings, "next_id": next_id,
-		"hq_id": hq_id, "cam": cam.position, "zoom": cam.zoom,
+		"hq_id": hq_id, "cam": cam.position, "zoom": cam.zoom, "goal": goal_idx,
 	}
 
 
@@ -2652,6 +2794,7 @@ func _apply_save(d: Dictionary) -> void:
 	buildings = d.buildings
 	next_id = d.next_id
 	hq_id = d.hq_id
+	goal_idx = d.get("goal", 0)
 
 
 # New map: the first tap asks, a second within a few seconds throws the save away and starts over.
