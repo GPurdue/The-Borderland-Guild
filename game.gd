@@ -2175,10 +2175,18 @@ func _draw_flag(fp: Vector2i) -> void:
 	var p = _node_pos(fp)
 	var frame = int(anim_t * 2.5 + fp.x * 0.7 + fp.y * 0.3) % 2
 	# The pole stands in the middle of the road, its foot just below the centre line.
-	draw_texture_rect(art.tex["flag%d" % frame], Rect2(p + Vector2(-2, -18), Vector2(14, 20)), false)
+	# Goods are drawn back to front: those behind the pole's foot first, then the flag, then
+	# those in front of it, so nearer goods overlap further ones and the pole stands among them.
 	var goods = flags[fp].goods
-	for i in mini(goods.size(), GOOD_SLOTS.size()):
-		_spr(goods[i].type, p + GOOD_SLOTS[i])
+	var order = range(mini(goods.size(), GOOD_SLOTS.size()))
+	order.sort_custom(func(a, b): return GOOD_SLOTS[a].y < GOOD_SLOTS[b].y)
+	for i in order:
+		if GOOD_SLOTS[i].y <= 2.0:
+			_spr(goods[i].type, p + GOOD_SLOTS[i])
+	draw_texture_rect(art.tex["flag%d" % frame], Rect2(p + Vector2(-2, -18), Vector2(14, 20)), false)
+	for i in order:
+		if GOOD_SLOTS[i].y > 2.0:
+			_spr(goods[i].type, p + GOOD_SLOTS[i])
 
 
 func _draw_carrier(r: Dictionary) -> void:
