@@ -21,7 +21,7 @@ quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for 
 9. The game saves itself every 15 seconds and when you leave, and picks up where you left off.
    The map button under the speaker starts a new map (tap it twice; the old one is lost).
 10. The board at the top left shows your current goal. Reach it and its reward is added to the HQ;
-   14 goals take you through every production chain.
+   15 goals take you through every production chain.
 
 ## Production chains
 - Wood: woodcutter → sawmill (planks), forester replants
