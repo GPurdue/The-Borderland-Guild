@@ -94,7 +94,7 @@ const BLURBS = {
 	"fisher": "build by water", "hunter": "build by a forest", "smokehouse": "fish or meat and a log into rations",
 	"well": "draws water", "farm": "sows and harvests wheat",
 	"mill": "wheat into flour", "bakery": "flour and water into bread",
-	"coalmine": "on a hill by coal, eats bread", "ironmine": "on a hill by iron, eats bread",
+	"coalmine": "on rock by coal, eats bread", "ironmine": "on rock by iron, eats bread",
 	"smelter": "coal and iron ore into iron", "toolmaker": "iron and a plank into tools",
 }
 # Workshops: goods used for each one made, and seconds to make it.
@@ -107,7 +107,7 @@ const RECIPES = {
 	"smelter": {"in": {"coal": 1, "ironore": 1}, "out": "iron", "time": 8.0},
 	"toolmaker": {"in": {"iron": 1, "plank": 1}, "out": "tools", "time": 9.0},
 }
-# Mines: the seam they dig and the good it gives. They go on hills and dig seams nearby.
+# Mines: the seam they dig and the good it gives. They go on the wastes and dig seams nearby.
 const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"]}
 const MINE_RADIUS = 2
 const MINE_TIME = 8.0
@@ -153,7 +153,7 @@ var occ = {}        # Vector2i -> "tree" | "sapling" | "building" | "flag" | "ro
 var trees = []      # Array of Vector2i (fully grown)
 var rocks = {}      # Vector2i -> stone left
 var water = {}      # Vector2i -> true (pond tiles)
-var hills = {}      # Vector2i -> true (rocky high ground: only mines, flags and roads go here)
+var wastes = {}     # Vector2i -> true (dry rocky ground: only mines, flags and roads go here)
 var ores = {}       # Vector2i -> {type: "coal" | "iron", left: loads still in the seam}
 var fields = {}     # Vector2i -> {age, farm}
 var produced = {}   # good -> how many have been made
@@ -264,12 +264,12 @@ func _ready() -> void:
 	_build_ui()
 	_setup_audio()
 	_make_ponds()
-	_make_hills()
+	_make_wastes()
 	_make_trees()
 	_make_rocks()
 	var ground_img = art.ground(GW, GH)
 	art.paint_water(ground_img, water)
-	art.paint_hills(ground_img, hills)
+	art.paint_wastes(ground_img, wastes)
 	ground_tex = ImageTexture.create_from_image(ground_img)
 	_make_ground_layer()
 	var hq = _add_building("hq", HQ_POS, true)
@@ -605,7 +605,7 @@ func _make_trees() -> void:
 			if n <= 0:
 				break
 			var p = Vector2i(roundi(c.x + randfn(0.0, 2.2)), roundi(c.y + randfn(0.0, 2.2)))
-			if not _in_bounds(p) or occ.has(p) or _by_hill(p):
+			if not _in_bounds(p) or occ.has(p) or _by_wastes(p):
 				continue
 			if Vector2(p).distance_to(Vector2(HQ_POS)) < 4.5:
 				continue
@@ -643,9 +643,9 @@ func _make_ponds() -> void:
 				occ[p] = "water"
 
 
-# Hills for mines: one a fair walk from the HQ with seams of both coal and iron, and a few
-# more about the map. Each is a wobbly oval, kept clear of the HQ and of the ponds.
-func _make_hills() -> void:
+# Dry rocky wastes for mines: one a fair walk from the HQ with seams of both coal and iron,
+# and a few more about the map. Each is a wobbly oval, kept clear of the HQ and of the ponds.
+func _make_wastes() -> void:
 	var centers = []
 	var ang = randf() * TAU
 	for i in 12:   # the first one: 8-10 tiles out, in a direction clear of the ponds
@@ -679,11 +679,11 @@ func _make_hills() -> void:
 					continue
 				if Vector2(p).distance_to(Vector2(HQ_POS)) < 6.0:
 					continue
-				hills[p] = true
+				wastes[p] = true
 				own.append(p)
 		if own.is_empty():
 			continue
-		# Seams: the first hill always has both; the others have one or the other, or both.
+		# Seams: the first patch always has both; the others have one or the other, or both.
 		var kinds = ["coal", "iron"] if i == 0 else (["coal", "iron"] if randf() < 0.4 else [["coal", "iron"][randi() % 2]])
 		own.shuffle()
 		for k in kinds.size():
@@ -693,11 +693,11 @@ func _make_hills() -> void:
 					ores[p] = {"type": kinds[k], "left": ORE_PER_SEAM}
 
 
-# On a hill or right beside one: trees and boulders keep off, leaving a way round for roads.
-func _by_hill(p: Vector2i) -> bool:
+# On the wastes or right beside them: trees and boulders keep off the dry ground.
+func _by_wastes(p: Vector2i) -> bool:
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
-			if hills.has(p + Vector2i(dx, dy)):
+			if wastes.has(p + Vector2i(dx, dy)):
 				return true
 	return false
 
@@ -720,7 +720,7 @@ func _make_rocks() -> void:
 			if n <= 0:
 				break
 			var p = Vector2i(roundi(c.x + randfn(0.0, 1.4)), roundi(c.y + randfn(0.0, 1.4)))
-			if not _in_bounds(p) or occ.has(p) or _by_hill(p) or Vector2(p).distance_to(Vector2(HQ_POS)) < 3.5:
+			if not _in_bounds(p) or occ.has(p) or _by_wastes(p) or Vector2(p).distance_to(Vector2(HQ_POS)) < 3.5:
 				continue
 			occ[p] = "rock"
 			rocks[p] = STONE_PER_ROCK
@@ -1379,10 +1379,10 @@ func _build_problem(p: Vector2i, type := "") -> String:
 		return "No room for the door flag"
 	if occ.has(p):
 		return "That spot is taken"
-	if MINES.has(type) and not hills.has(p):
-		return "Mines go on hills"
-	if not MINES.has(type) and hills.has(p):
-		return "Only mines go on hills"
+	if MINES.has(type) and not wastes.has(p):
+		return "Mines go on the rocky wastes"
+	if not MINES.has(type) and wastes.has(p):
+		return "Only mines go on the rocky wastes"
 	if occ.has(f) and not flags.has(f) and occ[f] != "road":
 		return "Door spot is blocked"
 	# A new door flag needs a free side so a road can reach it.
@@ -1595,7 +1595,7 @@ func _tick_forester(b: Dictionary, dt: float) -> void:
 	for dx in range(-FOREST_RADIUS, FOREST_RADIUS + 1):
 		for dy in range(-FOREST_RADIUS, FOREST_RADIUS + 1):
 			var q = b.pos + Vector2i(dx, dy)
-			if _in_bounds(q) and not occ.has(q) and not hills.has(q) and not _next_to_structure(q):
+			if _in_bounds(q) and not occ.has(q) and not wastes.has(q) and not _next_to_structure(q):
 				spots.append(q)
 	if spots.is_empty():
 		b.status = "no room"
@@ -1781,7 +1781,7 @@ func _tick_farm(b: Dictionary, dt: float) -> void:
 	for dx in range(-FARM_RADIUS, FARM_RADIUS + 1):
 		for dy in range(-FARM_RADIUS, FARM_RADIUS + 1):
 			var q = b.pos + Vector2i(dx, dy)
-			if _in_bounds(q) and not occ.has(q) and not hills.has(q) and not _next_to_structure(q):
+			if _in_bounds(q) and not occ.has(q) and not wastes.has(q) and not _next_to_structure(q):
 				spots.append(q)
 	if spots.is_empty():
 		b.status = "no room" if own.is_empty() else "growing"

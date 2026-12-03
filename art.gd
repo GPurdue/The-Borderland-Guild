@@ -51,10 +51,10 @@ const PAL = {
 	"A": Color("3a3d47"),  # tarred tower
 	"D": Color("5a5f6d"),  # tarred tower, lit side
 	"H": Color("262830"),  # tarred tower, shade
-	"1": Color("8f8068"),  # hill rock
-	"2": Color("776a55"),  # hill rock, dark
-	"3": Color("a8987c"),  # hill rock, light
-	"4": Color("5a4e3e"),  # hill cliff
+	"1": Color("8f8068"),  # waste rock
+	"2": Color("776a55"),  # waste rock, dark
+	"3": Color("a8987c"),  # waste rock, light
+	"4": Color("5a4e3e"),  # waste rock, darkest
 	"K": Color("e0702c"),  # furnace glow
 }
 
@@ -404,7 +404,7 @@ const TOOLS = [
 	"..........",
 ]
 
-# Seams of ore showing through the rock of a hill, full and nearly worked out.
+# Seams of ore showing through the rocky ground, full and nearly worked out.
 const SEAM_COAL = [
 	"............",
 	"...DA.......",
@@ -1701,104 +1701,121 @@ func paint_water(img: Image, tiles: Dictionary) -> void:
 						img.set_pixel(q.x, q.y - k, reeds[mini(k - 1, 2)])
 
 
-# Paints hills (a set of tile positions) into the ground image: rocky high ground with a
-# smooth edge like the ponds, a light rim along the top, a dark cliff face along the bottom
-# with a shadow on the grass below it, layered rock and scattered stones.
-func paint_hills(img: Image, tiles: Dictionary) -> void:
-	_paint_plateau(img, tiles, 0)
-	# A higher tier over the middle of each hill: the tiles whose neighbours are all hill.
-	var inner = {}
-	for t in tiles:
-		var all_round = true
-		for dy in range(-1, 2):
-			for dx in range(-1, 2):
-				if not tiles.has(t + Vector2i(dx, dy)):
-					all_round = false
-		if all_round:
-			inner[t] = true
-	if inner.size() >= 2:
-		_paint_plateau(img, inner, 1)
-
-
-func _paint_plateau(img: Image, tiles: Dictionary, tier: int) -> void:
+# Paints the dry wastes (a set of tile positions) into the ground image. The rocky ground
+# covers the tiles themselves, with a smooth edge like the ponds; around it the grass dries
+# out in two stages, from green to straw-coloured to the bare rock, each change dithered so it
+# fades instead of stopping at a line. The rock is mottled, cracked and strewn with stones.
+func paint_wastes(img: Image, tiles: Dictionary) -> void:
+	if tiles.is_empty():
+		return
 	var w = img.get_width()
 	var h = img.get_height()
-	var sigma2 = (0.8 if tier == 0 else 0.72) ** 2 * TILE * TILE
-	var area = {}
+	# Smooth fields from the tile mask: a little blurred for the rock's edge, more for the
+	# dry grass around it, then scaled up to pixels (in native code, so it's quick).
+	var rock_f = _tile_field(tiles, w / TILE, h / TILE, 1)
+	var dry_f = _tile_field(tiles, w / TILE, h / TILE, 4)
+	var area = {}   # only the tiles near the wastes need looking at
 	for t in tiles:
-		for dy in range(-1, 2):
-			for dx in range(-1, 2):
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
 				area[t + Vector2i(dx, dy)] = true
-	var high = {}
+	var field = {}   # pixel -> 0..1 dry grass, or 1 + depth for bare rock
 	for t in area:
+		if t.x < 0 or t.y < 0 or t.x * TILE >= w or t.y * TILE >= h:
+			continue
 		for ly in TILE:
 			for lx in TILE:
 				var x = t.x * TILE + lx
 				var y = t.y * TILE + ly
-				if x < 0 or y < 0 or x >= w or y >= h:
+				var wob = 0.08 * sin(x * 0.27 + y * 0.11) * sin(y * 0.33 - x * 0.07)
+				var r = (_hash(x * 7 + 3, y * 5 + 1) % 1000) / 1000.0   # dither
+				var fr = rock_f.get_pixel(x, y).r + wob
+				if fr > 0.47 + 0.1 * (r - 0.5):
+					field[Vector2i(x, y)] = 1.0 + fr
 					continue
-				var f = 0.0
-				for dy in range(-2, 3):
-					for dx in range(-2, 3):
-						var n = t + Vector2i(dx, dy)
-						if tiles.has(n):
-							var cx = n.x * TILE + TILE / 2.0
-							var cy = n.y * TILE + TILE / 2.0
-							f += exp(-((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / sigma2)
-				f += 0.1 * sin(x * 0.27 + y * 0.11) * sin(y * 0.33 - x * 0.07)
-				if f > (0.7 if tier == 0 else 0.78):
-					high[Vector2i(x, y)] = true
+				var fd = dry_f.get_pixel(x, y).r + wob
+				if fd > 0.12 + 0.22 * r:
+					field[Vector2i(x, y)] = fd
 	var rock = PAL["1"]
 	var dark = PAL["2"]
 	var light = PAL["3"]
-	var cliff = PAL["4"]
-	var face = Color("6b5e4a")
-	var face_dark = Color("5f5342")
-	var mottle = [Color("857760"), rock, Color("998a6f")] if tier == 0 else [rock, Color("998a6f"), Color("a39478")]
-	for p in high:
-		# How far the rock runs on below this pixel: the bottom few rows are the cliff face.
-		var below = 0
-		while below < 7 and high.has(p + Vector2i(0, below + 1)):
-			below += 1
+	var mottle = [Color("857760"), rock, Color("998a6f")]
+	var dry = [Color("a39d58"), Color("908a4b"), Color("b8ad68")]   # base, dark, light
+	var dry_tuft = Color("7f7a3e")
+	for p in field:
+		var f: float = field[p]
 		var c: Color
-		if below == 0:
-			c = cliff
-		elif below <= 5:
-			c = face_dark if (p.x + _hash(p.x, 11) % 2) % 3 == 0 or below == 1 else face
-		elif below == 6:
-			c = light   # the lip at the top of the cliff
+		if f < 1.0:
+			# Dry grass: straw-coloured, keeping the green grass's specks and tufts in dry tones.
+			var old = img.get_pixel(p.x, p.y)
+			c = dry[0]
+			if old == GRASS_DARK:
+				c = dry[1]
+			elif old == GRASS_LIGHT:
+				c = dry[2]
+			elif old == GRASS_DEEP:
+				c = dry_tuft
+			elif old != GRASS:
+				c = dry[2] if _hash(p.x, p.y) % 2 else dry[1]   # flowers wither
 		else:
-			# Mottled rock on top, in soft patches, with broken strata lines.
-			var m = _smooth_noise(p.x / 6.0, p.y / 5.0)
-			c = mottle[clampi(int(m * 3.0), 0, 2)]
+			c = mottle[clampi(int(_smooth_noise(p.x / 6.0, p.y / 5.0) * 3.0), 0, 2)]
 			var n = _hash(p.x, p.y) % 29
 			if n == 0:
 				c = light
 			elif n < 3:
 				c = dark
-			if (p.y + (_hash(p.x / 7, 3) % 3)) % 7 == 0 and _hash(p.x / 3, p.y) % 3 != 0:
-				c = dark
-			if not high.has(p + Vector2i(0, -1)):
-				c = light
-			elif not high.has(p + Vector2i(-1, 0)) or not high.has(p + Vector2i(1, 0)):
-				c = dark
 		img.set_pixel(p.x, p.y, c)
-	# Loose stones on top: a light top over a dark base.
-	for p in high:
-		if _hash(p.x * 3, p.y * 7) % 61 == 0 and high.has(p + Vector2i(0, 9)) and high.has(p + Vector2i(2, 0)) and high.has(p + Vector2i(-1, -1)):
+	# Cracks in the bare rock: short wandering dark lines.
+	for p in field:
+		if field[p] < 1.75 or _hash(p.x * 11, p.y * 13) % 140 != 0:
+			continue
+		var q = p
+		for i in 4 + _hash(p.y, p.x) % 5:
+			if not field.has(q) or field[q] < 1.6:
+				break
+			img.set_pixel(q.x, q.y, dark)
+			q += Vector2i(1, 0) if _hash(q.x, q.y * 3) % 3 else Vector2i(0, 1)
+	# Loose stones: a light top over a dark base.
+	for p in field:
+		if field[p] > 1.7 and _hash(p.x * 3, p.y * 7) % 71 == 0 and field.get(p + Vector2i(1, 1), 0.0) > 1.7:
 			img.set_pixel(p.x, p.y, light)
 			img.set_pixel(p.x + 1, p.y, light)
 			img.set_pixel(p.x, p.y + 1, dark)
-			img.set_pixel(p.x + 1, p.y + 1, cliff)
-	# The hill's shadow on the ground under its cliff: grass, or the rock of the tier below.
-	var grass_shadow = Color("467f39") if tier == 0 else Color("6e624f")
-	for p in high:
-		var under = p + Vector2i(0, 1)
-		if under.y < h and not high.has(under):
-			for k in 1 + _hash(under.x, 5) % 2 + 1:
-				if under.y + k < h and not high.has(under + Vector2i(0, k)):
-					img.set_pixel(under.x, under.y + k, grass_shadow)
-			img.set_pixel(under.x, under.y, grass_shadow)
+			img.set_pixel(p.x + 1, p.y + 1, PAL["4"])
+
+
+# A smooth 0..1 field over the whole map at pixel scale: 1 on the given tiles, blurred
+# `passes` times at tile scale (each pass spreads it about half a tile), then scaled up.
+func _tile_field(tiles: Dictionary, gw: int, gh: int, passes: int) -> Image:
+	var v = PackedFloat32Array()
+	v.resize(gw * gh)
+	for t in tiles:
+		v[t.y * gw + t.x] = 1.0
+	for i in passes:
+		var nv = PackedFloat32Array()
+		nv.resize(gw * gh)
+		for y in gh:
+			for x in gw:
+				var sum = 0.0
+				var wsum = 0.0
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						var xx = x + dx
+						var yy = y + dy
+						if xx < 0 or yy < 0 or xx >= gw or yy >= gh:
+							continue
+						var k = (2.0 if dx == 0 else 1.0) * (2.0 if dy == 0 else 1.0)
+						sum += v[yy * gw + xx] * k
+						wsum += k
+				nv[y * gw + x] = sum / wsum
+		v = nv
+	var img = Image.create(gw, gh, false, Image.FORMAT_L8)
+	for y in gh:
+		for x in gw:
+			var c = clampf(v[y * gw + x], 0.0, 1.0)
+			img.set_pixel(x, y, Color(c, c, c))
+	img.resize(gw * TILE, gh * TILE, Image.INTERPOLATE_CUBIC)
+	return img
 
 
 # Smooth value noise in 0..1 from the tile hash, for soft patches.

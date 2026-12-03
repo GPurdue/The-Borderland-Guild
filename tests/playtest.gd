@@ -245,7 +245,7 @@ func farm_room(q: Vector2i) -> int:
 	for dx in range(-2, 3):
 		for dy in range(-2, 3):
 			var t = q + Vector2i(dx, dy)
-			if game._in_bounds(t) and not game.occ.has(t) and not game.hills.has(t) and t != q + Vector2i(0, 1):
+			if game._in_bounds(t) and not game.occ.has(t) and not game.wastes.has(t) and t != q + Vector2i(0, 1):
 				n += 1
 	return n
 
@@ -414,7 +414,7 @@ func _run() -> void:
 		["smokehouse", hq_tile + Vector2i(-4, 3), 7, func(q): return clear_of_farm(q)],
 	]
 	for c in chain:
-		# Look at the area first (the hills are further out, so zoom out for the mines).
+		# Look at the area first (the wastes are further out, so zoom out for the mines).
 		game.cam.zoom = Vector2(0.9, 0.9) if c[0] in game.MINES else Vector2(1.2, 1.2)
 		game.cam.position = game._node_pos((c[1] + hq_tile) / 2 if c[0] in game.MINES else c[1])
 		game._clamp_cam()
