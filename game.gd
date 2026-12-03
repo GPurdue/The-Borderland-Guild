@@ -49,8 +49,8 @@ const CHAINS = {
 	"fisher": [["pond"], ["fish"]], "hunter": [["tree_pine"], ["meat"]],
 	"smokehouse": [["fish", "meat", "log"], ["rations"]],
 	"quarry": [["rock_small", "bread", "rations"], ["stone"]],
-	"coalmine": [["seam_coal", "bread", "rations"], ["coal"]],
-	"ironmine": [["seam_iron", "bread", "rations"], ["ironore"]],
+	"coalmine": [["ore_coal", "bread", "rations"], ["coal"]],
+	"ironmine": [["ore_iron", "bread", "rations"], ["ironore"]],
 	"smelter": [["coal", "ironore"], ["iron"]],
 	"toolmaker": [["iron", "plank"], ["tools"]],
 }
@@ -111,7 +111,7 @@ const RECIPES = {
 const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"]}
 const MINE_RADIUS = 2
 const MINE_TIME = 8.0
-const ORE_PER_SEAM = 6
+const ORE_PER_SEAM = 15   # loads in each ore boulder
 const ORE_PER_MEAL = 4     # miners eat one loaf (or ration) per four loads
 const MINE_STOCK = 8       # a mine rests while the HQ holds this many of what it digs
 # A building's worker needs a tool before starting. The HQ has a few to begin with; the
@@ -498,7 +498,7 @@ func _build_button(t: String, pic_h: int) -> Button:
 # Goods icons are drawn at 2x; big scenery (trees, rocks) at 1x so they fit beside them.
 func _chain_icon(n: String) -> TextureRect:
 	var tr = TextureRect.new()
-	tr.texture = art.scaled(n, 1 if n in ["tree_round", "tree_pine", "rock_small", "seam_coal", "seam_iron"] else 2)
+	tr.texture = art.scaled(n, 1 if n in ["tree_round", "tree_pine", "rock_small", "ore_coal", "ore_iron"] else 2)
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return tr
@@ -686,11 +686,15 @@ func _make_wastes() -> void:
 		# Seams: the first patch always has both; the others have one or the other, or both.
 		var kinds = ["coal", "iron"] if i == 0 else (["coal", "iron"] if randf() < 0.4 else [["coal", "iron"][randi() % 2]])
 		own.shuffle()
+		# Each seam is a few veined boulders standing together, which block the ground like rocks.
 		for k in kinds.size():
 			var seed_tile: Vector2i = own[k * own.size() / kinds.size()]
-			for p in own:
-				if _dist(p, seed_tile) <= 1 and not ores.has(p):
+			var near = own.filter(func(p): return _dist(p, seed_tile) == 1 and not occ.has(p))
+			near.shuffle()
+			for p in [seed_tile] + near.slice(0, 2):
+				if not occ.has(p):
 					ores[p] = {"type": kinds[k], "left": ORE_PER_SEAM}
+					occ[p] = "ore"
 
 
 # On the wastes or right beside them: trees and boulders keep off the dry ground.
@@ -1746,6 +1750,7 @@ func _tick_mine(b: Dictionary, dt: float) -> void:
 		ores[seam].left -= 1
 		if ores[seam].left <= 0:
 			ores.erase(seam)
+			occ.erase(seam)
 		b.food -= 1
 		_produce(b, MINES[b.type][1])
 
@@ -2030,10 +2035,6 @@ func _draw() -> void:
 		var age = fields[f].age
 		var stage = 0 if age < FIELD_TIME * 0.25 else (1 if age < FIELD_TIME else 2)
 		draw_texture_rect(art.tex["field%d" % stage], Rect2(_node_pos(f) - Vector2(16, 16), Vector2(32, 32)), false)
-	for o in ores:   # seams of ore, nudged about their tiles so they don't line up
-		var h = art._hash(o.x * 13 + 1, o.y * 17 + 3)
-		var nudge = Vector2(float(h % 5) - 2.0, float((h / 5) % 4) - 2.0) * PIX
-		_spr("seam_%s%s" % [ores[o].type, "" if ores[o].left > 2 else "_low"], _node_pos(o) + Vector2(0, 6) + nudge, h % 2 == 0)
 	draw_texture_rect(road_tex, map_rect, false)
 	if buildings.has(sel_building):
 		_draw_area(buildings[sel_building], false)
@@ -2050,6 +2051,8 @@ func _draw() -> void:
 		items.append([_node_pos(sp).y + 10.0, 1, sp])
 	for rk in rocks:
 		items.append([_node_pos(rk).y + 10.0, 5, rk])
+	for o in ores:
+		items.append([_node_pos(o).y + 10.0, 6, o])
 	for id in buildings:
 		items.append([_node_pos(buildings[id].pos).y + 14.0, 2, buildings[id]])
 	for fp in flags:
@@ -2087,6 +2090,11 @@ func _draw() -> void:
 				_spr("shadow_s", p + Vector2(0, 11))
 				var rv = art._hash(it[2].x * 5 + 1, it[2].y * 3 + 7) % 4
 				_spr(("rock_big" if rocks[it[2]] > 2 else "rock_small") + ("" if rv == 0 else str(rv)), p + Vector2(0, 10))
+			6:   # an ore boulder, worn down to a small one as it is mined
+				var p = _node_pos(it[2])
+				var h = art._hash(it[2].x * 13 + 1, it[2].y * 17 + 3)
+				_spr("shadow_s", p + Vector2(0, 11))
+				_spr("ore_%s%s%d" % [ores[it[2]].type, "" if ores[it[2]].left > 5 else "_low", h % 2], p + Vector2(0, 10), h / 2 % 2 == 0)
 
 	_draw_leaves()
 	_draw_streaks()

@@ -56,6 +56,11 @@ const PAL = {
 	"3": Color("a8987c"),  # waste rock, light
 	"4": Color("5a4e3e"),  # waste rock, darkest
 	"K": Color("e0702c"),  # furnace glow
+	"5": Color("a8552e"),  # rust (iron vein)
+	"6": Color("d9864a"),  # rust, light
+	"7": Color("6e3220"),  # rust, dark
+	"8": Color("1c1c22"),  # coal
+	"9": Color("4a4c58"),  # coal, glinting
 }
 
 const TREE_ROUND = [
@@ -404,40 +409,6 @@ const TOOLS = [
 	"..........",
 ]
 
-# Seams of ore showing through the rocky ground, full and nearly worked out.
-const SEAM_COAL = [
-	"............",
-	"...DA.......",
-	"..DHAD...DA.",
-	"..HHAH..AHA.",
-	".DHHAHH.HHH.",
-	"............",
-]
-const SEAM_COAL_LOW = [
-	"............",
-	"............",
-	"...DA.......",
-	"..AHHA..DA..",
-	"..HHHH..HH..",
-	"............",
-]
-const SEAM_IRON = [
-	"............",
-	"...SB.......",
-	"..SBNs...sB.",
-	"..BNdN..sNB.",
-	".sNNdNB.NdN.",
-	"............",
-]
-const SEAM_IRON_LOW = [
-	"............",
-	"............",
-	"...SB.......",
-	"..sBNs..sB..",
-	"..NdNN..NN..",
-	"............",
-]
-
 # A pond, for build-menu buttons.
 const POND = [
 	"..........",
@@ -492,11 +463,10 @@ func build() -> void:
 	_add("log", grid(LOG))
 	_add("plank", grid(PLANK))
 	for name in ["stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations", "pond",
-			"coal", "ironore", "iron", "tools", "seam_coal", "seam_coal_low", "seam_iron", "seam_iron_low"]:
+			"coal", "ironore", "iron", "tools"]:
 		var g = grid({"stone": STONE, "wheat": WHEAT, "flour": FLOUR, "water": WATER, "bread": BREAD,
 			"fish": FISH, "meat": MEAT, "rations": RATIONS, "pond": POND, "coal": COAL, "ironore": IRONORE,
-			"iron": IRON, "tools": TOOLS, "seam_coal": SEAM_COAL, "seam_coal_low": SEAM_COAL_LOW,
-			"seam_iron": SEAM_IRON, "seam_iron_low": SEAM_IRON_LOW}[name])
+			"iron": IRON, "tools": TOOLS}[name])
 		outline(g)
 		_add(name, g)
 	_add("rock_big", _rock(16, 12, 1))
@@ -508,6 +478,14 @@ func build() -> void:
 	_add("rock_small2", _rock(13, 6, 8, "slab"))
 	_add("rock_big3", _rock(12, 15, 9, "crag"))
 	_add("rock_small3", _rock(9, 10, 10, "crag"))
+	# Ore boulders on the wastes: two shapes each, full and worked down.
+	for kind in ["coal", "iron"]:
+		var n = 20 if kind == "coal" else 30
+		_add("ore_%s0" % kind, _ore_rock(16, 12, n + 1, kind, "plain"))
+		_add("ore_%s1" % kind, _ore_rock(14, 13, n + 2, kind, "crag"))
+		_add("ore_%s_low0" % kind, _ore_rock(11, 8, n + 3, kind, "plain"))
+		_add("ore_%s_low1" % kind, _ore_rock(10, 9, n + 4, kind, "crag"))
+		_add("ore_%s" % kind, imgs["ore_%s0" % kind])
 	for st in 3:
 		_add("field%d" % st, _field(st))
 	_add("farm", _house("z", "Z", "Y", false, func(img): blit(img, imgs["wheat"], 16, 15)))
@@ -1055,6 +1033,65 @@ func _rock(w: int, h: int, seed_n: int, style := "plain") -> Image:
 		px(img, x, base - 1, "l")
 		px(img, x + 1, base + 1, "g")
 		px(img, x + 1, base, "G")
+	return img
+
+
+# A boulder of the wastes' muddy stone with veins of coal or iron ore running through it.
+func _ore_rock(w: int, h: int, seed_n: int, kind: String, style: String) -> Image:
+	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = seed_n
+	var base = h
+	if style == "crag":
+		_dome(img, rng, (w + 2) * 0.56, w * 0.8, h, base, 0.14)
+		_dome(img, rng, (w + 2) * 0.34, w * 0.66, h * 0.6, base)
+	else:
+		_dome(img, rng, (w + 2) * (0.42 if w > 13 else 0.5), w * (0.82 if w > 13 else 1.0), h, base)
+		if w > 13:
+			_dome(img, rng, w * 0.78, w * 0.42, h * 0.55, base)
+	# Grey stone to the wastes' browns, the damp foot darker still.
+	var swap = {PAL["S"]: PAL["3"], PAL["s"]: PAL["1"], PAL["d"]: PAL["2"]}
+	for y in img.get_height():
+		for x in img.get_width():
+			var c = img.get_pixel(x, y)
+			if swap.has(c):
+				img.set_pixel(x, y, swap[c])
+	for x in img.get_width():
+		if img.get_pixel(x, base).a > 0.0:
+			px(img, x, base, "4")
+	# Veins: short streaks wandering across the face, with a lit edge above.
+	var main = "8" if kind == "coal" else "5"
+	var lit = "9" if kind == "coal" else "6"
+	var dark = "8" if kind == "coal" else "7"
+	for v in (4 if w > 12 else 3):
+		var x = rng.randi_range(2, w - 2)
+		var y = rng.randi_range(base - h + 3, base - 2)
+		var dir = 1 if rng.randf() < 0.5 else -1
+		for t in rng.randi_range(4, 7):
+			if x < 1 or x > w or y < 2:
+				break
+			if img.get_pixel(x, y).a > 0.0 and y < base - 1 and img.get_pixel(x, y - 1).a > 0.0:
+				px(img, x, y, main if t % 3 != 2 else dark)
+				if rng.randf() < 0.45 and img.get_pixel(x, y - 1) != PAL[main]:
+					px(img, x, y - 1, lit)
+			x += dir
+			if rng.randf() < 0.55:
+				y += 1 if rng.randf() < 0.6 else -1
+	for i in 3:   # a few loose flecks
+		var x = rng.randi_range(2, w - 1)
+		var y = rng.randi_range(base - h + 2, base - 2)
+		if img.get_pixel(x, y).a > 0.0 and img.get_pixel(x, y - 1).a > 0.0:
+			px(img, x, y, lit if i == 0 else main)
+	outline(img)
+	# Grit around the foot instead of grass.
+	var foot = []
+	for x in range(0, w + 2):
+		if img.get_pixel(x, base).a > 0.0:
+			foot.append(x)
+	for x in [foot[0] - 1, foot[foot.size() / 2 + rng.randi_range(-2, 2)], foot[foot.size() - 1] + 1]:
+		px(img, x, base + 1, "2")
+		px(img, x + 1, base + 1, "3")
+	px(img, foot[2], base + 1, main)
 	return img
 
 
