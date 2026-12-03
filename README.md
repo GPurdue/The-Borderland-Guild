@@ -2,8 +2,8 @@
 
 An original Settlers-style economy game made in Godot 4.3, for phones, desktop and the web.
 Place buildings, link their flags with roads, and carriers pass goods hand to hand along the
-network: logs become planks, wheat becomes flour and bread, fish and meat become rations, and
-the quarry digs stone. All the pixel art is drawn in code, and every sound is synthesised by a script.
+network: logs become planks, wheat becomes flour and bread, fish and meat become rations, the
+quarry digs stone, and miners in the hills dig coal and iron ore for the smelter and toolmaker. All the pixel art is drawn in code, and every sound is synthesised by a script.
 
 ![The game running on a phone](screenshots/playtest.png)
 
@@ -12,16 +12,19 @@ the quarry digs stone. All the pixel art is drawn in code, and every sound is sy
 2. Tap **Road**, tap the HQ's flag, then tap the new building's flag. Carriers bring planks and it gets built.
 3. Add a **Sawmill** next and link it with a road: logs go in, planks come out. A **Forester** replants trees.
 4. The build menu lists buildings in the order you need them, with what goes in, what comes out and the cost.
-5. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
-6. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
+5. Every new worker needs a tool. The HQ starts with 8; after that, the toolmaker makes them.
+   Mines go on the rocky hills, next to seams of coal or iron ore.
+6. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
+7. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
    On desktop, arrows or WASD pan, + and - zoom, and Esc closes menus.
-7. The note and speaker buttons under the zoom turn the music and the sound effects on or off.
+8. The note and speaker buttons under the zoom turn the music and the sound effects on or off.
 
 ## Production chains
 - Wood: woodcutter → sawmill (planks), forester replants
 - Bread: farm (wheat) → mill (flour) + well (water) → bakery
 - Food: fisher (near ponds) and hunter (in forests) → smokehouse (rations)
 - Stone: quarry, fed with bread or rations
+- Metal: coal mine and iron mine on the hills (fed with bread or rations) → smelter (iron) → toolmaker (tools, with a plank)
 
 ## Files
 - `game.gd` - game logic, input, UI and drawing

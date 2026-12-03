@@ -51,6 +51,11 @@ const PAL = {
 	"A": Color("3a3d47"),  # tarred tower
 	"D": Color("5a5f6d"),  # tarred tower, lit side
 	"H": Color("262830"),  # tarred tower, shade
+	"1": Color("8f8068"),  # hill rock
+	"2": Color("776a55"),  # hill rock, dark
+	"3": Color("a8987c"),  # hill rock, light
+	"4": Color("5a4e3e"),  # hill cliff
+	"K": Color("e0702c"),  # furnace glow
 }
 
 const TREE_ROUND = [
@@ -357,6 +362,82 @@ const RATIONS = [
 	"..........",
 ]
 
+# Coal: black lumps with a dull sheen.
+const COAL = [
+	"..........",
+	"....DA....",
+	"..DAHAD...",
+	"..AHHAADA.",
+	"..HHxHHHH.",
+	"..........",
+]
+
+# Iron ore: grey stone shot through with rust.
+const IRONORE = [
+	"..........",
+	"...SsB....",
+	"..SsBNsS..",
+	"..sBsdNBs.",
+	"..dNddBdd.",
+	"..........",
+]
+
+# Iron: two smelted bars, one on the other.
+const IRON = [
+	"..........",
+	"....mmmm..",
+	"...MMMMMd.",
+	"..mmmmmd..",
+	"..MMMMMdd.",
+	"..........",
+]
+
+# Tools: a hammer and an axe, crossed.
+const TOOLS = [
+	"..........",
+	".MMm...Mm.",
+	".MMmW.WMM.",
+	"....WW....",
+	"....WW....",
+	"...W..W...",
+	"..W....W..",
+	"..........",
+]
+
+# Seams of ore showing through the rock of a hill, full and nearly worked out.
+const SEAM_COAL = [
+	"............",
+	"...DA.......",
+	"..DHAD...DA.",
+	"..HHAH..AHA.",
+	".DHHAHH.HHH.",
+	"............",
+]
+const SEAM_COAL_LOW = [
+	"............",
+	"............",
+	"...DA.......",
+	"..AHHA..DA..",
+	"..HHHH..HH..",
+	"............",
+]
+const SEAM_IRON = [
+	"............",
+	"...SB.......",
+	"..SBNs...sB.",
+	"..BNdN..sNB.",
+	".sNNdNB.NdN.",
+	"............",
+]
+const SEAM_IRON_LOW = [
+	"............",
+	"............",
+	"...SB.......",
+	"..sBNs..sB..",
+	"..NdNN..NN..",
+	"............",
+]
+
 # A pond, for build-menu buttons.
 const POND = [
 	"..........",
@@ -410,9 +491,12 @@ func build() -> void:
 		_add("flag%d" % i, fl)
 	_add("log", grid(LOG))
 	_add("plank", grid(PLANK))
-	for name in ["stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations", "pond"]:
+	for name in ["stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations", "pond",
+			"coal", "ironore", "iron", "tools", "seam_coal", "seam_coal_low", "seam_iron", "seam_iron_low"]:
 		var g = grid({"stone": STONE, "wheat": WHEAT, "flour": FLOUR, "water": WATER, "bread": BREAD,
-			"fish": FISH, "meat": MEAT, "rations": RATIONS, "pond": POND}[name])
+			"fish": FISH, "meat": MEAT, "rations": RATIONS, "pond": POND, "coal": COAL, "ironore": IRONORE,
+			"iron": IRON, "tools": TOOLS, "seam_coal": SEAM_COAL, "seam_coal_low": SEAM_COAL_LOW,
+			"seam_iron": SEAM_IRON, "seam_iron_low": SEAM_IRON_LOW}[name])
 		outline(g)
 		_add(name, g)
 	_add("rock_big", _rock(16, 12, 1))
@@ -452,9 +536,13 @@ func build() -> void:
 	_add("fisher", _house("s", "S", "d", false, func(img): blit(img, imgs["fish"], 15, 16)))
 	_add("hunter", _house("G", "l", "g", false, func(img): blit(img, imgs["meat"], 16, 14)))
 	_add("smokehouse", _smokehouse())
+	_add("coalmine", _mine("coal"))
+	_add("ironmine", _mine("ironore"))
+	_add("smelter", _smelter())
+	_add("toolmaker", _toolmaker())
 	_add("scaffold", _scaffold())
 	# Buildings stand square on the ground with grass at their feet.
-	for n in ["hq", "woodcutter", "forester", "sawmill", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse"]:
+	for n in ["hq", "woodcutter", "forester", "sawmill", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker"]:
 		_ground_building(imgs[n])
 		tex[n] = ImageTexture.create_from_image(imgs[n])
 	_add("shadow_s", _shadow(14, 5))
@@ -709,6 +797,103 @@ func _quarry() -> Image:
 		px(img, 19 + i / 3, 21 - i, "w")
 	for x in range(17, 23):
 		px(img, x, 15 - absi(x - 19) / 2, "M")
+	return img
+
+
+# A mine: a timber-framed adit dug into a rocky mound, a lantern by the entrance, and a cart
+# of what it digs on rails running out of the dark.
+func _mine(good: String) -> Image:
+	var img = Image.create(27, 23, false, Image.FORMAT_RGBA8)
+	for y in range(6, 22):   # the mound
+		var t = float(y - 6) / 15.0
+		var half = 4.0 + 9.0 * sqrt(t)
+		var x0 = int(round(13.0 - half))
+		var x1 = int(round(13.0 + half))
+		for x in range(x0, x1 + 1):
+			var ch = "1"
+			if x <= x0 + 1 or y == 6:
+				ch = "3"
+			elif x >= x1 - 1:
+				ch = "2"
+			elif _hash(x, y * 5) % 9 == 0:
+				ch = "2" if _hash(y, x) % 2 else "3"
+			px(img, x, y, ch)
+	outline(img)
+	# The adit: posts, a lintel and the dark inside.
+	fill(img, 8, 13, 15, 21, "x")
+	fill(img, 7, 12, 7, 21, "W")
+	fill(img, 16, 12, 16, 21, "w")
+	fill(img, 6, 11, 17, 11, "W")
+	fill(img, 6, 10, 17, 10, "w")
+	fill(img, 5, 9, 18, 9, "k")
+	px(img, 5, 10, "k")
+	px(img, 5, 11, "k")
+	px(img, 18, 10, "k")
+	px(img, 18, 11, "k")
+	for y in range(12, 22):
+		px(img, 6, y, "k")
+		px(img, 17, y, "k")
+	px(img, 18, 13, "y")   # lantern
+	px(img, 18, 14, "o")
+	# Rails out of the adit, and a cart heaped with ore.
+	for x in range(9, 15, 2):
+		px(img, x, 21, "M")
+	fill(img, 9, 17, 14, 20, "w")
+	fill(img, 9, 17, 14, 17, "W")
+	px(img, 10, 21, "k")
+	px(img, 13, 21, "k")
+	blit(img, imgs[good], 7, 13)
+	return img
+
+
+# A smelter: a tapering brick furnace with a glowing mouth and smoke at the top, and a
+# lean-to shed with iron bars stacked by its door.
+func _smelter() -> Image:
+	var img = Image.create(27, 25, false, Image.FORMAT_RGBA8)
+	timber_walls(img, 12, 14, 24, 23)
+	for y in range(11, 14):   # lean-to roof off the side of the furnace
+		fill(img, 11, y, 25, y, "q" if y % 2 else "r")
+	fill(img, 11, 11, 25, 11, "R")
+	for y in range(3, 24):   # the furnace
+		var half = 3 + (y - 3) * 3 / 20
+		for x in range(7 - half, 7 + half + 1):
+			var course = (y - 3) / 2
+			var ch = "s"
+			if (y - 3) % 2 == 1 or (x + course * 2) % 4 == 0:
+				ch = "d"
+			if x == 7 - half and ch == "s":
+				ch = "S"
+			px(img, x, y, ch)
+	fill(img, 3, 3, 11, 3, "d")
+	outline(img)
+	fill(img, 5, 18, 9, 23, "k")   # the furnace mouth, glowing
+	fill(img, 6, 19, 8, 23, "f")
+	fill(img, 6, 21, 8, 23, "K")
+	px(img, 7, 22, "y")
+	px(img, 7, 23, "y")
+	for q in [[6, 1], [7, 0], [8, 1], [5, 0]]:   # smoke
+		px(img, q[0], q[1], "S")
+	door(img, 18, 23, 3, 5)
+	window(img, 13, 16)
+	blit(img, imgs["iron"], 15, 17)
+	return img
+
+
+# A toolmaker's workshop: a slate-roofed house with an anvil standing outside.
+func _toolmaker() -> Image:
+	var img = _house("A", "D", "H", true, func(_img): pass)
+	# The window on the right gives way to an anvil on a stump, outside the wall.
+	var anvil = Image.create(9, 8, false, Image.FORMAT_RGBA8)
+	fill(anvil, 1, 1, 7, 1, "m")
+	fill(anvil, 1, 2, 7, 2, "M")
+	fill(anvil, 3, 3, 5, 3, "M")
+	fill(anvil, 2, 4, 6, 6, "w")
+	fill(anvil, 2, 4, 2, 6, "W")
+	outline(anvil)
+	fill(img, 15, 13, 19, 17, "W")
+	for x in range(15, 20):
+		px(img, x, 14, "w")
+	blit(img, anvil, 16, 15)
 	return img
 
 
@@ -1514,6 +1699,121 @@ func paint_water(img: Image, tiles: Dictionary) -> void:
 				for k in range(1, 4 + _hash(q.y, q.x) % 2):   # a reed growing up from the bank
 					if q.y - k >= 0:
 						img.set_pixel(q.x, q.y - k, reeds[mini(k - 1, 2)])
+
+
+# Paints hills (a set of tile positions) into the ground image: rocky high ground with a
+# smooth edge like the ponds, a light rim along the top, a dark cliff face along the bottom
+# with a shadow on the grass below it, layered rock and scattered stones.
+func paint_hills(img: Image, tiles: Dictionary) -> void:
+	_paint_plateau(img, tiles, 0)
+	# A higher tier over the middle of each hill: the tiles whose neighbours are all hill.
+	var inner = {}
+	for t in tiles:
+		var all_round = true
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if not tiles.has(t + Vector2i(dx, dy)):
+					all_round = false
+		if all_round:
+			inner[t] = true
+	if inner.size() >= 2:
+		_paint_plateau(img, inner, 1)
+
+
+func _paint_plateau(img: Image, tiles: Dictionary, tier: int) -> void:
+	var w = img.get_width()
+	var h = img.get_height()
+	var sigma2 = (0.8 if tier == 0 else 0.72) ** 2 * TILE * TILE
+	var area = {}
+	for t in tiles:
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				area[t + Vector2i(dx, dy)] = true
+	var high = {}
+	for t in area:
+		for ly in TILE:
+			for lx in TILE:
+				var x = t.x * TILE + lx
+				var y = t.y * TILE + ly
+				if x < 0 or y < 0 or x >= w or y >= h:
+					continue
+				var f = 0.0
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						var n = t + Vector2i(dx, dy)
+						if tiles.has(n):
+							var cx = n.x * TILE + TILE / 2.0
+							var cy = n.y * TILE + TILE / 2.0
+							f += exp(-((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / sigma2)
+				f += 0.1 * sin(x * 0.27 + y * 0.11) * sin(y * 0.33 - x * 0.07)
+				if f > (0.7 if tier == 0 else 0.78):
+					high[Vector2i(x, y)] = true
+	var rock = PAL["1"]
+	var dark = PAL["2"]
+	var light = PAL["3"]
+	var cliff = PAL["4"]
+	var face = Color("6b5e4a")
+	var face_dark = Color("5f5342")
+	var mottle = [Color("857760"), rock, Color("998a6f")] if tier == 0 else [rock, Color("998a6f"), Color("a39478")]
+	for p in high:
+		# How far the rock runs on below this pixel: the bottom few rows are the cliff face.
+		var below = 0
+		while below < 7 and high.has(p + Vector2i(0, below + 1)):
+			below += 1
+		var c: Color
+		if below == 0:
+			c = cliff
+		elif below <= 5:
+			c = face_dark if (p.x + _hash(p.x, 11) % 2) % 3 == 0 or below == 1 else face
+		elif below == 6:
+			c = light   # the lip at the top of the cliff
+		else:
+			# Mottled rock on top, in soft patches, with broken strata lines.
+			var m = _smooth_noise(p.x / 6.0, p.y / 5.0)
+			c = mottle[clampi(int(m * 3.0), 0, 2)]
+			var n = _hash(p.x, p.y) % 29
+			if n == 0:
+				c = light
+			elif n < 3:
+				c = dark
+			if (p.y + (_hash(p.x / 7, 3) % 3)) % 7 == 0 and _hash(p.x / 3, p.y) % 3 != 0:
+				c = dark
+			if not high.has(p + Vector2i(0, -1)):
+				c = light
+			elif not high.has(p + Vector2i(-1, 0)) or not high.has(p + Vector2i(1, 0)):
+				c = dark
+		img.set_pixel(p.x, p.y, c)
+	# Loose stones on top: a light top over a dark base.
+	for p in high:
+		if _hash(p.x * 3, p.y * 7) % 61 == 0 and high.has(p + Vector2i(0, 9)) and high.has(p + Vector2i(2, 0)) and high.has(p + Vector2i(-1, -1)):
+			img.set_pixel(p.x, p.y, light)
+			img.set_pixel(p.x + 1, p.y, light)
+			img.set_pixel(p.x, p.y + 1, dark)
+			img.set_pixel(p.x + 1, p.y + 1, cliff)
+	# The hill's shadow on the ground under its cliff: grass, or the rock of the tier below.
+	var grass_shadow = Color("467f39") if tier == 0 else Color("6e624f")
+	for p in high:
+		var under = p + Vector2i(0, 1)
+		if under.y < h and not high.has(under):
+			for k in 1 + _hash(under.x, 5) % 2 + 1:
+				if under.y + k < h and not high.has(under + Vector2i(0, k)):
+					img.set_pixel(under.x, under.y + k, grass_shadow)
+			img.set_pixel(under.x, under.y, grass_shadow)
+
+
+# Smooth value noise in 0..1 from the tile hash, for soft patches.
+func _smooth_noise(x: float, y: float) -> float:
+	var ix = int(floor(x))
+	var iy = int(floor(y))
+	var fx = x - ix
+	var fy = y - iy
+	var u = fx * fx * (3.0 - 2.0 * fx)
+	var v = fy * fy * (3.0 - 2.0 * fy)
+	var h00 = (_hash(ix, iy) % 1000) / 1000.0
+	var h10 = (_hash(ix + 1, iy) % 1000) / 1000.0
+	var h01 = (_hash(ix, iy + 1) % 1000) / 1000.0
+	var h11 = (_hash(ix + 1, iy + 1) % 1000) / 1000.0
+	return lerpf(lerpf(h00, h10, u), lerpf(h01, h11, u), v)
 
 
 func _mark(set: Dictionary, x0: int, y0: int, x1: int, y1: int) -> void:

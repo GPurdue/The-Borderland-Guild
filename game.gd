@@ -25,7 +25,6 @@ const FOREST_MAX = 20      # a forester stops planting when this many trees and 
 const PLANT_TIME = 7.0
 const GROW_TIME = 30.0
 
-const TOP_BAR = 64.0
 const BOTTOM_BAR = 88.0
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 3.0
@@ -36,9 +35,12 @@ const SPEEDS = [[0.75, "x1"], [3.0, "x3"], [6.0, "x6"]]
 const ZOOM_STEP = 1.1     # each scroll notch or zoom button press
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
-const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations"]
-# In the order they are needed: wood first, then the food chain, then the quarry (its workers eat bread).
-const BUILDING_TYPES = ["woodcutter", "sawmill", "forester", "farm", "well", "mill", "bakery", "fisher", "hunter", "smokehouse", "quarry"]
+const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations",
+		"coal", "ironore", "iron", "tools"]
+# In the order they are needed: wood first, then the food chain, then the quarry (its workers
+# eat bread), then the metal chain that makes the tools every new worker needs.
+const BUILDING_TYPES = ["woodcutter", "sawmill", "forester", "farm", "well", "mill", "bakery", "fisher", "hunter",
+		"smokehouse", "quarry", "coalmine", "ironmine", "smelter", "toolmaker"]
 # What each building takes in and gives out, shown as icons on its build button.
 const CHAINS = {
 	"woodcutter": [["tree_round"], ["log"]], "sawmill": [["log"], ["plank"]],
@@ -47,6 +49,10 @@ const CHAINS = {
 	"fisher": [["pond"], ["fish"]], "hunter": [["tree_pine"], ["meat"]],
 	"smokehouse": [["fish", "meat", "log"], ["rations"]],
 	"quarry": [["rock_small", "bread", "rations"], ["stone"]],
+	"coalmine": [["seam_coal", "bread", "rations"], ["coal"]],
+	"ironmine": [["seam_iron", "bread", "rations"], ["ironore"]],
+	"smelter": [["coal", "ironore"], ["iron"]],
+	"toolmaker": [["iron", "plank"], ["tools"]],
 }
 const COSTS = {
 	"woodcutter": {"plank": 2},
@@ -60,21 +66,27 @@ const COSTS = {
 	"fisher": {"plank": 2},
 	"hunter": {"plank": 2},
 	"smokehouse": {"plank": 2, "stone": 1},
+	"coalmine": {"plank": 3},
+	"ironmine": {"plank": 3},
+	"smelter": {"plank": 2, "stone": 3},
+	"toolmaker": {"plank": 2, "stone": 2},
 }
 const TITLES = {
 	"woodcutter": "Woodcutter", "forester": "Forester", "sawmill": "Sawmill", "quarry": "Quarry",
 	"well": "Well", "farm": "Farm", "mill": "Mill", "bakery": "Bakery",
 	"fisher": "Fisher", "hunter": "Hunter", "smokehouse": "Smokehouse",
+	"coalmine": "Coal mine", "ironmine": "Iron mine", "smelter": "Smelter", "toolmaker": "Toolmaker",
 }
 # Buildings that work the land around them: how far they reach (in tiles) and what they do there.
 const AREAS = {
 	"woodcutter": WOOD_RADIUS, "forester": FOREST_RADIUS, "quarry": QUARRY_RADIUS, "farm": FARM_RADIUS,
-	"fisher": FISH_RADIUS, "hunter": HUNT_RADIUS,
+	"fisher": FISH_RADIUS, "hunter": HUNT_RADIUS, "coalmine": MINE_RADIUS, "ironmine": MINE_RADIUS,
 }
 const AREA_TEXT = {
 	"woodcutter": "fells trees in the marked area", "forester": "plants trees in the marked area",
 	"quarry": "cuts rocks in the marked area", "farm": "sows fields in the marked area",
 	"fisher": "fishes the water in the marked area", "hunter": "hunts the forest in the marked area",
+	"coalmine": "digs coal in the marked area", "ironmine": "digs iron ore in the marked area",
 }
 const BLURBS = {
 	"woodcutter": "build near trees", "forester": "plants trees around it",
@@ -82,6 +94,8 @@ const BLURBS = {
 	"fisher": "build by water", "hunter": "build by a forest", "smokehouse": "fish or meat and a log into rations",
 	"well": "draws water", "farm": "sows and harvests wheat",
 	"mill": "wheat into flour", "bakery": "flour and water into bread",
+	"coalmine": "on a hill by coal, eats bread", "ironmine": "on a hill by iron, eats bread",
+	"smelter": "coal and iron ore into iron", "toolmaker": "iron and a plank into tools",
 }
 # Workshops: goods used for each one made, and seconds to make it.
 const RECIPES = {
@@ -90,7 +104,21 @@ const RECIPES = {
 	"bakery": {"in": {"flour": 1, "water": 1}, "out": "bread", "time": 8.0},
 	# "any": one of these as well (fish or meat).
 	"smokehouse": {"in": {"log": 1}, "any": ["fish", "meat"], "out": "rations", "time": 8.0},
+	"smelter": {"in": {"coal": 1, "ironore": 1}, "out": "iron", "time": 8.0},
+	"toolmaker": {"in": {"iron": 1, "plank": 1}, "out": "tools", "time": 9.0},
 }
+# Mines: the seam they dig and the good it gives. They go on hills and dig seams nearby.
+const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"]}
+const MINE_RADIUS = 2
+const MINE_TIME = 8.0
+const ORE_PER_SEAM = 6
+const ORE_PER_MEAL = 4     # miners eat one loaf (or ration) per four loads
+const MINE_STOCK = 8       # a mine rests while the HQ holds this many of what it digs
+# A building's worker needs a tool before starting. The HQ has a few to begin with; the
+# workers who make tools (miners, smelter and toolmaker) bring their own, so making more
+# tools can never be held up for want of one.
+const START_TOOLS = 8
+const OWN_TOOLS = ["coalmine", "ironmine", "smelter", "toolmaker"]
 const WELL_TIME = 8.0
 const QUARRY_RADIUS = 6
 const CUT_TIME = 7.0
@@ -101,12 +129,13 @@ const HUNT_TIME = 12.0
 const HUNT_MIN_TREES = 6   # game needs a real forest, not a few trees
 const STONE_PER_ROCK = 4
 const STONE_PER_BREAD = 2   # quarry workers eat one loaf per two stones
+const STONE_STOCK = 10     # the quarry rests while the HQ holds this much stone
 const FARM_RADIUS = 2
 const FARM_FIELDS = 6
 const SOW_TIME = 5.0
 const FIELD_TIME = 40.0
 const HARVEST_TIME = 4.0
-const STATUS_SHOWN = ["no trees", "no room", "no rocks", "needs food", "no water", "no forest"]
+const STATUS_SHOWN = ["no trees", "no room", "no rocks", "needs food", "no water", "no forest", "no ore", "needs tools"]
 const UI_DARK = Color("2a1d1a")
 const UI_WOOD = Color("5b3a22")
 const UI_WOOD_LIGHT = Color("7a5233")
@@ -124,6 +153,8 @@ var occ = {}        # Vector2i -> "tree" | "sapling" | "building" | "flag" | "ro
 var trees = []      # Array of Vector2i (fully grown)
 var rocks = {}      # Vector2i -> stone left
 var water = {}      # Vector2i -> true (pond tiles)
+var hills = {}      # Vector2i -> true (rocky high ground: only mines, flags and roads go here)
+var ores = {}       # Vector2i -> {type: "coal" | "iron", left: loads still in the seam}
 var fields = {}     # Vector2i -> {age, farm}
 var produced = {}   # good -> how many have been made
 var saplings = {}   # Vector2i -> age in seconds
@@ -161,13 +192,18 @@ var font_bold: FontFile
 var top_panel: ColorRect
 var bottom_bar: HBoxContainer
 var stock_labels = {}
+var stock_cells = []   # one icon and number per good, laid out in one row or two
+var stock_rows = []
+var top_bar_h = 64.0   # taller when the goods take two rows
+var edge: ColorRect
+var build_scroll: ScrollContainer
 var build_panel: PanelContainer
 var zoom_box: VBoxContainer
 var zoom_label: Label
 
 # Sound: one-shot effects from a small pool of players, plus looping music, birds and wind.
 const SFX = ["click", "place", "flag", "road", "remove", "hammer", "built", "chop", "fall",
-		"saw", "stone", "splash", "dig"]
+		"saw", "stone", "splash", "dig", "mine", "furnace", "anvil"]
 # What a working building sounds like: [status, sound, seconds between].
 const WORK_SOUNDS = {
 	"woodcutter": ["chopping", "chop", 0.8],
@@ -176,6 +212,10 @@ const WORK_SOUNDS = {
 	"fisher": ["working", "splash", 4.0],
 	"forester": ["planting", "dig", 2.6],
 	"farm": ["working", "dig", 3.2],
+	"coalmine": ["working", "mine", 1.1],
+	"ironmine": ["working", "mine", 1.1],
+	"smelter": ["working", "furnace", 2.6],
+	"toolmaker": ["working", "anvil", 1.2],
 }
 const SETTINGS_PATH = "user://settings.cfg"
 var sounds = {}
@@ -225,14 +265,16 @@ func _ready() -> void:
 	_build_ui()
 	_setup_audio()
 	_make_ponds()
+	_make_hills()
 	_make_trees()
 	_make_rocks()
 	var ground_img = art.ground(GW, GH)
 	art.paint_water(ground_img, water)
+	art.paint_hills(ground_img, hills)
 	ground_tex = ImageTexture.create_from_image(ground_img)
 	_make_ground_layer()
 	var hq = _add_building("hq", HQ_POS, true)
-	hq.stock = {"log": 4, "plank": 16, "stone": 7, "bread": 4}
+	hq.stock = {"log": 4, "plank": 16, "stone": 7, "bread": 4, "tools": START_TOOLS}
 	hq_id = hq.id
 	get_tree().root.size_changed.connect(_layout)
 	_layout()
@@ -308,22 +350,28 @@ func _build_ui() -> void:
 	top_panel = ColorRect.new()
 	top_panel.color = Color(UI_DARK, 0.94)
 	top_panel.anchor_right = 1.0
-	top_panel.offset_bottom = TOP_BAR
 	ui.add_child(top_panel)
-	var edge = ColorRect.new()
+	edge = ColorRect.new()
 	edge.color = UI_WOOD
 	edge.anchor_right = 1.0
-	edge.offset_top = TOP_BAR - 3
-	edge.offset_bottom = TOP_BAR
 	top_panel.add_child(edge)
-	var row = HBoxContainer.new()
-	row.position = Vector2(8, 4)
-	row.add_theme_constant_override("separation", 2)
-	top_panel.add_child(row)
+	var rows = VBoxContainer.new()
+	rows.position = Vector2(8, 4)
+	rows.add_theme_constant_override("separation", 0)
+	top_panel.add_child(rows)
+	for i in 2:
+		var row = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		rows.add_child(row)
+		stock_rows.append(row)
 	for g in GOODS:
-		stock_labels[g] = _stock(row, art.scaled(g, 2))
+		var cell = HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		stock_rows[0].add_child(cell)
+		stock_cells.append(cell)
+		stock_labels[g] = _stock(cell, art.scaled(g, 2))
 	msg_label = Label.new()
-	msg_label.position = Vector2(14, 36)
+	msg_label.position = Vector2(14, top_bar_h - 28)
 	msg_label.add_theme_font_size_override("font_size", 16)
 	msg_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	msg_label.clip_text = true
@@ -383,12 +431,17 @@ func _build_ui() -> void:
 	build_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # extra height goes up, not over the bar
 	build_panel.visible = false
 	ui.add_child(build_panel)
+	# It scrolls when there are more rows than fit (a phone held sideways).
+	build_scroll = ScrollContainer.new()
+	build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	build_panel.add_child(build_scroll)
 	var grid = GridContainer.new()
 	build_grid = grid
 	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
-	build_panel.add_child(grid)
+	build_scroll.add_child(grid)
 	var pic_h = 0
 	for t in BUILDING_TYPES:
 		pic_h = mini(maxi(pic_h, art.imgs[t].get_height() * 2), 70)   # the tall mill is shrunk to fit
@@ -446,7 +499,7 @@ func _build_button(t: String, pic_h: int) -> Button:
 # Goods icons are drawn at 2x; big scenery (trees, rocks) at 1x so they fit beside them.
 func _chain_icon(n: String) -> TextureRect:
 	var tr = TextureRect.new()
-	tr.texture = art.scaled(n, 1 if n in ["tree_round", "tree_pine", "rock_small"] else 2)
+	tr.texture = art.scaled(n, 1 if n in ["tree_round", "tree_pine", "rock_small", "seam_coal", "seam_iron"] else 2)
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return tr
@@ -468,7 +521,7 @@ func _build_zoom_controls(ui: Control) -> void:
 	zoom_box.anchor_right = 1.0
 	zoom_box.offset_left = -56
 	zoom_box.offset_right = -8
-	zoom_box.offset_top = TOP_BAR + 8
+	zoom_box.offset_top = top_bar_h + 8
 	zoom_box.add_theme_constant_override("separation", 0)
 	ui.add_child(zoom_box)
 	var plus = _icon_button("+", null)
@@ -553,7 +606,7 @@ func _make_trees() -> void:
 			if n <= 0:
 				break
 			var p = Vector2i(roundi(c.x + randfn(0.0, 2.2)), roundi(c.y + randfn(0.0, 2.2)))
-			if not _in_bounds(p) or occ.has(p):
+			if not _in_bounds(p) or occ.has(p) or _by_hill(p):
 				continue
 			if Vector2(p).distance_to(Vector2(HQ_POS)) < 4.5:
 				continue
@@ -591,6 +644,65 @@ func _make_ponds() -> void:
 				occ[p] = "water"
 
 
+# Hills for mines: one a fair walk from the HQ with seams of both coal and iron, and a few
+# more about the map. Each is a wobbly oval, kept clear of the HQ and of the ponds.
+func _make_hills() -> void:
+	var centers = []
+	var ang = randf() * TAU
+	for i in 12:   # the first one: 8-10 tiles out, in a direction clear of the ponds
+		var c = Vector2(HQ_POS) + Vector2.from_angle(ang + i * TAU / 12.0) * randf_range(8.0, 10.0)
+		if c.x > 4 and c.y > 4 and c.x < GW - 5 and c.y < GH - 5 and not _water_near(Vector2i(c.round()), 4):
+			centers.append(c)
+			break
+	var tries = 0
+	while centers.size() < 1 + GW * GH / 500 and tries < 200:
+		tries += 1
+		var c = Vector2(randf_range(4, GW - 5), randf_range(4, GH - 5))
+		var clear = c.distance_to(Vector2(HQ_POS)) >= 12.0 and not _water_near(Vector2i(c.round()), 4)
+		for o in centers:
+			if c.distance_to(o) < 9.0:
+				clear = false
+		if clear:
+			centers.append(c)
+	for i in centers.size():
+		var c: Vector2 = centers[i]
+		var r = randf_range(2.6, 3.2)
+		var stretch = randf_range(0.8, 1.25)
+		var p1 = randf() * TAU
+		var own = []
+		for dy in range(-5, 6):
+			for dx in range(-5, 6):
+				var p = Vector2i(roundi(c.x) + dx, roundi(c.y) + dy)
+				if p.x < 1 or p.y < 1 or p.x > GW - 2 or p.y > GH - 3 or occ.has(p) or _water_near(p, 1):
+					continue
+				var d = (Vector2(p) - c) * Vector2(1.0 / stretch, stretch)
+				if d.length() > r * (1.0 + 0.15 * sin(2.0 * d.angle() + p1)):
+					continue
+				if Vector2(p).distance_to(Vector2(HQ_POS)) < 6.0:
+					continue
+				hills[p] = true
+				own.append(p)
+		if own.is_empty():
+			continue
+		# Seams: the first hill always has both; the others have one or the other, or both.
+		var kinds = ["coal", "iron"] if i == 0 else (["coal", "iron"] if randf() < 0.4 else [["coal", "iron"][randi() % 2]])
+		own.shuffle()
+		for k in kinds.size():
+			var seed_tile: Vector2i = own[k * own.size() / kinds.size()]
+			for p in own:
+				if _dist(p, seed_tile) <= 1 and not ores.has(p):
+					ores[p] = {"type": kinds[k], "left": ORE_PER_SEAM}
+
+
+# On a hill or right beside one: trees and boulders keep off, leaving a way round for roads.
+func _by_hill(p: Vector2i) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if hills.has(p + Vector2i(dx, dy)):
+				return true
+	return false
+
+
 func _water_near(pos: Vector2i, radius: int) -> bool:
 	for w in water:
 		if _dist(w, pos) <= radius:
@@ -609,7 +721,7 @@ func _make_rocks() -> void:
 			if n <= 0:
 				break
 			var p = Vector2i(roundi(c.x + randfn(0.0, 1.4)), roundi(c.y + randfn(0.0, 1.4)))
-			if not _in_bounds(p) or occ.has(p) or Vector2(p).distance_to(Vector2(HQ_POS)) < 3.5:
+			if not _in_bounds(p) or occ.has(p) or _by_hill(p) or Vector2(p).distance_to(Vector2(HQ_POS)) < 3.5:
 				continue
 			occ[p] = "rock"
 			rocks[p] = STONE_PER_ROCK
@@ -900,6 +1012,8 @@ func _remove_building(b: Dictionary, refund: bool) -> void:
 			for t in src:
 				for i in src[t]:
 					_spawn_good(t, hq_id, b.flag)
+		if b.get("has_tool", false):   # the worker takes their tool back too
+			_spawn_good("tools", hq_id, b.flag)
 
 
 func _remove_road(r: Dictionary) -> void:
@@ -1012,6 +1126,19 @@ func _layout() -> void:
 		_layout.call_deferred()   # lay out again once the view has its new size
 		return
 	var vs = _view_size()
+	# The goods along the top: one row when they fit, otherwise two.
+	var two = vs.x < GOODS.size() * 56.0 + 16.0
+	for i in stock_cells.size():
+		var row = stock_rows[1] if two and i >= (GOODS.size() + 1) / 2 else stock_rows[0]
+		if stock_cells[i].get_parent() != row:
+			stock_cells[i].reparent(row)
+	stock_rows[1].visible = two
+	top_bar_h = 64.0 + (28.0 if two else 0.0)
+	top_panel.offset_bottom = top_bar_h
+	edge.offset_top = top_bar_h - 3
+	edge.offset_bottom = top_bar_h
+	msg_label.position.y = top_bar_h - 28
+	zoom_box.offset_top = top_bar_h + 8
 	msg_label.size = Vector2(vs.x - 28.0, 24.0)
 	# Bottom bar: full width on phones, no wider than 720 on big screens.
 	var bar_w = minf(vs.x - 4.0, 720.0)
@@ -1030,7 +1157,7 @@ func _layout() -> void:
 	build_panel.anchor_right = 0.5
 	build_panel.offset_left = -panel_w / 2.0
 	build_panel.offset_right = panel_w / 2.0
-	build_panel.offset_top = -BOTTOM_BAR - (rows * 156.0 + 14.0)
+	build_panel.offset_top = -BOTTOM_BAR - minf(rows * 156.0 + 14.0, vs.y - top_bar_h - BOTTOM_BAR - 8.0)
 	_clamp_cam()
 
 
@@ -1081,7 +1208,7 @@ func _zoom_at(factor: float, sp: Vector2) -> void:
 func _clamp_cam() -> void:
 	var vs = _view_size() / cam.zoom
 	var world = Rect2(ORIGIN - Vector2(CELL, CELL), Vector2(GW + 1, GH + 1) * CELL)
-	var top_pad = TOP_BAR / cam.zoom.y
+	var top_pad = top_bar_h / cam.zoom.y
 	var bottom_pad = BOTTOM_BAR / cam.zoom.y
 	var min_x = world.position.x + vs.x / 2.0
 	var max_x = world.end.x - vs.x / 2.0
@@ -1251,12 +1378,16 @@ func _try_road(p: Vector2i) -> void:
 
 
 # Why a building can't go at p (its door flag goes below it), or "" if it can.
-func _build_problem(p: Vector2i) -> String:
+func _build_problem(p: Vector2i, type := "") -> String:
 	var f = p + Vector2i(0, 1)
 	if not _in_bounds(p) or not _in_bounds(f):
 		return "No room for the door flag"
 	if occ.has(p):
 		return "That spot is taken"
+	if MINES.has(type) and not hills.has(p):
+		return "Mines go on hills"
+	if not MINES.has(type) and hills.has(p):
+		return "Only mines go on hills"
 	if occ.has(f) and not flags.has(f) and occ[f] != "road":
 		return "Door spot is blocked"
 	# A new door flag needs a free side so a road can reach it.
@@ -1272,7 +1403,7 @@ func _build_problem(p: Vector2i) -> String:
 
 
 func _try_building(type: String, p: Vector2i) -> void:
-	var problem = _build_problem(p)
+	var problem = _build_problem(p, type)
 	if problem != "":
 		_toast(problem)
 		return
@@ -1390,9 +1521,24 @@ func _update_buildings(dt: float) -> void:
 			continue
 		if WORK_SOUNDS.has(b.type) and b.status == WORK_SOUNDS[b.type][0]:
 			_work_sound(b, WORK_SOUNDS[b.type][1], WORK_SOUNDS[b.type][2], dt)
+		if not b.get("worker", false):   # the worker needs a tool before starting
+			if b.type in OWN_TOOLS:
+				b.worker = true
+			elif b.stock.get("tools", 0) > 0:
+				b.stock.tools -= 1
+				b.worker = true
+				b.has_tool = true
+			else:
+				if b.status != "needs tools" and buildings[hq_id].stock.get("tools", 0) == 0:
+					_toast("No tools left for a worker: build a toolmaker")
+				b.status = "needs tools"
+				_request(b, "tools", 1)
+				continue
 		match b.type:
 			"woodcutter":
 				_tick_woodcutter(b, dt)
+			"coalmine", "ironmine":
+				_tick_mine(b, dt)
 			"forester":
 				_tick_forester(b, dt)
 			"quarry":
@@ -1454,7 +1600,7 @@ func _tick_forester(b: Dictionary, dt: float) -> void:
 	for dx in range(-FOREST_RADIUS, FOREST_RADIUS + 1):
 		for dy in range(-FOREST_RADIUS, FOREST_RADIUS + 1):
 			var q = b.pos + Vector2i(dx, dy)
-			if _in_bounds(q) and not occ.has(q) and not _next_to_structure(q):
+			if _in_bounds(q) and not occ.has(q) and not hills.has(q) and not _next_to_structure(q):
 				spots.append(q)
 	if spots.is_empty():
 		b.status = "no room"
@@ -1547,13 +1693,11 @@ func _tick_quarry(b: Dictionary, dt: float) -> void:
 	if rock == null:
 		b.status = "no rocks"
 		return
-	if b.food <= 0:
-		var meal = "bread" if b.stock.get("bread", 0) > 0 else "rations"
-		if b.stock.get(meal, 0) <= 0:
-			b.status = "needs food"
-			return
-		b.stock[meal] -= 1
-		b.food = STONE_PER_BREAD
+	if buildings[hq_id].stock.get("stone", 0) >= STONE_STOCK:
+		b.status = "resting"   # plenty in store: leave the bread for the miners
+		return
+	if not _fed(b, STONE_PER_BREAD):
+		return
 	b.status = "working"
 	b.timer += dt
 	if b.timer >= CUT_TIME:
@@ -1564,6 +1708,51 @@ func _tick_quarry(b: Dictionary, dt: float) -> void:
 			occ.erase(rock)
 		b.food -= 1
 		_produce(b, "stone")
+
+
+# Workers who eat as they go (quarry and mines): true when there's food in them, eating a
+# loaf or a ration when they need to. `loads` is how many loads one meal lasts.
+func _fed(b: Dictionary, loads: int) -> bool:
+	if b.food <= 0:
+		var meal = "bread" if b.stock.get("bread", 0) > 0 else "rations"
+		if b.stock.get(meal, 0) <= 0:
+			b.status = "needs food"
+			return false
+		b.stock[meal] -= 1
+		b.food = loads
+	return true
+
+
+# A mine digs the nearest seam of its ore in reach, a load at a time, while it has food.
+func _tick_mine(b: Dictionary, dt: float) -> void:
+	_request(b, "bread", 2)
+	_request(b, "rations", 1)
+	if b.out.size() >= 2:
+		b.status = "blocked"
+		return
+	var kind: String = MINES[b.type][0]
+	var seams = []
+	for o in ores:
+		if ores[o].type == kind:
+			seams.append(o)
+	var seam = _nearest(seams, b.pos, MINE_RADIUS)
+	if seam == null:
+		b.status = "no ore"
+		return
+	if buildings[hq_id].stock.get(MINES[b.type][1], 0) >= MINE_STOCK:
+		b.status = "resting"   # plenty in store: leave the food for the other mine
+		return
+	if not _fed(b, ORE_PER_MEAL):
+		return
+	b.status = "working"
+	b.timer += dt
+	if b.timer >= MINE_TIME:
+		b.timer = 0.0
+		ores[seam].left -= 1
+		if ores[seam].left <= 0:
+			ores.erase(seam)
+		b.food -= 1
+		_produce(b, MINES[b.type][1])
 
 
 # The farmer harvests ripe fields first, otherwise sows new ones (up to FARM_FIELDS).
@@ -1597,7 +1786,7 @@ func _tick_farm(b: Dictionary, dt: float) -> void:
 	for dx in range(-FARM_RADIUS, FARM_RADIUS + 1):
 		for dy in range(-FARM_RADIUS, FARM_RADIUS + 1):
 			var q = b.pos + Vector2i(dx, dy)
-			if _in_bounds(q) and not occ.has(q) and not _next_to_structure(q):
+			if _in_bounds(q) and not occ.has(q) and not hills.has(q) and not _next_to_structure(q):
 				spots.append(q)
 	if spots.is_empty():
 		b.status = "no room" if own.is_empty() else "growing"
@@ -1629,6 +1818,8 @@ func _dispatch_from_hq() -> void:
 				_spawn_good(t, b.id, hq.flag)
 
 
+# Where a good should go: to the building that asked for it and has least of it (so one
+# far-off mine isn't starved by a nearer one), the nearest of those; otherwise the HQ.
 func _pick_consumer(type: String, from_flag: Vector2i) -> Variant:
 	var best = null
 	var best_d = 99999
@@ -1638,7 +1829,8 @@ func _pick_consumer(type: String, from_flag: Vector2i) -> Variant:
 			continue
 		if not _reachable(from_flag, b.flag):
 			continue
-		var d = absi(b.pos.x - from_flag.x) + absi(b.pos.y - from_flag.y)
+		var have = b.stock.get(type, 0) + b.incoming.get(type, 0)
+		var d = have * 1000 + absi(b.pos.x - from_flag.x) + absi(b.pos.y - from_flag.y)
 		if d < best_d:
 			best = b
 			best_d = d
@@ -1843,6 +2035,10 @@ func _draw() -> void:
 		var age = fields[f].age
 		var stage = 0 if age < FIELD_TIME * 0.25 else (1 if age < FIELD_TIME else 2)
 		draw_texture_rect(art.tex["field%d" % stage], Rect2(_node_pos(f) - Vector2(16, 16), Vector2(32, 32)), false)
+	for o in ores:   # seams of ore, nudged about their tiles so they don't line up
+		var h = art._hash(o.x * 13 + 1, o.y * 17 + 3)
+		var nudge = Vector2(float(h % 5) - 2.0, float((h / 5) % 4) - 2.0) * PIX
+		_spr("seam_%s%s" % [ores[o].type, "" if ores[o].left > 2 else "_low"], _node_pos(o) + Vector2(0, 6) + nudge, h % 2 == 0)
 	draw_texture_rect(road_tex, map_rect, false)
 	if buildings.has(sel_building):
 		_draw_area(buildings[sel_building], false)

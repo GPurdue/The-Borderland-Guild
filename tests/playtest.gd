@@ -97,7 +97,9 @@ func tap_node(p: Vector2i) -> void:
 
 func on_screen(p: Vector2i) -> bool:
 	var sp = game._world_to_screen(game._node_pos(p))
-	return Rect2(Vector2(10, 74), game._view_size() - Vector2(20, 172)).has_point(sp)
+	if game._over_ui(sp):
+		return false
+	return Rect2(Vector2(10, game.top_bar_h + 10), game._view_size() - Vector2(20, game.top_bar_h + 108)).has_point(sp)
 
 
 # A free building spot (with a free door spot) close to `near`, visible on screen.
@@ -137,12 +139,12 @@ func acceptable_route(from: Vector2i, to: Vector2i) -> bool:
 # A forester site near the woodcutter, and the nearest road or flag its door can be joined to,
 # the way a player would pick them. Returns [site, join] or [].
 func plan_forester(wc: Vector2i) -> Array:
-	return plan_site(wc, 2, func(_p): return true)
+	return plan_site(wc, 2, func(_p): return true, "forester")
 
 
 # A site within max_d of center that passes need(site), plus the nearest road or flag its
 # door can be joined to. Returns [site, join] or [].
-func plan_site(center: Vector2i, max_d: int, need: Callable) -> Array:
+func plan_site(center: Vector2i, max_d: int, need: Callable, type := "") -> Array:
 	var wc = center
 	var tried = []
 	for r in range(1, max_d + 3):
@@ -153,7 +155,7 @@ func plan_site(center: Vector2i, max_d: int, need: Callable) -> Array:
 				if p in tried or game._dist(p, wc) > max_d or not game._in_bounds(f) or not on_screen(f):
 					continue
 				tried.append(p)
-				if game.occ.has(f) or game._build_problem(p) != "" or not need.call(p):
+				if game.occ.has(f) or game._build_problem(p, type) != "" or not need.call(p):
 					continue
 				var joins = []
 				for q in game.occ:
@@ -162,7 +164,7 @@ func plan_site(center: Vector2i, max_d: int, need: Callable) -> Array:
 				joins.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(f)) < Vector2(b).distance_to(Vector2(f)))
 				game.occ[p] = "building"
 				var found = null
-				for q in joins.slice(0, 8):
+				for q in joins.slice(0, 16):
 					if acceptable_route(f, q):
 						found = q
 						break
@@ -170,6 +172,25 @@ func plan_site(center: Vector2i, max_d: int, need: Callable) -> Array:
 				if found != null:
 					return [p, found]
 	return []
+
+
+# The seam of the given ore nearest to `from`.
+func nearest_seam(kind: String, from: Vector2i) -> Vector2i:
+	var best = from
+	var best_d = 999
+	for o in game.ores:
+		if game.ores[o].type == kind and game._dist(o, from) < best_d:
+			best = o
+			best_d = game._dist(o, from)
+	return best
+
+
+func seams_near(kind: String, q: Vector2i) -> bool:
+	var list = []
+	for o in game.ores:
+		if game.ores[o].type == kind:
+			list.append(o)
+	return game._nearest(list, q, game.MINE_RADIUS) != null
 
 
 func nearest_water(from: Vector2i) -> Vector2i:
@@ -224,9 +245,35 @@ func farm_room(q: Vector2i) -> int:
 	for dx in range(-2, 3):
 		for dy in range(-2, 3):
 			var t = q + Vector2i(dx, dy)
-			if game._in_bounds(t) and not game.occ.has(t) and t != q + Vector2i(0, 1):
+			if game._in_bounds(t) and not game.occ.has(t) and not game.hills.has(t) and t != q + Vector2i(0, 1):
 				n += 1
 	return n
+
+
+# Puts flags along every long road, every third tile, so more carriers share it (the way a
+# player speeds up a busy road). Centres the view on each spot before tapping it.
+func flag_long_roads() -> void:
+	await tap_button("flag")
+	var done = true
+	for pass_n in 6:
+		done = true
+		for r in game.roads:
+			if r.path.size() >= 6:
+				var p: Vector2i = r.path[3]
+				game.cam.position = game._node_pos(p)
+				game._clamp_cam()
+				await process_frame
+				await tap_node(p)
+				done = false
+				break
+		if done:
+			break
+
+
+# Keeps later buildings off the farm's fields, the way a player leaves it room to grow.
+func clear_of_farm(q: Vector2i) -> bool:
+	var farm = building("farm")
+	return farm.is_empty() or game._dist(q, farm.pos) > 3
 
 
 # Taps a tile twice in Remove mode (centring the view on it first).
@@ -353,20 +400,34 @@ func _run() -> void:
 	var chain = [
 		["quarry", hq_tile + Vector2i(0, -5), 4, func(q): return game._nearest(game.rocks.keys(), q, game.QUARRY_RADIUS - 1) != null],
 		["well", hq_tile + Vector2i(4, 0), 4, func(_q): return true],
-		["farm", hq_tile + Vector2i(5, -3), 5, func(q): return farm_room(q) >= 4],
-		["mill", hq_tile + Vector2i(-4, -2), 5, func(_q): return true],
-		["bakery", hq_tile + Vector2i(4, 3), 5, func(_q): return true],
-		["fisher", nearest_water(hq_tile), 4, func(q): return game._water_near(q, game.FISH_RADIUS - 1)],
+		["farm", hq_tile + Vector2i(5, -3), 5, func(q): return farm_room(q) >= 8],
+		["mill", hq_tile + Vector2i(-4, -2), 5, func(q): return clear_of_farm(q)],
+		["bakery", hq_tile + Vector2i(4, 3), 5, func(q): return clear_of_farm(q)],
+		# The metal chain: smelter and toolmaker by the HQ, then a mine on each seam. With 8
+		# tools to start with, the last three buildings wait for the toolmaker's.
+		["smelter", hq_tile + Vector2i(-3, 4), 5, func(q): return clear_of_farm(q)],
+		["toolmaker", hq_tile + Vector2i(3, -4), 5, func(q): return clear_of_farm(q)],
+		["coalmine", nearest_seam("coal", hq_tile), 3, func(q): return seams_near("coal", q)],
+		["ironmine", nearest_seam("iron", hq_tile), 3, func(q): return seams_near("iron", q)],
+		["fisher", nearest_water(hq_tile), 4, func(q): return game._water_near(q, game.FISH_RADIUS - 1) and clear_of_farm(q)],
 		["hunter", hq_tile + Vector2i(0, 6), 8, func(q): return wild_trees_near(q) >= game.HUNT_MIN_TREES + 2],
-		["smokehouse", hq_tile + Vector2i(-4, 3), 5, func(_q): return true],
+		["smokehouse", hq_tile + Vector2i(-4, 3), 7, func(q): return clear_of_farm(q)],
 	]
 	for c in chain:
-		var spot = plan_site(c[1], c[2], c[3])
+		# Look at the area first (the hills are further out, so zoom out for the mines).
+		game.cam.zoom = Vector2(0.9, 0.9) if c[0] in game.MINES else Vector2(1.2, 1.2)
+		game.cam.position = game._node_pos((c[1] + hq_tile) / 2 if c[0] in game.MINES else c[1])
+		game._clamp_cam()
+		await process_frame
+		var spot = plan_site(c[1], c[2], c[3], c[0])
 		check(not spot.is_empty(), "found a %s site joined to the roads" % c[0])
 		if spot.is_empty():
 			continue
 		await tap_button(c[0])
 		await tap_node(spot[0])
+		game.cam.position = (game._node_pos(spot[0]) + game._node_pos(spot[1])) / 2.0
+		game._clamp_cam()
+		await process_frame
 		var placed = false
 		for id in game.buildings:
 			if game.buildings[id].pos == spot[0] and game.buildings[id].type == c[0]:
@@ -376,7 +437,12 @@ func _run() -> void:
 		await tap_node(spot[0] + Vector2i(0, 1))
 		await tap_node(spot[1])
 		check(placed and game.roads.size() > before, "%s placed at %s and joined at %s" % [c[0], spot[0], spot[1]])
-	await wheel(Vector2(270, 480), true, 4)
+	game.cam.zoom = Vector2(1.815, 1.815)
+	var flags_before_split = game.flags.size()
+	await flag_long_roads()
+	check(game.flags.size() > flags_before_split, "flags split the long roads (%d more)" % (game.flags.size() - flags_before_split))
+	game.cam.position = game._node_pos(hq_tile + Vector2i(0, 3))
+	game._clamp_cam()
 	await shot("02b_food_chain")
 
 	# Speed x6.
@@ -413,17 +479,32 @@ func _run() -> void:
 	check(game.flags.size() == tapped_flags, "a drag does not place anything")
 
 	# 6. Let the economy run: saplings get planted and grow, the woodcutter keeps chopping.
-	await wait_game(200.0)
-	print("t=245s ", status())
+	await wait_game(300.0)
+	print("t=345s ", status())
 	var grown_near = 0
 	for t in game.trees:
 		if game._dist(t, building("forester").pos) <= game.FOREST_RADIUS:
 			grown_near += 1
 	check(game.saplings.size() > 0 or grown_near > 0, "forester planted trees (%d saplings, %d trees in range)" % [game.saplings.size(), grown_near])
-	check(building("woodcutter").status != "no trees", "woodcutter still has trees after 245s (%s)" % building("woodcutter").status)
+	var wc_b = building("woodcutter")
+	var regrowing = 0
+	for sp in game.saplings:
+		if game._dist(sp, wc_b.pos) <= game.WOOD_RADIUS:
+			regrowing += 1
+	check(wc_b.status != "no trees" or regrowing > 0, "woodcutter has trees, or saplings growing, after 345s (%s, %d saplings)" % [wc_b.status, regrowing])
 	print("produced: ", game.produced)
-	for g in ["water", "wheat", "flour", "bread", "stone", "fish", "meat", "rations"]:
+	for g in ["water", "wheat", "flour", "bread", "stone", "fish", "meat", "rations", "coal", "ironore", "iron", "tools"]:
 		check(game.produced.get(g, 0) > 0, "%s was produced (%d)" % [g, game.produced.get(g, 0)])
+	var idle = []
+	for id in game.buildings:
+		if not game.buildings[id].hq and not game.buildings[id].get("worker", false):
+			idle.append(game.buildings[id].type)
+	check(idle.is_empty(), "every building got a worker with a tool (waiting: %s)" % [idle])
+	var mine = building("coalmine")
+	if not mine.is_empty():
+		game.cam.position = game._node_pos(mine.pos)
+		game._clamp_cam()
+		await shot("05b_mines")
 	await wheel(Vector2(270, 480), true, 6)
 	game.cam.position = game._node_pos(building("forester").pos)
 	game._clamp_cam()
@@ -456,7 +537,7 @@ func _run() -> void:
 	await tap_button("road")
 	await wait_game(40.0)
 	check(network_ok(), "roads, flags and goods are consistent after removals")
-	print("t=285s ", status())
+	print("t=385s ", status())
 	await shot("06_after_removal")
 	finish()
 

@@ -207,6 +207,31 @@ def sfx_dig():   # a spade going into soft earth
     return norm(fade_tail(x), 0.45)
 
 
+def sfx_mine():   # a pick striking deep in a mine, with a rumble of falling rock
+    d = 0.5
+    x = 0.7 * tone(1650, d, 0.04, ((1, 1.0), (1.47, 0.5), (2.1, 0.3)))
+    x += 0.7 * band(noise(d), 600, 3500) * decay(d, 0.012)
+    x += 0.6 * band(noise(d), 60, 400) * decay(d, 0.18, 0.02)
+    return norm(fade_tail(x), 0.5)
+
+
+def sfx_furnace():   # bellows pumping the furnace: a breathy roar and crackling sparks
+    d = 1.4
+    t = t_axis(d)
+    env = np.sin(np.pi * np.clip(t / 1.2, 0, 1)) ** 1.5
+    x = band(noise(d), 80, 700) * env + 0.35 * band(noise(d), 700, 2500) * env ** 2
+    for i in range(7):
+        mix_at(x, 0.5 * band(noise(0.02), 2000, 7000) * decay(0.02, 0.004), rng.uniform(0.1, 1.2))
+    return norm(fade_tail(x), 0.45)
+
+
+def sfx_anvil():   # a hammer ringing on an anvil
+    d = 0.9
+    x = tone(1180, d, 0.25, ((1, 1.0), (2.76, 0.5), (4.1, 0.35), (5.9, 0.2)))
+    x += 0.6 * band(noise(d), 2000, 8000) * decay(d, 0.004)
+    return norm(fade_tail(x), 0.4)
+
+
 # ---------------------------------------------------------------- loops
 
 def loop_birds(dur=24.0):
@@ -293,7 +318,8 @@ def main():
     for name, fn in [("click", sfx_click), ("place", sfx_place), ("flag", sfx_flag), ("road", sfx_road),
                      ("remove", sfx_remove), ("hammer", sfx_hammer), ("built", sfx_built),
                      ("chop", sfx_chop), ("fall", sfx_fall), ("saw", sfx_saw), ("stone", sfx_stone),
-                     ("splash", sfx_splash), ("dig", sfx_dig)]:
+                     ("splash", sfx_splash), ("dig", sfx_dig), ("mine", sfx_mine),
+                     ("furnace", sfx_furnace), ("anvil", sfx_anvil)]:
         save(name, fn(), 3)
     save("birds", loop_birds(), 2)
     save("wind", loop_wind(), 1)
