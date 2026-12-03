@@ -234,7 +234,7 @@ const GOALS = [
 	["build", "farm", 1, "Build a farm", {"plank": 4}],
 	["make", "bread", 5, "Bake 5 bread", {"stone": 6}],
 	["build", "quarry", 1, "Build a quarry", {"bread": 4}],
-	["make", "stone", 10, "Cut 10 stone", {"plank": 6}],
+	["make", "stone", 10, "Cut 10 stone", {"plank": 6, "tools": 2}],
 	["make", "coal", 10, "Mine 10 coal", {"bread": 6}],
 	["make", "iron", 5, "Smelt 5 iron", {"plank": 8}],
 	["make", "tools", 5, "Make 5 tools", {"stone": 8}],
