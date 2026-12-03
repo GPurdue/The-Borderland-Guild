@@ -1708,7 +1708,8 @@ func _tick_forester(b: Dictionary, dt: float) -> void:
 	for dx in range(-FOREST_RADIUS, FOREST_RADIUS + 1):
 		for dy in range(-FOREST_RADIUS, FOREST_RADIUS + 1):
 			var q = b.pos + Vector2i(dx, dy)
-			if _in_bounds(q) and not occ.has(q) and not wastes.has(q) and not _next_to_structure(q):
+			if _in_bounds(q) and not occ.has(q) and not wastes.has(q) and not _next_to_structure(q) \
+					and not _water_near(q, 1):   # the painted bank spills into the next tile
 				spots.append(q)
 	if spots.is_empty():
 		b.status = "no room"
@@ -1895,7 +1896,8 @@ func _tick_farm(b: Dictionary, dt: float) -> void:
 	for dx in range(-FARM_RADIUS, FARM_RADIUS + 1):
 		for dy in range(-FARM_RADIUS, FARM_RADIUS + 1):
 			var q = b.pos + Vector2i(dx, dy)
-			if _in_bounds(q) and not occ.has(q) and not wastes.has(q) and not _next_to_structure(q):
+			if _in_bounds(q) and not occ.has(q) and not wastes.has(q) and not _next_to_structure(q) \
+					and not _water_near(q, 1):   # the painted bank spills into the next tile
 				spots.append(q)
 	if spots.is_empty():
 		b.status = "no room" if own.is_empty() else "growing"
