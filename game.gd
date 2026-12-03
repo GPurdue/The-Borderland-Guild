@@ -144,7 +144,9 @@ const UI_WOOD_LIGHT = Color("7a5233")
 const UI_TEXT = Color("f3e2b8")
 const UI_GOLD = Color("f2c94c")
 # Where goods wait around a flag (top-left of each 16x8 sprite, relative to the flag).
-const GOOD_SLOTS = [Vector2(14, 7), Vector2(-12, 7), Vector2(14, -3), Vector2(-12, -3), Vector2(14, -13), Vector2(-12, -13)]
+# Goods waiting at a flag pile up at the foot of its pole: the first in front of it, then
+# either side, then a second layer on those, leaving the flag's cloth (to the right) in view.
+const GOOD_SLOTS = [Vector2(1, 7), Vector2(-10, 6), Vector2(12, 6), Vector2(-8, 1), Vector2(10, 1), Vector2(-9, -4)]
 const HINTS = {
 	"road": "Road: tap a flag or road, then another",
 	"flag": "Flag: tap an empty spot, or a road to split it",
