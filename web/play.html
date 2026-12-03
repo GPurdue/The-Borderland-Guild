@@ -75,7 +75,9 @@ h1{font:700 clamp(32px,8vw,44px)/1.05 "Alegreya SC",Georgia,serif;letter-spacing
     const name = Object.keys(FILES).find((k) => new RegExp(k.replace('.', '\\.') + '(\\?|#|$)').test(url));
     if (!name) return realFetch(input, init);
     const f = FILES[name];
-    return realFetch(url.replace(name, f.src), init).then(async (res) => {
+    // The size in the address makes each new build fetch fresh files, not cached old ones.
+    const target = url.replace(name, f.src);
+    return realFetch(target + (target.includes('?') ? '&' : '?') + 'v=' + f.size, init).then(async (res) => {
       if (!res.ok) throw new Error('Download of ' + f.src + ' failed (' + res.status + ')');
       const reader = res.body.getReader();
       const parts = [];
