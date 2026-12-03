@@ -50,7 +50,7 @@ h1{font:700 clamp(32px,8vw,44px)/1.05 "Alegreya SC",Georgia,serif;letter-spacing
   // from those files, decoded (and for the engine, unzipped) in the browser.
   const FILES = {
     'index.wasm': { src: 'index.wasm.gz.txt', size: 10663500, type: 'application/wasm', main: true },
-    'index.pck': { src: 'index.pck.txt', size: 499116, type: 'application/octet-stream' }
+    'index.pck': { src: 'index.pck.txt', size: 499116, hash: 'f629146740', type: 'application/octet-stream' }
   };
   const fill = document.getElementById('fill');
   const note = document.getElementById('note');
@@ -77,7 +77,7 @@ h1{font:700 clamp(32px,8vw,44px)/1.05 "Alegreya SC",Georgia,serif;letter-spacing
     const f = FILES[name];
     // The size in the address makes each new build fetch fresh files, not cached old ones.
     const target = url.replace(name, f.src);
-    return realFetch(target + (target.includes('?') ? '&' : '?') + 'v=' + f.size, init).then(async (res) => {
+    return realFetch(target + (target.includes('?') ? '&' : '?') + 'v=' + (f.hash || f.size), init).then(async (res) => {
       if (!res.ok) throw new Error('Download of ' + f.src + ' failed (' + res.status + ')');
       const reader = res.body.getReader();
       const parts = [];
