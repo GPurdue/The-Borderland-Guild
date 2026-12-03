@@ -252,6 +252,7 @@ var goal_bar: ColorRect
 var goal_fill: ColorRect
 var goal_reward: HBoxContainer
 var goal_hint: Label
+var goal_folded = false   # tapping the board folds it to one line (kept with the settings)
 const SETTINGS_PATH = "user://settings.cfg"
 const SAVE_PATH = "user://save.dat"
 const SAVE_VERSION = 1
@@ -2623,12 +2624,14 @@ func _load_settings() -> void:
 	if cfg.load(SETTINGS_PATH) == OK:
 		sound_on = cfg.get_value("audio", "sound", true)
 		music_on = cfg.get_value("audio", "music", true)
+		goal_folded = cfg.get_value("ui", "goal_folded", false)
 
 
 func _save_settings() -> void:
 	var cfg = ConfigFile.new()
 	cfg.set_value("audio", "sound", sound_on)
 	cfg.set_value("audio", "music", music_on)
+	cfg.set_value("ui", "goal_folded", goal_folded)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -2639,7 +2642,7 @@ func _save_settings() -> void:
 func _build_goal_panel(ui: Control) -> void:
 	goal_panel = PanelContainer.new()
 	goal_panel.offset_left = 8
-	goal_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	goal_panel.gui_input.connect(_goal_input)
 	var box = _box(Color(UI_DARK, 0.88), UI_WOOD_LIGHT, 2)
 	box.content_margin_left = 8
 	box.content_margin_right = 10
@@ -2682,6 +2685,22 @@ func _build_goal_panel(ui: Control) -> void:
 	goal_reward = HBoxContainer.new()
 	goal_reward.add_theme_constant_override("separation", 4)
 	col.add_child(goal_reward)
+	_apply_goal_fold()
+
+
+func _goal_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+		goal_folded = not goal_folded
+		_apply_goal_fold()
+		_sfx("click")
+		_save_settings()
+
+
+func _apply_goal_fold() -> void:
+	goal_hint.visible = not goal_folded
+	goal_reward.visible = not goal_folded
+	goal_icon.custom_minimum_size = Vector2(36, 22 if goal_folded else 36)
+	goal_panel.reset_size.call_deferred()
 
 
 func _goal_progress(g: Array) -> int:
