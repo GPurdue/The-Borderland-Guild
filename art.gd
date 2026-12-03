@@ -1602,7 +1602,7 @@ void fragment() {
 	if (rock) {
 		// Bare rock on the wastes: the gusts pass over it as a faint lightening.
 		float g = gust(t, wind_t);
-		c = mix(c, R_LIGHT, g > 0.8 ? 0.42 : (g > 0.45 ? 0.22 : 0.0));
+		c = mix(c, R_LIGHT, g > 0.8 ? 0.3 : (g > 0.45 ? 0.15 : 0.0));
 	} else if (same(c, W_OPEN) || same(c, W_DEEP) || same(c, W_GLINT)) {
 		c = same(c, W_GLINT) ? W_OPEN : c;
 		vec2 cell = vec2(floor((t.x - wind_t * 1.5) / 3.0), t.y);
@@ -1650,7 +1650,7 @@ void fragment() {
 """ % [v.call(GRASS), v.call(GRASS_DARK), v.call(GRASS_DEEP), v.call(GRASS_LIGHT),
 		v.call(Color("e08a3c")), v.call(Color("b8433a")), v.call(Color("f4efe0")), v.call(Color("f2c94c")),
 		v.call(Color("86bde4")), v.call(Color("5f97cd")), v.call(Color("4b80ba")), v.call(Color("3c6ca6")), v.call(Color("7fb2dd")),
-		v.call(DRY[0]), v.call(DRY[1]), v.call(DRY[2]), v.call(DRY_TUFT), v.call(Color("d8caa6"))]
+		v.call(DRY[0]), v.call(DRY[1]), v.call(DRY[2]), v.call(DRY_TUFT), v.call(Color("cdbe9b"))]
 
 
 # Paints one road (a list of tile positions) as a dirt track into the road overlay.
