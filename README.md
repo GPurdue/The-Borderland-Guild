@@ -17,6 +17,8 @@ quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for 
 6. You start with the land within 8 tiles of the HQ; beyond it the map is dark. Build a **Watchtower**
    inside your land and the land within 6 tiles of it becomes yours. You can only build, and your
    workers only gather, on your own land. Removing a watchtower gives its land back.
+   Large buildings (sawmill, farm, mill, bakery, smokehouse, smelter, toolmaker) also need the
+   tiles either side and the one behind clear; if anything is in the way those tiles flash red.
 7. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
 8. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
    On desktop, arrows or WASD pan, + and - zoom, and Esc closes menus.

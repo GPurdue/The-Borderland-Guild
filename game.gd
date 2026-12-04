@@ -116,6 +116,11 @@ const RECIPES = {
 }
 # Mines: the seam they dig and the good it gives. They go on the wastes and dig seams nearby.
 const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"]}
+# Large buildings also take the tiles either side and the one behind (their yard), so
+# nothing else can be built, planted or routed there.
+const LARGE = ["hq", "sawmill", "farm", "mill", "bakery", "smokehouse", "smelter", "toolmaker"]
+const YARD = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]
+const NO_ROOM = "Not enough room for a large building"
 const MINE_RADIUS = 2
 const MINE_TIME = 8.0
 const ORE_PER_SEAM = 40   # loads in each ore boulder
@@ -166,7 +171,7 @@ const HINTS = {
 	"remove": "Remove: tap a building, flag or road, then again",
 }
 
-var occ = {}        # Vector2i -> "tree" | "sapling" | "building" | "flag" | "road"
+var occ = {}        # Vector2i -> "tree" | "sapling" | "building" | "yard" | "flag" | "road"
 var trees = []      # Array of Vector2i (fully grown)
 var rocks = {}      # Vector2i -> stone left
 var water = {}      # Vector2i -> true (pond tiles)
@@ -194,6 +199,8 @@ var speed_btn = null
 var speed_idx = 0
 var dispatch_timer = 0.0
 var remove_pending = null   # what the first Remove tap picked: {kind, key, label, time}
+var no_room = []            # yard tiles in the way of the last large building tried
+var no_room_t = 0.0         # how long they stay marked red
 var fixed_seed = -1   # set before adding to the tree for a repeatable map (tests)
 # The demo town: a separate map with every building up and working, never saved. Set
 # before reloading the scene; your own game comes back on the next reload.
@@ -913,12 +920,25 @@ func _add_building(type: String, pos: Vector2i, built: bool) -> Dictionary:
 		for t in COSTS[type]:
 			b.req[t] = COSTS[type][t]
 	occ[pos] = "building"
+	_take_yard(b)
 	if not flags.has(fpos):
 		_add_flag(fpos)
 	buildings[b.id] = b
 	art.paint_footpath(road_img, pos)
 	road_tex.update(road_img)
 	return b
+
+
+# Claims a large building's yard: the free tiles beside and behind it.
+func _take_yard(b: Dictionary) -> void:
+	b.yard = []
+	if b.type not in LARGE:
+		return
+	for d in YARD:
+		var t = b.pos + d
+		if _in_bounds(t) and not occ.has(t):
+			occ[t] = "yard"
+			b.yard.append(t)
 
 
 func _find_path(a: Vector2i, b: Vector2i) -> Array:
@@ -1114,6 +1134,9 @@ func _remove_building(b: Dictionary, refund: bool) -> void:
 			fields.erase(f)
 			occ.erase(f)
 	occ.erase(b.pos)
+	for t in b.get("yard", []):
+		if occ.get(t) == "yard":
+			occ.erase(t)
 	buildings.erase(b.id)
 	if b.type == "watchtower" and b.built:
 		_update_territory()
@@ -1506,6 +1529,10 @@ func _tap_screen(sp: Vector2) -> void:
 
 
 func _tap(p: Vector2i) -> void:
+	if mode != "remove" and occ.get(p) == "yard":
+		for id in buildings:
+			if p in buildings[id].get("yard", []):
+				p = buildings[id].pos   # a tap on the yard picks its building
 	if mode != "remove" and occ.get(p) == "building":
 		_select_building(p)
 		return
@@ -1581,13 +1608,28 @@ func _build_problem(p: Vector2i, type := "") -> String:
 				open = true
 		if not open:
 			return "The door would be boxed in"
+	if type in LARGE and not _yard_blocked(p).is_empty():
+		return NO_ROOM
 	return ""
+
+
+# Yard tiles of a large building at p that are not free, owned, open ground.
+func _yard_blocked(p: Vector2i) -> Array:
+	var bad = []
+	for d in YARD:
+		var t = p + d
+		if not _in_bounds(t) or occ.has(t) or not owned.has(t) or wastes.has(t):
+			bad.append(t)
+	return bad
 
 
 func _try_building(type: String, p: Vector2i) -> void:
 	var problem = _build_problem(p, type)
 	if problem != "":
 		_toast(problem)
+		if problem == NO_ROOM:   # show which tiles are in the way
+			no_room = _yard_blocked(p)
+			no_room_t = 2.0
 		return
 	var f = p + Vector2i(0, 1)
 	if occ.get(f) == "road":
@@ -1661,6 +1703,7 @@ func _real(delta: float) -> float:
 
 func _process(delta: float) -> void:
 	_key_pan(delta)
+	no_room_t = maxf(no_room_t - delta, 0.0)
 	_grow_saplings(delta)
 	for f in fields:
 		fields[f].age = minf(fields[f].age + delta, FIELD_TIME)
@@ -2353,6 +2396,10 @@ func _draw() -> void:
 			var tall = 24.0 if remove_pending.kind == "building" else 0.0   # cover the building, not just its tile
 			draw_rect(Rect2(_node_pos(t) - Vector2(16, 16 + tall), Vector2(32, 32 + tall)), Color(0.85, 0.2, 0.15, 0.4))
 			draw_texture_rect(art.tex["cursor_red"], Rect2(_node_pos(t) - Vector2(16, 16), Vector2(32, 32)), false)
+	if no_room_t > 0.0:
+		for t in no_room:
+			draw_rect(Rect2(_node_pos(t) - Vector2(16, 16), Vector2(32, 32)), Color(0.85, 0.2, 0.15, 0.35 * minf(no_room_t, 1.0)))
+			draw_texture_rect(art.tex["cursor_red"], Rect2(_node_pos(t) - Vector2(16, 16), Vector2(32, 32)), false)
 	if buildings.has(sel_building):
 		_draw_area(buildings[sel_building], true)
 	for id in buildings:
@@ -2982,6 +3029,9 @@ func _apply_save(d: Dictionary) -> void:
 	next_id = d.next_id
 	hq_id = d.hq_id
 	goal_idx = d.get("goal", 0)
+	for id in buildings:   # saves from before yards: claim what room there is
+		if not buildings[id].has("yard"):
+			_take_yard(buildings[id])
 
 
 # New map: the first tap asks, a second within a few seconds throws the save away and starts over.
