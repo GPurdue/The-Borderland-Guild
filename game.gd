@@ -195,6 +195,13 @@ var speed_idx = 0
 var dispatch_timer = 0.0
 var remove_pending = null   # what the first Remove tap picked: {kind, key, label, time}
 var fixed_seed = -1   # set before adding to the tree for a repeatable map (tests)
+# The demo town: a separate map with every building up and working, never saved. Set
+# before reloading the scene; your own game comes back on the next reload.
+static var demo_next = false
+const DEMO_SEED = 1
+var demo = false
+var demo_pending = 0.0
+var demo_btn: Button
 
 var cam: Camera2D
 var art
@@ -307,6 +314,10 @@ var mouse_down = false
 
 func _ready() -> void:
 	Engine.time_scale = SPEEDS[0][0]
+	if demo_next:
+		demo_next = false
+		demo = true
+		fixed_seed = DEMO_SEED   # a fixed map, never loaded or saved
 	# A saved game rebuilds the same map from its seed, then puts everything back as it was.
 	# Tests (a fixed seed) never load or save.
 	var saved = _read_save() if fixed_seed < 0 else null
@@ -351,6 +362,8 @@ func _ready() -> void:
 		_after_network_change()   # paints the saved roads and footpaths
 	_make_fog()
 	_update_territory()
+	if demo:
+		_build_demo()
 	get_tree().root.size_changed.connect(_layout)
 	_layout()
 	cam.zoom = Vector2(ZOOM_START, ZOOM_START)
@@ -630,7 +643,9 @@ func _build_zoom_controls(ui: Control) -> void:
 	sound_btn = _icon_button("", null)
 	new_map_btn = _icon_button("", art.scaled("new_map", 2))
 	new_map_btn.pressed.connect(_new_map_tapped)
-	for b in [music_btn, sound_btn, new_map_btn]:
+	demo_btn = _icon_button("", art.scaled("demo", 2))
+	demo_btn.pressed.connect(_demo_tapped)
+	for b in [music_btn, sound_btn, new_map_btn, demo_btn]:
 		b.custom_minimum_size = Vector2(48, 44)
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		zoom_box.add_child(b)
@@ -1660,6 +1675,7 @@ func _process(delta: float) -> void:
 	msg_time -= delta
 	anim_t += delta
 	new_map_pending -= _real(delta)
+	demo_pending -= _real(delta)
 	if fixed_seed == -1:
 		save_timer -= _real(delta)
 		if save_timer <= 0.0:
@@ -1901,7 +1917,7 @@ func _tick_quarry(b: Dictionary, dt: float) -> void:
 		b.status = "no rocks"
 		return
 	# Plenty in store: leave the bread for the miners, unless the goal asks for stone.
-	var stone_goal = goal_idx < GOALS.size() and GOALS[goal_idx][1] == "stone"
+	var stone_goal = demo or (goal_idx < GOALS.size() and GOALS[goal_idx][1] == "stone")
 	if buildings[hq_id].stock.get("stone", 0) >= STONE_STOCK and not stone_goal:
 		b.status = "store full"
 		return
@@ -2872,7 +2888,7 @@ func _update_goal() -> void:
 	if have >= g[2]:
 		_complete_goal(g)
 		return
-	goal_panel.visible = not build_panel.visible
+	goal_panel.visible = not build_panel.visible and not demo
 	if goal_text.text != g[3]:   # a new goal: set its picture and reward once
 		goal_text.text = g[3]
 		goal_hint.text = g[5]
@@ -2967,6 +2983,9 @@ func _apply_save(d: Dictionary) -> void:
 
 # New map: the first tap asks, a second within a few seconds throws the save away and starts over.
 func _new_map_tapped() -> void:
+	if demo:   # in the demo town this just goes back to your game
+		get_tree().reload_current_scene()
+		return
 	if new_map_pending <= 0.0:
 		new_map_pending = 4.0
 		_toast("Tap again to start a new map (this one is lost)")
@@ -2976,6 +2995,217 @@ func _new_map_tapped() -> void:
 		DirAccess.remove_absolute(SAVE_PATH)
 	fixed_seed = -2   # nothing saves on the way out
 	get_tree().reload_current_scene()
+
+
+# The star button: the first tap asks, a second opens the demo town. In the demo town, one
+# tap goes back to your own game, which was saved on the way out.
+func _demo_tapped() -> void:
+	if demo:
+		get_tree().reload_current_scene()
+		return
+	if demo_pending <= 0.0:
+		demo_pending = 4.0
+		_toast("Tap again for a demo town with every building (your game is kept)")
+		return
+	demo_pending = 0.0
+	save_game()
+	fixed_seed = -2   # nothing more saves on the way out
+	demo_next = true
+	get_tree().reload_current_scene()
+
+
+# Builds the demo town: watchtowers out to both kinds of seam, then one of every building
+# where it can work, each finished, staffed and joined to the roads, and a full HQ.
+func _build_demo() -> void:
+	var hq = buildings[hq_id]
+	hq.stock = {"log": 20, "plank": 80, "stone": 40, "bread": 20, "rations": 10, "fish": 4, "meat": 4,
+		"water": 10, "wheat": 10, "flour": 10, "coal": 10, "ironore": 10, "iron": 6, "tools": 30}
+	var joined = {hq.flag: true}
+	for kind in ["coal", "iron"]:
+		var seam = Vector2i(-1, -1)
+		for o in ores:
+			if ores[o].type == kind and (seam.x < 0 or _dist(o, HQ_POS) < _dist(seam, HQ_POS)):
+				seam = o
+		var mine_ok = func(p): return _nearest(ores.keys().filter(func(o): return ores[o].type == kind), p, MINE_RADIUS - 1) != null
+		for step in 8:
+			if _demo_site(kind + "mine", seam, mine_ok, true) != Vector2i(-1, -1):
+				break
+			var reach = 999.0
+			for src in land_src:
+				reach = minf(reach, Vector2(src[0]).distance_to(Vector2(seam)))
+			var spot = _demo_site("watchtower", seam, func(p): return Vector2(p).distance_to(Vector2(seam)) < reach - 1.5, false, joined)
+			if spot.x < 0 or not _demo_place("watchtower", spot, joined):
+				break
+			_update_territory()
+	var near_trees = func(p, r, n): return trees.filter(func(t): return owned.has(t) and _dist(t, p) <= r).size() >= n
+	var wc = Vector2i(-1, -1)
+	for t in BUILDING_TYPES:
+		var anchor = HQ_POS
+		var need = func(_p): return true
+		match t:
+			"watchtower":
+				continue
+			"woodcutter":
+				need = func(p): return near_trees.call(p, WOOD_RADIUS - 2, 10)
+			"forester":
+				anchor = wc if wc.x >= 0 else HQ_POS
+			"hunter":   # in a forest the woodcutter won't be felling
+				need = func(p): return _demo_wild(p, wc) >= HUNT_MIN_TREES + 2
+			"quarry":
+				need = func(p): return _nearest(rocks.keys(), p, QUARRY_RADIUS - 2) != null
+			"fisher":
+				need = func(p): return water.keys().any(func(w): return owned.has(w) and _dist(w, p) < FISH_RADIUS)
+			"farm":
+				need = func(p): return _demo_room(p) >= 9
+			"coalmine", "ironmine":
+				var kind = "coal" if t == "coalmine" else "iron"
+				var list = ores.keys().filter(func(o): return ores[o].type == kind)
+				need = func(p): return _nearest(list, p, MINE_RADIUS - 1) != null
+				anchor = list[0] if not list.is_empty() else HQ_POS
+				for o in list:
+					if _dist(o, HQ_POS) < _dist(anchor, HQ_POS):
+						anchor = o
+		var spot = _demo_site(t, anchor, need, false, joined)
+		if spot.x >= 0:
+			_demo_place(t, spot, joined)
+			if t == "woodcutter":
+				wc = spot
+	_update_territory()
+	_after_network_change()
+	goal_panel.visible = false
+	cam.zoom = Vector2(1.2, 1.2)
+	cam.position = _node_pos(HQ_POS + Vector2i(2, 2))
+	_toast("Demo town: every building at work. Tap the star to go back to your game")
+
+
+# Trees on your land within a hunter's reach of p that the woodcutter at wc won't fell.
+func _demo_wild(p: Vector2i, wc: Vector2i) -> int:
+	var n = 0
+	for t in trees:
+		if owned.has(t) and _dist(t, p) <= HUNT_RADIUS and (wc.x < 0 or _dist(t, wc) > WOOD_RADIUS):
+			n += 1
+	return n
+
+
+# Free ground around p where a farm could sow.
+func _demo_room(p: Vector2i) -> int:
+	var n = 0
+	for dy in range(-FARM_RADIUS, FARM_RADIUS + 1):
+		for dx in range(-FARM_RADIUS, FARM_RADIUS + 1):
+			var q = p + Vector2i(dx, dy)
+			if owned.has(q) and not occ.has(q) and not wastes.has(q) and not water.has(q):
+				n += 1
+	return n
+
+
+# Why a demo building can't go at p, treating trees and saplings as cleared.
+func _demo_problem(p: Vector2i, type: String) -> String:
+	var kept = {}
+	for q in [p, p + Vector2i(0, 1)]:
+		if occ.get(q, "") in ["tree", "sapling"]:
+			kept[q] = occ[q]
+			occ.erase(q)
+	var problem = _build_problem(p, type)
+	for q in kept:
+		occ[q] = kept[q]
+	return problem
+
+
+# The spot nearest `anchor` (by straight line) for a demo building: on your land, passing
+# need(p), a tile clear of other buildings all round and, unless only checking, with a road
+# that can reach the network. Returns (-1, -1) if there is none.
+func _demo_site(type: String, anchor: Vector2i, need: Callable, check_only: bool, joined := {}) -> Vector2i:
+	var cands = owned.keys()
+	cands.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(anchor)) < Vector2(b).distance_to(Vector2(anchor)))
+	var tried = 0
+	for p in cands:
+		if _demo_problem(p, type) != "" or not need.call(p):
+			continue
+		var crowded = false
+		for dy in range(-1, 3):
+			for dx in range(-1, 2):
+				if occ.get(p + Vector2i(dx, dy), "") in ["building", "flag", "field"] and Vector2i(dx, dy) != Vector2i(0, 1):
+					crowded = true
+		if crowded:
+			continue
+		if check_only:
+			return p
+		if not _demo_route(p + Vector2i(0, 1), joined, p).is_empty():
+			return p
+		tried += 1
+		if tried > 40:
+			break
+	return Vector2i(-1, -1)
+
+
+# A road route from `from` to the nearest flag or road of the network, through free ground
+# or trees (the demo clears them). `block` is a tile to keep off (the building itself).
+func _demo_route(from: Vector2i, joined: Dictionary, block := Vector2i(-1, -1)) -> Array:
+	if joined.has(from):
+		return [from]
+	var prev = {from: from}
+	var queue = [from]
+	var qi = 0
+	var end = Vector2i(-1, -1)
+	while qi < queue.size() and end.x < 0:
+		var cur: Vector2i = queue[qi]
+		qi += 1
+		for d in DIRS:
+			var n: Vector2i = cur + d
+			if prev.has(n) or not _in_bounds(n) or not owned.has(n) or water.has(n) or n == block:
+				continue
+			var o = occ.get(n, "")
+			if (o == "flag" and joined.has(n)) or o == "road":
+				prev[n] = cur
+				end = n
+				break
+			if o == "" or o == "tree" or o == "sapling":
+				prev[n] = cur
+				queue.append(n)
+	if end.x < 0:
+		return []
+	var path = [end]
+	var c = end
+	while c != from:
+		c = prev[c]
+		path.push_front(c)
+	return path
+
+
+# Puts up a finished, staffed demo building at p and joins it to the network, with flags
+# every few tiles along a long road. Returns false if it could not be joined.
+func _demo_place(type: String, p: Vector2i, joined: Dictionary) -> bool:
+	for q in [p, p + Vector2i(0, 1)]:
+		if occ.get(q, "") in ["tree", "sapling"]:
+			_demo_clear(q)
+	var path = _demo_route(p + Vector2i(0, 1), joined, p)
+	if path.is_empty():
+		return false
+	var b = _add_building(type, p, true)
+	b.worker = true
+	b.has_tool = type not in OWN_TOOLS
+	if path.size() > 1:
+		for q in path.slice(1, path.size() - 1):
+			_demo_clear(q)
+		var end: Vector2i = path[path.size() - 1]
+		if occ.get(end) == "road":
+			_split_road(end)
+		_add_road(path)
+		for k in range(3, path.size() - 2, 3):
+			if occ.get(path[k]) == "road":
+				_split_road(path[k])
+				joined[path[k]] = true
+	joined[b.flag] = true
+	return true
+
+
+func _demo_clear(q: Vector2i) -> void:
+	if occ.get(q, "") == "tree":
+		trees.erase(q)
+		occ.erase(q)
+	elif occ.get(q, "") == "sapling":
+		saplings.erase(q)
+		occ.erase(q)
 
 
 func _notification(what: int) -> void:

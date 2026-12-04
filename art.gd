@@ -507,6 +507,19 @@ func build() -> void:
 		_add("sound_" + ("on" if on else "off"), _speaker_icon(on))
 		_add("music_" + ("on" if on else "off"), _note_icon(on))
 	_add("new_map", _map_icon())
+	_add("demo", _framed(grid([
+		"......y......",
+		".....yZy.....",
+		".....yZy.....",
+		"yyyyyyZyyyyyy",
+		".yZZZZZZZZZy.",
+		"..yyyyZyyyy..",
+		"...yyyyyyy...",
+		"...yyyyyyy...",
+		"..yyyy.yyyy..",
+		"..yyy...yyy..",
+		".yy.......yy.",
+	])))
 	_add("post", grid(["kkkk", "kffk", "kFFk", "kWwk", "kWwk", "kWwk", "kWwk", "kkkk"]))
 	_add("watchtower", grid([
 		"........kk........",
@@ -1546,6 +1559,14 @@ func _map_icon() -> Image:
 		"ZZZZZzzzzzZZZZZ",
 		"ZZZZZzzzzzZZZZZ",
 	]), 1, 1)
+	outline(img)
+	return img
+
+
+# The image with a pixel of room all round and a dark outline.
+func _framed(src: Image) -> Image:
+	var img = Image.create(src.get_width() + 2, src.get_height() + 2, false, Image.FORMAT_RGBA8)
+	blit(img, src, 1, 1)
 	outline(img)
 	return img
 
