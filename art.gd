@@ -711,43 +711,37 @@ func _house(r: String, rl: String, rd: String, chimney: bool, extra: Callable) -
 # An open-fronted woodshed: slate roof on timber posts, logs stacked inside, a chopping
 # stump with the axe in it, and a bit of fence either side.
 func _woodcutter() -> Image:
-	var img = Image.create(23, 19, false, Image.FORMAT_RGBA8)
+	var img = Image.create(19, 17, false, Image.FORMAT_RGBA8)
 	# Fences first, so the shed overlaps them.
-	for fx in [0, 22]:
-		fill(img, fx, 12, fx, 17, "W")
-		px(img, fx, 12, "P")
-	for ry in [13, 16]:
-		fill(img, 0, ry, 3, ry, "W")
-		fill(img, 19, ry, 22, ry, "W")
-	# Dark inside of the shed.
-	fill(img, 6, 7, 16, 17, "T")
-	fill(img, 6, 7, 16, 7, "k")
-	# Logs stacked on the left, their round cut ends showing rings.
-	for c in [[6, 14], [10, 14], [8, 10]]:
-		fill(img, c[0] + 1, c[1], c[0] + 2, c[1] + 3, "P")
-		fill(img, c[0], c[1] + 1, c[0] + 3, c[1] + 2, "P")
-		fill(img, c[0] + 1, c[1] + 1, c[0] + 2, c[1] + 2, "p")
-		px(img, c[0] + 2, c[1] + 2, "P")
+	for fx in [0, 18]:
+		fill(img, fx, 10, fx, 15, "W")
+		px(img, fx, 10, "P")
+	for ry in [11, 14]:
+		fill(img, 0, ry, 2, ry, "W")
+		fill(img, 16, ry, 18, ry, "W")
+	# Dark inside of the shed, with a pile of logs.
+	fill(img, 5, 6, 13, 15, "T")
+	fill(img, 5, 6, 13, 6, "k")
+	blit(img, grid(LOG_PILE), 5, 9)
 	# The chopping stump, and the axe bitten into it with its handle up.
-	fill(img, 14, 15, 16, 17, "w")
-	px(img, 15, 16, "W")
-	px(img, 15, 17, "W")
-	fill(img, 14, 14, 16, 14, "p")
-	fill(img, 13, 12, 14, 13, "m")
-	px(img, 14, 13, "M")
-	px(img, 15, 12, "W")
-	px(img, 16, 11, "W")
+	fill(img, 11, 11, 13, 15, "w")
+	fill(img, 12, 12, 12, 15, "W")
+	fill(img, 11, 10, 13, 10, "p")
+	fill(img, 10, 8, 11, 9, "m")
+	px(img, 11, 9, "M")
+	px(img, 12, 8, "W")
+	px(img, 13, 7, "W")
 	# Posts, braces and the beam.
-	for x0 in [4, 17]:
-		fill(img, x0, 6, x0 + 1, 17, "W")
-		fill(img, x0 + 1, 6, x0 + 1, 17, "w")
-	px(img, 6, 8, "W")
-	px(img, 16, 8, "W")
-	fill(img, 3, 6, 19, 6, "w")
+	for x0 in [3, 14]:
+		fill(img, x0, 5, x0 + 1, 15, "W")
+		fill(img, x0 + 1, 5, x0 + 1, 15, "w")
+	px(img, 5, 7, "W")
+	px(img, 13, 7, "W")
+	fill(img, 2, 5, 16, 5, "w")
 	# Slate roof: courses of dark tiles, each row overhanging a little more.
-	for y in range(1, 6):
-		var x0 = 5 - (y - 1) / 2
-		var x1 = 17 + (y - 1) / 2
+	for y in range(1, 5):
+		var x0 = 4 - (y - 1) / 2
+		var x1 = 14 + (y - 1) / 2
 		if y % 2 == 1:
 			fill(img, x0, y, x1, y, "A")
 		else:
@@ -757,7 +751,7 @@ func _woodcutter() -> Image:
 					px(img, x, y, "A")
 				elif (x + y * 2) % 4 == 1:
 					px(img, x, y, "s")
-	fill(img, 3, 5, 19, 5, "H")
+	fill(img, 2, 4, 16, 4, "H")
 	outline(img)
 	return img
 
