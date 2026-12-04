@@ -715,8 +715,8 @@ func _woodcutter() -> Image:
 	# Dark inside of the shed, with logs piled on the floor.
 	fill(img, 7, 6, 15, 15, "T")
 	fill(img, 7, 6, 15, 6, "k")
-	blit(img, grid(LOG), 7, 11)   # the same logs it sends out
-	blit(img, grid(LOG), 8, 8)
+	blit(img, grid(LOG), 7, 12)   # the same logs it sends out, on the floor
+	blit(img, grid(LOG), 8, 9)
 	# Posts, braces and the beam.
 	for x0 in [5, 16]:
 		fill(img, x0, 5, x0 + 1, 15, "W")
@@ -1375,6 +1375,13 @@ func _ground_building(img: Image) -> void:
 		var above = img.get_pixel(x, base - 2)
 		if x != x0 and x != x1 and (above == PAL["w"] or above == PAL["b"] or above == PAL["k"]):
 			continue   # doorway
+		var in_shed = false   # no grass on the floor of an open shed
+		for yy in range(maxi(base - 12, 0), base):
+			for xx in range(x - 2, x + 3):
+				if xx >= 0 and xx < w and img.get_pixel(xx, yy) == PAL["T"]:
+					in_shed = true
+		if in_shed:
+			continue
 		px(img, x - 1, base, "g")
 		px(img, x - 1, base - 1, "G")
 		px(img, x, base, "G")
