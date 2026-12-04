@@ -6,6 +6,7 @@ extends RefCounted
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
+	"T": Color("3d2818"),  # shadowed timber inside a shed
 	"o": Color("f5d76e"),  # lit window
 	"w": Color("6b4226"),  # wood dark
 	"W": Color("9c6a3c"),  # wood light
@@ -540,7 +541,7 @@ func build() -> void:
 	# The "makes" arrow on build buttons.
 	_add("arrow", grid(["....y..", "....yy.", "yyyyyyy", "....yy.", "....y.."]))
 	_add("hq", _hq())
-	_add("woodcutter", _house("r", "R", "q", true, func(img): blit(img, grid(LOG_PILE), 17, 17)))
+	_add("woodcutter", _woodcutter())
 	_add("forester", _house("e", "E", "t", false, func(img): blit(img, grid(FENCED_SPROUT), 17, 16)))
 	_add("sawmill", _sawmill())
 	_add("fisher", _house("s", "S", "d", false, func(img): blit(img, imgs["fish"], 15, 16)))
@@ -691,6 +692,63 @@ func _house(r: String, rl: String, rd: String, chimney: bool, extra: Callable) -
 	window(img, 6, 14)
 	window(img, 16, 14)
 	extra.call(img)
+	return img
+
+
+# An open-fronted woodshed: slate roof on timber posts, logs stacked inside, a chopping
+# stump with the axe in it, and a bit of fence either side.
+func _woodcutter() -> Image:
+	var img = Image.create(29, 23, false, Image.FORMAT_RGBA8)
+	# Fences first, so the shed overlaps them.
+	for fx in [1, 4, 24, 27]:
+		fill(img, fx, 14, fx, 21, "W")
+		px(img, fx, 14, "P")
+	for ry in [16, 19]:
+		fill(img, 1, ry, 5, ry, "W")
+		fill(img, 23, ry, 27, ry, "W")
+		fill(img, 1, ry + 1, 5, ry + 1, "w")
+		fill(img, 23, ry + 1, 27, ry + 1, "w")
+	# Dark inside of the shed.
+	fill(img, 7, 9, 21, 21, "T")
+	fill(img, 7, 9, 21, 10, "k")
+	# Logs stacked on the left, their round cut ends showing rings.
+	for c in [[7, 17], [12, 17], [10, 12]]:
+		fill(img, c[0] + 1, c[1], c[0] + 3, c[1] + 4, "P")
+		fill(img, c[0], c[1] + 1, c[0] + 4, c[1] + 3, "P")
+		fill(img, c[0] + 1, c[1] + 1, c[0] + 3, c[1] + 3, "p")
+		px(img, c[0] + 2, c[1] + 2, "P")
+	# The chopping stump, and the axe bitten into it with its handle up.
+	fill(img, 17, 18, 21, 21, "w")
+	fill(img, 18, 18, 20, 21, "W")
+	fill(img, 17, 17, 21, 17, "p")
+	px(img, 19, 17, "P")
+	fill(img, 16, 14, 18, 16, "m")
+	fill(img, 16, 16, 18, 16, "M")
+	px(img, 16, 14, "M")
+	for q in [[19, 15], [20, 14], [21, 13]]:
+		px(img, q[0], q[1], "W")
+	# Posts with braces up to the beam.
+	for x0 in [5, 22]:
+		fill(img, x0, 8, x0 + 1, 21, "W")
+		fill(img, x0 + 1, 8, x0 + 1, 21, "w")
+	for q in [[7, 10], [8, 9], [21, 10], [20, 9]]:
+		px(img, q[0], q[1], "W")
+	fill(img, 4, 8, 24, 8, "w")
+	# Slate roof: courses of dark tiles, each row overhanging a little more.
+	for y in range(1, 8):
+		var x0 = 6 - (y - 1) / 2
+		var x1 = 22 + (y - 1) / 2
+		fill(img, x0, y, x1, y, "D")
+		if y % 2 == 1:
+			fill(img, x0, y, x1, y, "A")
+		else:
+			for x in range(x0, x1 + 1):
+				if (x + y * 2) % 5 == 0:
+					px(img, x, y, "A")
+				elif (x + y * 2) % 5 == 1:
+					px(img, x, y, "s")
+	fill(img, 3, 7, 25, 7, "H")
+	outline(img)
 	return img
 
 
