@@ -715,7 +715,8 @@ func _woodcutter() -> Image:
 	# Dark inside of the shed, with logs piled on the floor.
 	fill(img, 7, 6, 15, 15, "T")
 	fill(img, 7, 6, 15, 6, "k")
-	blit(img, grid(LOG_PILE), 8, 10)
+	blit(img, grid(LOG), 7, 11)   # the same logs it sends out
+	blit(img, grid(LOG), 8, 8)
 	# Posts, braces and the beam.
 	for x0 in [5, 16]:
 		fill(img, x0, 5, x0 + 1, 15, "W")
