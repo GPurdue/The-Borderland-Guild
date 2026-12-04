@@ -716,8 +716,12 @@ func _woodcutter() -> Image:
 	# Dark inside of the shed, with logs piled on the floor.
 	fill(img, 7, 6, 15, 15, "T")
 	fill(img, 7, 6, 15, 6, "T")
-	for x in range(7, 16):
-		img.set_pixel(x, 6, _shade(PAL["T"]))   # shadow under the beam
+	# Darker towards the roof: the light only reaches in low.
+	var deep = _shade(PAL["T"])
+	var shades = [_shade(deep), deep, PAL["T"].lerp(deep, 0.6), PAL["T"].lerp(deep, 0.3)]
+	for i in shades.size():
+		for x in range(7, 16):
+			img.set_pixel(x, 6 + i, shades[i])
 	# The same logs it sends out: one on the floor, one stacked behind it.
 	var log_img = _soft_log()
 	blit(img, log_img, 8, 11)
