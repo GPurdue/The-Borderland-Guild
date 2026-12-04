@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["woodcutter"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["woodcutter", "farm"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -490,7 +490,7 @@ func build() -> void:
 		_add("ore_%s" % kind, imgs["ore_%s0" % kind])
 	for st in 3:
 		_add("field%d" % st, _field(st))
-	_add("farm", _house("z", "Z", "Y", false, func(img): blit(img, imgs["wheat"], 16, 15)))
+	_add("farm", _farmhouse())
 	_add("bakery", _bakery())
 	_add("quarry", _quarry())
 	_add("well", _well())
@@ -707,6 +707,63 @@ func _house(r: String, rl: String, rd: String, chimney: bool, extra: Callable) -
 	window(img, 16, 14)
 	extra.call(img)
 	return img
+
+
+# A farmhouse: a deep, rounded thatch over plaster and timber walls, a stone chimney,
+# and a sheaf of the wheat it grows by the wall.
+func _farmhouse() -> Image:
+	var img = Image.create(28, 21, false, Image.FORMAT_RGBA8)
+	# Walls: plaster between timbers; the right-hand bay is in shade.
+	fill(img, 4, 11, 21, 18, "i")
+	fill(img, 14, 11, 21, 18, "I")
+	for x in [4, 13, 21]:
+		fill(img, x, 11, x, 18, "w")
+	px(img, 4, 11, "W"); px(img, 13, 11, "W")
+	fill(img, 4, 18, 21, 18, "d")          # stone footing
+	for x in range(5, 21, 3):
+		px(img, x, 18, "s")
+	for x in range(4, 22):                 # the thatch shades the top of the wall
+		img.set_pixel(x, 11, _shade(img.get_pixel(x, 11)))
+	# Door, plank by plank.
+	fill(img, 7, 13, 10, 17, "w")
+	for x in [8, 10]:
+		fill(img, x, 13, x, 17, "W")
+	fill(img, 7, 12, 10, 12, "b")
+	px(img, 9, 15, "y")
+	# Window with a warm light behind it.
+	fill(img, 16, 13, 19, 15, "w")
+	fill(img, 17, 14, 18, 14, "o")
+	px(img, 17, 13, "o")
+	fill(img, 16, 16, 19, 16, "W")
+	# Thatch: a rounded mass, light on top, combed into streaks, a ragged eave.
+	var bulge = [0, 1, 2, 3, 3, 4, 4, 5, 5]
+	for i in bulge.size():
+		var y = 2 + i
+		var x0 = 7 - bulge[i]
+		var x1 = 20 + bulge[i]
+		for x in range(x0, x1 + 1):
+			var ch = "z"
+			if i == 0 or (i <= 3 and x % 3 == 1 and i != 2):
+				ch = "Z"                   # sunlit stalks near the top
+			elif i >= 3 and x % 3 == 0 and i != 5:
+				ch = "Y"                   # combed streaks running down
+			if x == x0 or x == x1:
+				ch = "Y"
+			px(img, x, y, ch)
+	for x in range(2, 26):                 # the eave hangs over, ragged
+		px(img, x, 10, "Y")
+		if x % 3 != 1 and x > 2 and x < 25:
+			px(img, x, 11, "Y")
+	# A sheaf of wheat leaning on the wall.
+	blit(img, grid(WHEAT), 20, 12)
+	# Stone chimney standing up through the thatch.
+	var out = Image.create(28, 23, false, Image.FORMAT_RGBA8)
+	fill(out, 17, 0, 18, 6, "s")
+	fill(out, 16, 0, 19, 0, "d")
+	px(out, 17, 0, "S"); px(out, 18, 2, "d"); px(out, 17, 4, "d")
+	blit(out, img, 0, 2)
+	soft_outline(out)
+	return out
 
 
 # An open-fronted woodshed: slate roof on timber posts, logs stacked inside, a chopping
