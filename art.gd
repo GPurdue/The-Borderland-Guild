@@ -435,7 +435,7 @@ func build() -> void:
 	_add("tree_pine2", _conifer(13, 20, 4, FOLIAGE.spruce, 3))
 	_add("tree_pine3", _conifer(11, 18, 3, FOLIAGE.larch, 3))
 	_add("tree_pine4", _column(7, 22, FOLIAGE.cypress, 3))
-	_add("tree_round1", _broadleaf(16, 17, OAK_BLOBS, FOLIAGE.oak, false))
+	_add("tree_round1", _broadleaf(16, 17, [[6, 6, 4.5], [11, 5, 4.5], [8.5, 8, 5.5], [4, 9, 3.5], [13, 9, 3.5]], FOLIAGE.oak, false))
 	_add("tree_round2", _broadleaf(11, 18, [[5.5, 5, 4.0], [3.8, 8.5, 3.3], [7.2, 8.5, 3.3], [5.5, 11, 3.0]], FOLIAGE.birch, false))
 	_add("tree_round3", _broadleaf(14, 16, [[7, 6, 5.5], [3.8, 8.5, 3.5], [10.2, 8.5, 3.5]], FOLIAGE.beech, false))
 	_add("tree_round4", _broadleaf(15, 16, [[5, 5, 4.0], [10, 6, 4.5], [7.5, 9, 5.0]], FOLIAGE.lime, false))
@@ -820,10 +820,10 @@ func _forester() -> Image:
 	# Footing, half hidden in the grass.
 	for x in range(2, 20):
 		px(img, x, 23, ["s", "G", "s", "l", "G"][x % 5])
-	# An oak from the woods stands behind, on the right, its crown above the roof
+	# A tall fir from the woods grows right behind, on the right, rising over the roof
 	# (the same tree as on the map, drawn without its dark outline).
 	var out = Image.create(32, 29, false, Image.FORMAT_RGBA8)
-	blit(out, _broadleaf(16, 17, OAK_BLOBS, FOLIAGE.oak, false, false), 13, 2)
+	blit(out, _conifer(11, 23, 5, FOLIAGE.fir, 3, false), 17, 2)
 	blit(out, img, 2, 4)
 	soft_outline(out)
 	return out
@@ -1387,12 +1387,11 @@ const FOLIAGE = {
 	"lime": [Color("234d28"), Color("336e35"), Color("4e9447"), Color("74b862")],
 }
 const BARK = Color("5b3a22")
-const OAK_BLOBS = [[6, 6, 4.5], [11, 5, 4.5], [8.5, 8, 5.5], [4, 9, 3.5], [13, 9, 3.5]]
 const BIRCH_BARK = Color("e6e1d3")
 
 
 # A tall conifer: `tiers` overlapping triangles of branches, widest at the bottom, on a short trunk.
-func _conifer(w: int, h: int, tiers: int, pal: Array, trunk_h: int) -> Image:
+func _conifer(w: int, h: int, tiers: int, pal: Array, trunk_h: int, outlined := true) -> Image:
 	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
 	var cx = (w + 2) / 2.0
 	var crown_h = h - trunk_h
@@ -1411,7 +1410,8 @@ func _conifer(w: int, h: int, tiers: int, pal: Array, trunk_h: int) -> Image:
 				var s = dx / maxf(half, 1.0) * 0.8 + (t - 0.5) * 0.6 + (_hash(x * 3, y * 5) % 9 - 4) * 0.05
 				var c = 0 if (t > 0.86 or s > 0.45) else (1 if s > -0.15 else (2 if s > -0.6 else 3))
 				img.set_pixel(x, y, pal[c])
-	outline(img)
+	if outlined:
+		outline(img)
 	return img
 
 
@@ -1437,7 +1437,7 @@ func _column(w: int, h: int, pal: Array, trunk_h: int) -> Image:
 
 # A round-crowned tree: overlapping leaf clumps (circles: [x, y, radius] in crown pixels),
 # lit from the top left, each clump darker on its lower right so the crown looks lumpy.
-func _broadleaf(w: int, h: int, blobs: Array, pal: Array, birch: bool, outlined := true) -> Image:
+func _broadleaf(w: int, h: int, blobs: Array, pal: Array, birch: bool) -> Image:
 	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
 	var cx = (w + 2) / 2.0
 	var crown_bottom = 0.0
@@ -1467,8 +1467,7 @@ func _broadleaf(w: int, h: int, blobs: Array, pal: Array, birch: bool, outlined 
 			if Vector2(lx, ly).length() > bl[2] - 1.3 and lx + ly > 0.5:
 				c = maxi(c - 1, 0)
 			img.set_pixel(x, y, pal[c])
-	if outlined:
-		outline(img)
+	outline(img)
 	return img
 
 
