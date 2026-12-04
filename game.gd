@@ -2375,6 +2375,9 @@ func _draw_building(b: Dictionary) -> void:
 	var p = _node_pos(b.pos)
 	var foot = p + Vector2(0, 14)
 	if b.built:
+		if b.type == "sawmill":   # the water wheel turns while it saws
+			_spr("sawmill_turn%d" % (int(anim_t * 6.0) % 4 if b.status == "working" else 0), foot)
+			return
 		_spr(b.type, foot)
 		if b.type == "mill":
 			var frame = int(anim_t * 6.0) % 4 if b.status == "working" else 0

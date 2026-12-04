@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["woodcutter", "farm", "forester"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["woodcutter", "farm", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -266,24 +266,6 @@ const FENCED_SPROUT = [
 	"...b...",
 	"kwkwkwk",
 	"kwkwkwk",
-]
-
-const SAW_BLADE = [
-	"..kMk..",
-	".kmmmk.",
-	"kmmMmmk",
-	"MmMkMmM",
-	"kmmMmmk",
-	".kmmmk.",
-	"..kMk..",
-]
-
-const PLANK_STACK = [
-	"kkkkkkk",
-	"kppppPk",
-	"kkkkkkk",
-	"kppppPk",
-	"kkkkkkk",
 ]
 
 # Goods have a 1px clear margin; outline() adds their dark edge.
@@ -557,7 +539,9 @@ func build() -> void:
 	_add("hq", _hq())
 	_add("woodcutter", _woodcutter())
 	_add("forester", _forester())
-	_add("sawmill", _sawmill())
+	_add("sawmill", _sawmill(0))
+	for f in 4:   # the water wheel turning, frame by frame
+		_add("sawmill_turn%d" % f, _sawmill(f))
 	_add("fisher", _house("s", "S", "d", false, func(img): blit(img, imgs["fish"], 15, 16)))
 	_add("hunter", _house("G", "l", "g", false, func(img): blit(img, imgs["meat"], 16, 14)))
 	_add("smokehouse", _smokehouse())
@@ -567,7 +551,7 @@ func build() -> void:
 	_add("toolmaker", _toolmaker())
 	_add("scaffold", _scaffold())
 	# Buildings stand square on the ground with grass at their feet.
-	for n in ["hq", "woodcutter", "forester", "sawmill", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker"]:
+	for n in ["hq", "woodcutter", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker"]:
 		_ground_building(imgs[n], n in SOFT_EDGED)
 		tex[n] = ImageTexture.create_from_image(imgs[n])
 	_add("shadow_s", _shadow(14, 5))
@@ -941,17 +925,100 @@ func _smokehouse() -> Image:
 	return img
 
 
-func _sawmill() -> Image:
-	var img = Image.create(30, 23, false, Image.FORMAT_RGBA8)
-	timber_walls(img, 5, 12, 24, 21)
-	roof(img, 15.0, 3, 12, 12, "u", "U", "v")
-	fill(img, 13, 1, 16, 4, "W")    # vent on the ridge
-	fill(img, 12, 1, 17, 1, "w")
-	outline(img)
-	door(img, 13, 21, 4, 6)
-	window(img, 19, 14)
-	blit(img, grid(SAW_BLADE), 0, 13)
-	blit(img, grid(PLANK_STACK), 23, 17)
+# An open timber barn by a mill stream: the water wheel drives the saw inside, and the
+# planks it cuts are stacked at the back. `frame` turns the wheel (0-3, one spoke-gap).
+func _sawmill(frame: int) -> Image:
+	var img = Image.create(38, 28, false, Image.FORMAT_RGBA8)
+	# Inside the barn: dark, darkest under the roof.
+	fill(img, 14, 12, 29, 24, "T")
+	var deep = _shade(PAL["T"])
+	var shades = [_shade(deep), deep, PAL["T"].lerp(deep, 0.6), PAL["T"].lerp(deep, 0.3)]
+	for i in shades.size():
+		for x in range(14, 30):
+			img.set_pixel(x, 13 + i, shades[i])
+	# The saw bench, its round blade standing up through the table.
+	for y in range(16, 22):
+		for x in range(15, 22):
+			var d = Vector2(x + 0.5 - 18.5, y + 0.5 - 19.5).length()
+			if d <= 2.6:
+				px(img, x, y, "M" if d > 1.8 else "m")
+	fill(img, 15, 20, 22, 20, "W")
+	fill(img, 15, 21, 22, 21, "w")
+	fill(img, 16, 22, 16, 24, "w")
+	fill(img, 21, 22, 21, 24, "w")
+	# Planks stacked at the back, their sawn ends towards us.
+	for y in range(19, 25):
+		fill(img, 23, y, 28, y, "p" if (y - 19) % 2 == 0 else "P")
+		px(img, 23, y, "Z" if (y - 19) % 2 == 0 else "p")
+	# Posts and beam.
+	for x0 in [13, 29]:
+		fill(img, x0, 12, x0 + 1, 24, "W")
+		fill(img, x0 + 1, 12, x0 + 1, 24, "w")
+	fill(img, 13, 12, 31, 12, "w")
+	# The gable end on the right, in shade: board walls up to the ridge.
+	var side = _shade(PAL["W"])
+	var side_gap = _shade(PAL["w"])
+	for y in range(5, 25):
+		var x_from = 31 if y >= 12 else 29 + (y - 4) / 3 + 1
+		var x_to = 35 if y >= 12 else 29 + (y - 4) / 3 + int((y - 4) * 0.6)
+		for x in range(x_from, x_to + 1):
+			img.set_pixel(x, y, side_gap if x % 3 == 0 else side)
+	for x in range(31, 36):
+		img.set_pixel(x, 12, _shade(img.get_pixel(x, 12)))
+	# Shingle roof, lit along the ridge, darker at the eave.
+	for y in range(4, 12):
+		var x0 = 15 - (y - 4)
+		var x1 = 29 + (y - 4) / 3
+		for x in range(x0, x1 + 1):
+			var ch = "b" if (y % 2 == 1 and (x + y / 2) % 3 == 0) else "w"
+			if y == 4 or x == x0:
+				ch = "W"
+			elif x == x1:
+				ch = "b"
+			px(img, x, y, ch)
+	for x in range(8, 32):
+		img.set_pixel(x, 11, _shade(PAL["b"]))
+		img.set_pixel(x, 10, img.get_pixel(x, 10).lerp(_shade(img.get_pixel(x, 10)), 0.6))
+	# Stone footing along the front of the barn.
+	for x in range(13, 36):
+		px(img, x, 25, ["s", "S", "s", "d"][x % 4])
+	# The water wheel: rim, eight spokes and paddles, turning a little each frame.
+	var c = Vector2(8.5, 19.5)
+	var turn = frame * PI / 16.0
+	for y in range(12, 28):
+		for x in range(1, 17):
+			var v = Vector2(x + 0.5, y + 0.5) - c
+			var r = v.length()
+			if r > 7.2:
+				continue
+			var near = 99.0   # distance from the nearest spoke's centre line
+			for k in 8:
+				var dir = Vector2.from_angle(turn + k * PI / 4.0)
+				if v.dot(dir) > 0.0:
+					near = minf(near, absf(v.cross(dir)))
+			if r <= 1.5:
+				px(img, x, y, "b")
+			elif r >= 5.0 and r <= 6.1:
+				px(img, x, y, "w" if v.y > 0 else "W")
+			elif r > 6.1 and near < 1.1:
+				px(img, x, y, "b" if v.y > 0 else "w")   # paddle
+			elif r < 5.0 and near < 0.6:
+				px(img, x, y, "W" if v.y < 0 else "w")   # spoke
+			elif r < 5.0:
+				img.set_pixel(x, y, Color("2e3a26"))      # the shady mill-race wall behind
+	px(img, 8, 19, "M")                 # axle
+	# The mill stream, running in front of the wheel's foot.
+	for y in range(24, 28):
+		for x in range(0, 19):
+			if y == 24 and (x < 2 or x > 15):
+				continue
+			var ch = "j"
+			if (x + frame + y * 2) % 5 == 0:
+				ch = "J"
+			px(img, x, y, ch)
+	for x in [5, 9, 12]:   # foam where the paddles dip
+		px(img, x + frame % 2, 24, "i")
+	soft_outline(img)
 	return img
 
 
@@ -1565,8 +1632,8 @@ func _ground_building(img: Image, soft := false) -> void:
 			for xx in range(x - 2, x + 3):
 				if xx >= 0 and xx < w and img.get_pixel(xx, yy) == PAL["T"]:
 					in_shed = true
-		if in_shed:
-			continue
+		if in_shed or img.get_pixel(x, base - 1) in [PAL["j"], PAL["J"]]:
+			continue   # nor in the water
 		px(img, x - 1, base, "g")
 		px(img, x - 1, base - 1, "G")
 		px(img, x, base, "G")
