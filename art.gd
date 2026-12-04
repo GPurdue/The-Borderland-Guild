@@ -805,19 +805,18 @@ func _forester() -> Image:
 		var x1 = 18 + (y - 5) / 3
 		for x in range(x0, x1 + 1):
 			var ch = "b" if (y % 2 == 0 and (x + y / 2) % 3 == 0) else "w"
-			var moss = y == 5 or (_hash(x / 3, y / 2 + 11) % 5 < 2 and _hash(x, y) % 3 != 0)
-			if moss:
-				ch = "G"
-				if y == 5 or (_hash(x, y * 3) % 4 == 0):
-					ch = "l"
-			if x == x0 and not moss:
+			if x == x0:
 				ch = "W"
 			px(img, x, y, ch)
+	# A few soft clumps of moss on the shingles.
+	for c in [[9, 5, "l"], [10, 5, "l"], [9, 6, "G"], [10, 6, "G"], [11, 6, "l"], [10, 7, "g"],
+			[15, 8, "l"], [16, 8, "G"], [15, 9, "G"], [16, 9, "G"], [17, 9, "l"], [16, 10, "g"],
+			[5, 10, "l"], [6, 10, "G"], [4, 11, "G"], [5, 11, "G"], [6, 11, "g"]]:
+		px(img, c[0], c[1], c[2])
 	for x in range(0, 21):   # thick eave, moss hanging over it
 		px(img, x, 13, "b")
-		if x % 4 == 1:
+		if x % 7 == 3:
 			px(img, x, 13, "G")
-			px(img, x, 14, "g")
 	# Footing, half hidden in the grass.
 	for x in range(2, 20):
 		px(img, x, 23, ["s", "G", "s", "l", "G"][x % 5])
