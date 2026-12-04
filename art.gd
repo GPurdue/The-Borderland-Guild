@@ -928,7 +928,7 @@ func _smokehouse() -> Image:
 # An open timber barn by a mill stream: the water wheel drives the saw inside, and the
 # planks it cuts are stacked at the back. `frame` turns the wheel (0-3, one spoke-gap).
 func _sawmill(frame: int) -> Image:
-	var img = Image.create(38, 28, false, Image.FORMAT_RGBA8)
+	var img = Image.create(38, 27, false, Image.FORMAT_RGBA8)
 	# Inside the barn: dark, darkest under the roof.
 	fill(img, 14, 12, 29, 24, "T")
 	var deep = _shade(PAL["T"])
@@ -938,18 +938,18 @@ func _sawmill(frame: int) -> Image:
 			img.set_pixel(x, 13 + i, shades[i])
 	# The saw bench, its round blade standing up through the table.
 	for y in range(16, 22):
-		for x in range(15, 22):
-			var d = Vector2(x + 0.5 - 18.5, y + 0.5 - 19.5).length()
+		for x in range(17, 23):
+			var d = Vector2(x + 0.5 - 20.0, y + 0.5 - 19.5).length()
 			if d <= 2.6:
 				px(img, x, y, "M" if d > 1.8 else "m")
-	fill(img, 15, 20, 22, 20, "W")
-	fill(img, 15, 21, 22, 21, "w")
-	fill(img, 16, 22, 16, 24, "w")
-	fill(img, 21, 22, 21, 24, "w")
+	fill(img, 17, 20, 23, 20, "W")
+	fill(img, 17, 21, 23, 21, "w")
+	fill(img, 18, 22, 18, 24, "w")
+	fill(img, 22, 22, 22, 24, "w")
 	# Planks stacked at the back, their sawn ends towards us.
 	for y in range(19, 25):
-		fill(img, 23, y, 28, y, "p" if (y - 19) % 2 == 0 else "P")
-		px(img, 23, y, "Z" if (y - 19) % 2 == 0 else "p")
+		fill(img, 24, y, 28, y, "p" if (y - 19) % 2 == 0 else "P")
+		px(img, 24, y, "Z" if (y - 19) % 2 == 0 else "p")
 	# Posts and beam.
 	for x0 in [13, 29]:
 		fill(img, x0, 12, x0 + 1, 24, "W")
@@ -983,13 +983,13 @@ func _sawmill(frame: int) -> Image:
 	for x in range(13, 36):
 		px(img, x, 25, ["s", "S", "s", "d"][x % 4])
 	# The water wheel: rim, eight spokes and paddles, turning a little each frame.
-	var c = Vector2(8.5, 19.5)
+	var c = Vector2(9.5, 17.5)
 	var turn = frame * PI / 16.0
-	for y in range(12, 28):
-		for x in range(1, 17):
+	for y in range(9, 27):
+		for x in range(1, 19):
 			var v = Vector2(x + 0.5, y + 0.5) - c
 			var r = v.length()
-			if r > 7.2:
+			if r > 8.2:
 				continue
 			var near = 99.0   # distance from the nearest spoke's centre line
 			for k in 8:
@@ -998,26 +998,20 @@ func _sawmill(frame: int) -> Image:
 					near = minf(near, absf(v.cross(dir)))
 			if r <= 1.5:
 				px(img, x, y, "b")
-			elif r >= 5.0 and r <= 6.1:
+			elif r >= 6.0 and r <= 7.1:
 				px(img, x, y, "w" if v.y > 0 else "W")
-			elif r > 6.1 and near < 1.1:
+			elif r > 7.1 and near < 1.1:
 				px(img, x, y, "b" if v.y > 0 else "w")   # paddle
-			elif r < 5.0 and near < 0.6:
+			elif r < 6.0 and near < 0.6:
 				px(img, x, y, "W" if v.y < 0 else "w")   # spoke
-			elif r < 5.0:
+			elif r < 6.0:
 				img.set_pixel(x, y, Color("2e3a26"))      # the shady mill-race wall behind
-	px(img, 8, 19, "M")                 # axle
+	px(img, 9, 17, "M")                 # axle
 	# The mill stream, running in front of the wheel's foot.
-	for y in range(24, 28):
-		for x in range(0, 19):
-			if y == 24 and (x < 2 or x > 15):
-				continue
-			var ch = "j"
-			if (x + frame + y * 2) % 5 == 0:
-				ch = "J"
-			px(img, x, y, ch)
-	for x in [5, 9, 12]:   # foam where the paddles dip
-		px(img, x + frame % 2, 24, "i")
+	for x in range(0, 20):
+		px(img, x, 25, "J" if (x + frame) % 5 == 0 else "j")
+	for x in [6, 10, 13]:   # foam where the paddles dip
+		px(img, x + frame % 2, 25, "i")
 	soft_outline(img)
 	return img
 
