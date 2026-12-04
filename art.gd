@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["woodcutter", "farm"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["woodcutter", "farm", "forester"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -556,7 +556,7 @@ func build() -> void:
 	_add("arrow", grid(["....y..", "....yy.", "yyyyyyy", "....yy.", "....y.."]))
 	_add("hq", _hq())
 	_add("woodcutter", _woodcutter())
-	_add("forester", _house("e", "E", "t", false, func(img): blit(img, grid(FENCED_SPROUT), 17, 16)))
+	_add("forester", _forester())
 	_add("sawmill", _sawmill())
 	_add("fisher", _house("s", "S", "d", false, func(img): blit(img, imgs["fish"], 15, 16)))
 	_add("hunter", _house("G", "l", "g", false, func(img): blit(img, imgs["meat"], 16, 14)))
@@ -766,6 +766,99 @@ func _farmhouse() -> Image:
 	blit(out, img, 0, 2)
 	soft_outline(out)
 	return out
+
+
+# The forester's cabin: a little mossy log hut with a stone chimney, tucked in front of
+# a leafy tree.
+func _forester() -> Image:
+	var img = Image.create(28, 25, false, Image.FORMAT_RGBA8)
+	# Stone chimney.
+	fill(img, 15, 1, 16, 7, "s")
+	px(img, 15, 1, "S"); px(img, 16, 3, "d"); px(img, 15, 5, "d")
+	# Log walls: round logs with seams, cut ends poking out at the corners.
+	for y in range(14, 23):
+		var seam = (y - 14) % 2 == 1
+		fill(img, 3, y, 18, y, "w" if seam else "W")
+		if not seam:
+			px(img, 2, y, "p"); px(img, 19, y, "P")
+	for x in range(2, 20):   # the roof shades the top logs
+		img.set_pixel(x, 14, _shade(img.get_pixel(x, 14)))
+	# Moss creeping up from the ground.
+	for c in [[3, 22, "G"], [4, 22, "G"], [3, 21, "l"], [5, 22, "l"], [17, 22, "G"], [18, 22, "G"], [18, 21, "l"], [12, 22, "G"]]:
+		px(img, c[0], c[1], c[2])
+	# Rounded plank door in a dark frame.
+	fill(img, 5, 17, 10, 22, "T")
+	fill(img, 6, 16, 9, 16, "T")
+	fill(img, 6, 17, 9, 22, "w")
+	fill(img, 7, 18, 7, 22, "b")
+	fill(img, 6, 17, 6, 17, "T"); fill(img, 9, 17, 9, 17, "T")
+	px(img, 7, 17, "W"); px(img, 6, 18, "W")
+	px(img, 9, 20, "y")
+	# Window with a flower box.
+	fill(img, 12, 16, 15, 18, "w")
+	fill(img, 13, 17, 14, 17, "o")
+	fill(img, 12, 20, 15, 20, "b")
+	px(img, 12, 19, "f"); px(img, 13, 19, "l"); px(img, 14, 19, "y"); px(img, 15, 19, "l")
+	# Roof of wooden shingles, thick with moss, the left end sloping down.
+	for y in range(5, 14):
+		var x0 = 8 - (y - 5)
+		var x1 = 18 + (y - 5) / 3
+		for x in range(x0, x1 + 1):
+			var ch = "b" if (y % 2 == 0 and (x + y / 2) % 3 == 0) else "w"
+			var moss = y == 5 or (_hash(x / 3, y / 2 + 11) % 5 < 2 and _hash(x, y) % 3 != 0)
+			if moss:
+				ch = "G"
+				if y == 5 or (_hash(x, y * 3) % 4 == 0):
+					ch = "l"
+			if x == x0 and not moss:
+				ch = "W"
+			px(img, x, y, ch)
+	for x in range(0, 21):   # thick eave, moss hanging over it
+		px(img, x, 13, "b")
+		if x % 4 == 1:
+			px(img, x, 13, "G")
+			px(img, x, 14, "g")
+	# Footing, half hidden in the grass.
+	for x in range(2, 20):
+		px(img, x, 23, ["s", "G", "s", "l", "G"][x % 5])
+	# The tree stands behind, on the right, its crown above the roof.
+	# (Shifted right a little so the cabin, not the tree, sits over the building's spot.)
+	var out = Image.create(32, 29, false, Image.FORMAT_RGBA8)
+	_trunk(out, 24.5, 12, 26, 2, BARK)
+	_crown(out, [[24, 7, 6.0], [18.5, 10, 4.0], [27.5, 10, 2.5], [23, 13, 4.5], [27.5, 5, 3.0]], FOLIAGE.oak)
+	blit(out, img, 2, 4)
+	soft_outline(out)
+	return out
+
+
+# Leafy clumps drawn straight onto a building, without the dark outline trees get.
+func _crown(img: Image, blobs: Array, pal: Array) -> void:
+	var bottom = 0.0
+	var left = 99.0
+	var right = 0.0
+	for bl in blobs:
+		bottom = maxf(bottom, bl[1] + bl[2])
+		left = minf(left, bl[0] - bl[2])
+		right = maxf(right, bl[0] + bl[2])
+	var cx = (left + right) / 2.0
+	for y in range(0, int(bottom) + 1):
+		for x in range(int(left), int(right) + 1):
+			var inside = -1
+			for i in blobs.size():
+				var bl = blobs[i]
+				if Vector2(x + 0.5 - bl[0], y + 0.5 - bl[1]).length() <= bl[2]:
+					inside = i
+			if inside < 0 or x < 0 or x >= img.get_width():
+				continue
+			var bl = blobs[inside]
+			var lx = x + 0.5 - bl[0]
+			var ly = y + 0.5 - bl[1]
+			var t = -(x + 0.5 - cx) / ((right - left) / 2.0) * 0.55 - (y + 0.5 - bottom / 2.0) / (bottom / 2.0) * 0.7
+			t += (_hash(x * 5, y * 7) % 9 - 4) * 0.06
+			var c = 3 if t > 0.55 else (2 if t > -0.05 else (1 if t > -0.55 else 0))
+			if Vector2(lx, ly).length() > bl[2] - 1.3 and lx + ly > 0.5:
+				c = maxi(c - 1, 0)
+			img.set_pixel(x, y, pal[c])
 
 
 # An open-fronted woodshed: slate roof on timber posts, logs stacked inside, a chopping
