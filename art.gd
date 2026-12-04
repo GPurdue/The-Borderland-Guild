@@ -825,10 +825,13 @@ func _forester() -> Image:
 			[15, 8, "l"], [16, 8, "G"], [15, 9, "G"], [16, 9, "G"], [17, 9, "l"], [16, 10, "g"],
 			[5, 10, "l"], [6, 10, "G"], [4, 11, "G"], [5, 11, "G"], [6, 11, "g"]]:
 		px(img, c[0], c[1], c[2])
-	for x in range(0, 21):   # thick eave, moss hanging over it
-		px(img, x, 13, "b")
+	for x in range(0, 21):   # thick eave in shadow, darker than the logs below it
+		img.set_pixel(x, 13, _shade(PAL["b"]))
+		var above = img.get_pixel(x, 12)
+		if above.a > 0.0 and above != PAL["G"] and above != PAL["l"] and above != PAL["g"]:
+			img.set_pixel(x, 12, above.lerp(_shade(above), 0.6))
 		if x % 7 == 3:
-			px(img, x, 13, "G")
+			px(img, x, 13, "g")
 	# Footing, half hidden in the grass.
 	for x in range(2, 26):
 		px(img, x, 23, ["s", "G", "s", "l", "G"][x % 5])
