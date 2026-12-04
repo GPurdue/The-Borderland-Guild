@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["woodcutter", "farm", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -1015,61 +1015,83 @@ func _sawmill(frame: int) -> Image:
 	soft_outline(img)
 	return img
 
-
+# The HQ: a quiet grey castle, two corner towers and a gatehouse in front of a taller
+# keep. Weathered stone with no hard outlines; its flag is drawn by the game so it flaps.
+const HQ_FLAG_AT = Vector2(16.5, 2.0)   # foot of the flagpole on the keep, in art pixels
 func _hq() -> Image:
-	var img = Image.create(32, 35, false, Image.FORMAT_RGBA8)
-	# Stone keep with brick courses.
-	fill(img, 4, 12, 27, 33, "s")
-	for y in range(12, 34):
-		var course = (y - 12) / 3
-		if (y - 12) % 3 == 2:
-			for x in range(4, 28):
+	var img = Image.create(34, 33, false, Image.FORMAT_RGBA8)
+	# The keep, set back and a little in shadow.
+	_stones(img, 11, 4, 22, 16, 0.45)
+	_merlons(img, 11, 22, 2, 0.45)
+	for x in [14, 19]:
+		_slit(img, x, 8)
+	# The curtain wall and gatehouse.
+	_stones(img, 7, 14, 26, 31, 0.0)
+	_merlons(img, 7, 26, 12, 0.0)
+	# Corner towers, lit from the left.
+	for x0 in [1, 25]:
+		_stones(img, x0, 8, x0 + 7, 31, 0.0)
+		_merlons(img, x0, x0 + 7, 6, 0.0)
+		for y in range(6, 32):
+			var l = img.get_pixel(x0, y)
+			if l.a > 0.0:
+				img.set_pixel(x0, y, l.lerp(PAL["S"], 0.35))
+			var r = img.get_pixel(x0 + 7, y)
+			if r.a > 0.0:
+				img.set_pixel(x0 + 7, y, _shade(r))
+		_slit(img, x0 + 3, 13)
+		_slit(img, x0 + 3, 22)
+	# Shadow where the towers stand forward of the wall.
+	for y in range(14, 32):
+		img.set_pixel(9, y, _shade(img.get_pixel(9, y)).lerp(img.get_pixel(9, y), 0.5))
+		img.set_pixel(24, y, _shade(img.get_pixel(24, y)))
+	# Arched wooden gate in a dressed-stone frame.
+	for y in range(21, 32):
+		for x in range(13, 21):
+			var dx = absf(x + 0.5 - 17.0)
+			var top = 21.0 + (0.0 if dx < 2.0 else (1.0 if dx < 3.0 else 2.0))
+			if y < top:
+				continue
+			var inner = dx < 3.0 and y >= top + 1.0
+			if not inner:
 				px(img, x, y, "d")
-		else:
-			for x in range(4, 28):
-				if (x + course * 2) % 5 == 0:
-					px(img, x, y, "d")
-				elif (y - 12) % 3 == 0 and (x + course * 2) % 5 == 1:
-					px(img, x, y, "S")
-	# Battlements.
-	for x in range(3, 29):
-		var m = (x - 3) % 5
-		if m < 3:
-			fill(img, x, 8, x, 11, "s")
-			if m == 0:
-				fill(img, x, 8, x, 11, "S")
-		else:
-			px(img, x, 11, "s")
-	for x in range(3, 29):
-		px(img, x, 11, "S")
-	# Flag on the roof.
-	fill(img, 15, 1, 15, 8, "w")
-	outline(img)
-	fill(img, 16, 1, 21, 3, "f")
-	fill(img, 16, 3, 21, 3, "F")
-	px(img, 18, 2, "y")
-	# Banner, gate and arrow slits.
-	fill(img, 13, 13, 18, 21, "f")
-	fill(img, 13, 13, 18, 13, "F")
-	fill(img, 14, 22, 17, 22, "f")   # swallowtail point
-	fill(img, 15, 23, 16, 23, "F")
-	fill(img, 15, 15, 16, 18, "y")
-	px(img, 14, 16, "y")
-	px(img, 17, 16, "y")
-	fill(img, 12, 25, 19, 33, "k")
-	fill(img, 13, 26, 18, 33, "w")
-	fill(img, 14, 25, 17, 25, "k")
-	for y in range(26, 34):
-		px(img, 15, y, "b")
-	px(img, 13, 26, "k")
-	px(img, 18, 26, "k")
-	px(img, 17, 30, "y")
-	for x in [7, 23]:
-		fill(img, x - 1, 15, x + 1, 20, "k")
-		fill(img, x, 16, x, 19, "o")
+			else:
+				px(img, x, y, "b" if int(x) % 2 == 0 else "w")
+	px(img, 18, 27, "y")
+	soft_outline(img)
 	return img
 
 
+# Weathered stone: mostly one grey, with a few lighter and darker stones, never a grid.
+func _stones(img: Image, x0: int, y0: int, x1: int, y1: int, dim: float) -> void:
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var h = _hash(x * 7 + 3, y * 13 + 1) % 23
+			var c = PAL["s"]
+			if h == 0 or h == 1:
+				c = c.lerp(PAL["S"], 0.6)
+			elif h == 2 or h == 3:
+				c = c.lerp(PAL["d"], 0.6)
+			elif (y % 4 == 0 and (x + y / 4 * 3) % 6 == 0):
+				c = c.lerp(PAL["d"], 0.35)   # the odd mortar line
+			img.set_pixel(x, y, c.lerp(_shade(c), dim))
+
+
+# A row of battlements along the top of a wall or tower (2 up, 2 wide, 1 apart), with
+# the walkway's lip lit and a soft shadow under it.
+func _merlons(img: Image, x0: int, x1: int, top: int, dim: float) -> void:
+	_stones(img, x0, top + 2, x1, top + 3, dim)
+	for x in range(x0, x1 + 1):
+		if (x - x0) % 3 != 2 or x == x1:
+			_stones(img, x, top, x, top + 1, dim)
+		img.set_pixel(x, top + 2, img.get_pixel(x, top + 2).lerp(PAL["S"], 0.3))
+		img.set_pixel(x, top + 3, img.get_pixel(x, top + 3).lerp(_shade(img.get_pixel(x, top + 3)), 0.6))
+
+
+# An arrow slit: a short dark gap.
+func _slit(img: Image, x: int, y: int) -> void:
+	img.set_pixel(x, y, Color("2e2f38"))
+	img.set_pixel(x, y + 1, Color("2e2f38"))
 func _bakery() -> Image:
 	var img = Image.create(25, 23, false, Image.FORMAT_RGBA8)
 	fill(img, 5, 2, 7, 8, "s")      # oven chimney

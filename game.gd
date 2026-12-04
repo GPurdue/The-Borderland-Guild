@@ -2426,6 +2426,12 @@ func _draw_building(b: Dictionary) -> void:
 			_spr("sawmill_turn%d" % (int(anim_t * 6.0) % 4 if b.status == "working" else 0), foot)
 			return
 		_spr(b.type, foot)
+		if b.hq:   # the castle's flag flaps like the road flags, from the keep's walkway
+			var t: Texture2D = art.tex["hq"]
+			var top_left = ((foot - Vector2(t.get_width() * PIX / 2.0, t.get_height() * PIX)) / PIX).round() * PIX
+			var pole = top_left + Vector2(floorf(art.HQ_FLAG_AT.x), art.HQ_FLAG_AT.y + 2.0) * PIX
+			var frame = int(anim_t * 2.5 + b.pos.x * 0.7) % 2
+			draw_texture_rect(art.tex["flag%d" % frame], Rect2(pole - Vector2(0, 9 * PIX), Vector2(14, 20)), false)
 		if b.type == "mill":
 			var frame = int(anim_t * 6.0) % 4 if b.status == "working" else 0
 			_spr("mill_sails%d" % frame, foot)
