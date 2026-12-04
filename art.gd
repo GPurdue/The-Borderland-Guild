@@ -435,7 +435,7 @@ func build() -> void:
 	_add("tree_pine2", _conifer(13, 20, 4, FOLIAGE.spruce, 3))
 	_add("tree_pine3", _conifer(11, 18, 3, FOLIAGE.larch, 3))
 	_add("tree_pine4", _column(7, 22, FOLIAGE.cypress, 3))
-	_add("tree_round1", _broadleaf(16, 17, [[6, 6, 4.5], [11, 5, 4.5], [8.5, 8, 5.5], [4, 9, 3.5], [13, 9, 3.5]], FOLIAGE.oak, false))
+	_add("tree_round1", _broadleaf(16, 17, OAK_BLOBS, FOLIAGE.oak, false))
 	_add("tree_round2", _broadleaf(11, 18, [[5.5, 5, 4.0], [3.8, 8.5, 3.3], [7.2, 8.5, 3.3], [5.5, 11, 3.0]], FOLIAGE.birch, false))
 	_add("tree_round3", _broadleaf(14, 16, [[7, 6, 5.5], [3.8, 8.5, 3.5], [10.2, 8.5, 3.5]], FOLIAGE.beech, false))
 	_add("tree_round4", _broadleaf(15, 16, [[5, 5, 4.0], [10, 6, 4.5], [7.5, 9, 5.0]], FOLIAGE.lime, false))
@@ -821,44 +821,13 @@ func _forester() -> Image:
 	# Footing, half hidden in the grass.
 	for x in range(2, 20):
 		px(img, x, 23, ["s", "G", "s", "l", "G"][x % 5])
-	# The tree stands behind, on the right, its crown above the roof.
-	# (Shifted right a little so the cabin, not the tree, sits over the building's spot.)
+	# An oak from the woods stands behind, on the right, its crown above the roof
+	# (the same tree as on the map, drawn without its dark outline).
 	var out = Image.create(32, 29, false, Image.FORMAT_RGBA8)
-	_trunk(out, 24.5, 12, 26, 2, BARK)
-	_crown(out, [[24, 7, 6.0], [18.5, 10, 4.0], [27.5, 10, 2.5], [23, 13, 4.5], [27.5, 5, 3.0]], FOLIAGE.oak)
+	blit(out, _broadleaf(16, 17, OAK_BLOBS, FOLIAGE.oak, false, false), 13, 2)
 	blit(out, img, 2, 4)
 	soft_outline(out)
 	return out
-
-
-# Leafy clumps drawn straight onto a building, without the dark outline trees get.
-func _crown(img: Image, blobs: Array, pal: Array) -> void:
-	var bottom = 0.0
-	var left = 99.0
-	var right = 0.0
-	for bl in blobs:
-		bottom = maxf(bottom, bl[1] + bl[2])
-		left = minf(left, bl[0] - bl[2])
-		right = maxf(right, bl[0] + bl[2])
-	var cx = (left + right) / 2.0
-	for y in range(0, int(bottom) + 1):
-		for x in range(int(left), int(right) + 1):
-			var inside = -1
-			for i in blobs.size():
-				var bl = blobs[i]
-				if Vector2(x + 0.5 - bl[0], y + 0.5 - bl[1]).length() <= bl[2]:
-					inside = i
-			if inside < 0 or x < 0 or x >= img.get_width():
-				continue
-			var bl = blobs[inside]
-			var lx = x + 0.5 - bl[0]
-			var ly = y + 0.5 - bl[1]
-			var t = -(x + 0.5 - cx) / ((right - left) / 2.0) * 0.55 - (y + 0.5 - bottom / 2.0) / (bottom / 2.0) * 0.7
-			t += (_hash(x * 5, y * 7) % 9 - 4) * 0.06
-			var c = 3 if t > 0.55 else (2 if t > -0.05 else (1 if t > -0.55 else 0))
-			if Vector2(lx, ly).length() > bl[2] - 1.3 and lx + ly > 0.5:
-				c = maxi(c - 1, 0)
-			img.set_pixel(x, y, pal[c])
 
 
 # An open-fronted woodshed: slate roof on timber posts, logs stacked inside, a chopping
@@ -1419,6 +1388,7 @@ const FOLIAGE = {
 	"lime": [Color("234d28"), Color("336e35"), Color("4e9447"), Color("74b862")],
 }
 const BARK = Color("5b3a22")
+const OAK_BLOBS = [[6, 6, 4.5], [11, 5, 4.5], [8.5, 8, 5.5], [4, 9, 3.5], [13, 9, 3.5]]
 const BIRCH_BARK = Color("e6e1d3")
 
 
@@ -1468,7 +1438,7 @@ func _column(w: int, h: int, pal: Array, trunk_h: int) -> Image:
 
 # A round-crowned tree: overlapping leaf clumps (circles: [x, y, radius] in crown pixels),
 # lit from the top left, each clump darker on its lower right so the crown looks lumpy.
-func _broadleaf(w: int, h: int, blobs: Array, pal: Array, birch: bool) -> Image:
+func _broadleaf(w: int, h: int, blobs: Array, pal: Array, birch: bool, outlined := true) -> Image:
 	var img = Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
 	var cx = (w + 2) / 2.0
 	var crown_bottom = 0.0
@@ -1498,7 +1468,8 @@ func _broadleaf(w: int, h: int, blobs: Array, pal: Array, birch: bool) -> Image:
 			if Vector2(lx, ly).length() > bl[2] - 1.3 and lx + ly > 0.5:
 				c = maxi(c - 1, 0)
 			img.set_pixel(x, y, pal[c])
-	outline(img)
+	if outlined:
+		outline(img)
 	return img
 
 

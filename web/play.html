@@ -50,7 +50,7 @@ h1{font:700 clamp(32px,8vw,44px)/1.05 "Alegreya SC",Georgia,serif;letter-spacing
   // from those files, decoded (and for the engine, unzipped) in the browser.
   const FILES = {
     'index.wasm': { src: 'index.wasm.gz.txt', size: 10663500, type: 'application/wasm', main: true },
-    'index.pck': { src: 'index.pck.txt', size: 554220, hash: 'f7b5a9263c', type: 'application/octet-stream' }
+    'index.pck': { src: 'index.pck.txt', size: 553132, hash: '441e9f64f4', type: 'application/octet-stream' }
   };
   const fill = document.getElementById('fill');
   const note = document.getElementById('note');
@@ -113,7 +113,7 @@ h1{font:700 clamp(32px,8vw,44px)/1.05 "Alegreya SC",Georgia,serif;letter-spacing
     const config = {
       args: [], canvasResizePolicy: 2, ensureCrossOriginIsolationHeaders: false,
       executable: 'index', experimentalVK: false,
-      fileSizes: { 'index.pck': 415664, 'index.wasm': 35376909 },
+      fileSizes: { 'index.pck': 414848, 'index.wasm': 35376909 },
       focusCanvas: true, gdextensionLibs: []
     };
     const missing = Engine.getMissingFeatures({ threads: false });
