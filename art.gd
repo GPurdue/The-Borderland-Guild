@@ -719,9 +719,11 @@ func _farmhouse() -> Image:
 	for x in [4, 13, 21]:
 		fill(img, x, 11, x, 18, "w")
 	px(img, 4, 11, "W"); px(img, 13, 11, "W")
-	fill(img, 4, 18, 21, 18, "d")          # stone footing
-	for x in range(5, 21, 3):
-		px(img, x, 18, "s")
+	# Stone footing, half hidden in the grass.
+	for x in range(4, 22):
+		px(img, x, 18, ["s", "S", "s", "G", "s", "l", "G"][x % 7])
+	for x in [6, 11, 17]:
+		px(img, x, 17, "G")
 	for x in range(4, 22):                 # the thatch shades the top of the wall
 		img.set_pixel(x, 11, _shade(img.get_pixel(x, 11)))
 	# Door, plank by plank.
@@ -1473,7 +1475,7 @@ func _ground_building(img: Image, soft := false) -> void:
 			x1 = x
 	for x in range(x0, x1 + 1):
 		if soft:   # a soft shadow on the grass, not a black line
-			img.set_pixel(x, base, _shade(img.get_pixel(x, base - 1)).lerp(PAL["g"], 0.55))
+			img.set_pixel(x, base, PAL["G"].lerp(PAL["g"], 0.45).lerp(_shade(img.get_pixel(x, base - 1)), 0.15))
 		else:
 			px(img, x, base, "k")
 	var span = x1 - x0
