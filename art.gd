@@ -698,56 +698,53 @@ func _house(r: String, rl: String, rd: String, chimney: bool, extra: Callable) -
 # An open-fronted woodshed: slate roof on timber posts, logs stacked inside, a chopping
 # stump with the axe in it, and a bit of fence either side.
 func _woodcutter() -> Image:
-	var img = Image.create(29, 23, false, Image.FORMAT_RGBA8)
+	var img = Image.create(23, 19, false, Image.FORMAT_RGBA8)
 	# Fences first, so the shed overlaps them.
-	for fx in [1, 4, 24, 27]:
-		fill(img, fx, 14, fx, 21, "W")
-		px(img, fx, 14, "P")
-	for ry in [16, 19]:
-		fill(img, 1, ry, 5, ry, "W")
-		fill(img, 23, ry, 27, ry, "W")
-		fill(img, 1, ry + 1, 5, ry + 1, "w")
-		fill(img, 23, ry + 1, 27, ry + 1, "w")
+	for fx in [0, 22]:
+		fill(img, fx, 12, fx, 17, "W")
+		px(img, fx, 12, "P")
+	for ry in [13, 16]:
+		fill(img, 0, ry, 3, ry, "W")
+		fill(img, 19, ry, 22, ry, "W")
 	# Dark inside of the shed.
-	fill(img, 7, 9, 21, 21, "T")
-	fill(img, 7, 9, 21, 10, "k")
+	fill(img, 6, 7, 16, 17, "T")
+	fill(img, 6, 7, 16, 7, "k")
 	# Logs stacked on the left, their round cut ends showing rings.
-	for c in [[7, 17], [12, 17], [10, 12]]:
-		fill(img, c[0] + 1, c[1], c[0] + 3, c[1] + 4, "P")
-		fill(img, c[0], c[1] + 1, c[0] + 4, c[1] + 3, "P")
-		fill(img, c[0] + 1, c[1] + 1, c[0] + 3, c[1] + 3, "p")
+	for c in [[6, 14], [10, 14], [8, 10]]:
+		fill(img, c[0] + 1, c[1], c[0] + 2, c[1] + 3, "P")
+		fill(img, c[0], c[1] + 1, c[0] + 3, c[1] + 2, "P")
+		fill(img, c[0] + 1, c[1] + 1, c[0] + 2, c[1] + 2, "p")
 		px(img, c[0] + 2, c[1] + 2, "P")
 	# The chopping stump, and the axe bitten into it with its handle up.
-	fill(img, 17, 18, 21, 21, "w")
-	fill(img, 18, 18, 20, 21, "W")
-	fill(img, 17, 17, 21, 17, "p")
-	px(img, 19, 17, "P")
-	fill(img, 16, 14, 18, 16, "m")
-	fill(img, 16, 16, 18, 16, "M")
-	px(img, 16, 14, "M")
-	for q in [[19, 15], [20, 14], [21, 13]]:
-		px(img, q[0], q[1], "W")
-	# Posts with braces up to the beam.
-	for x0 in [5, 22]:
-		fill(img, x0, 8, x0 + 1, 21, "W")
-		fill(img, x0 + 1, 8, x0 + 1, 21, "w")
-	for q in [[7, 10], [8, 9], [21, 10], [20, 9]]:
-		px(img, q[0], q[1], "W")
-	fill(img, 4, 8, 24, 8, "w")
+	fill(img, 14, 15, 16, 17, "w")
+	px(img, 15, 16, "W")
+	px(img, 15, 17, "W")
+	fill(img, 14, 14, 16, 14, "p")
+	fill(img, 13, 12, 14, 13, "m")
+	px(img, 14, 13, "M")
+	px(img, 15, 12, "W")
+	px(img, 16, 11, "W")
+	# Posts, braces and the beam.
+	for x0 in [4, 17]:
+		fill(img, x0, 6, x0 + 1, 17, "W")
+		fill(img, x0 + 1, 6, x0 + 1, 17, "w")
+	px(img, 6, 8, "W")
+	px(img, 16, 8, "W")
+	fill(img, 3, 6, 19, 6, "w")
 	# Slate roof: courses of dark tiles, each row overhanging a little more.
-	for y in range(1, 8):
-		var x0 = 6 - (y - 1) / 2
-		var x1 = 22 + (y - 1) / 2
-		fill(img, x0, y, x1, y, "D")
+	for y in range(1, 6):
+		var x0 = 5 - (y - 1) / 2
+		var x1 = 17 + (y - 1) / 2
 		if y % 2 == 1:
 			fill(img, x0, y, x1, y, "A")
 		else:
+			fill(img, x0, y, x1, y, "D")
 			for x in range(x0, x1 + 1):
-				if (x + y * 2) % 5 == 0:
+				if (x + y * 2) % 4 == 0:
 					px(img, x, y, "A")
-				elif (x + y * 2) % 5 == 1:
+				elif (x + y * 2) % 4 == 1:
 					px(img, x, y, "s")
-	fill(img, 3, 7, 25, 7, "H")
+	fill(img, 3, 5, 19, 5, "H")
 	outline(img)
 	return img
 
