@@ -150,7 +150,7 @@ const FARM_FIELDS = 6
 const SOW_TIME = 5.0
 const FIELD_TIME = 40.0
 const HARVEST_TIME = 4.0
-const STATUS_SHOWN = ["no trees", "no room", "no rocks", "needs food", "no water", "no forest", "no ore", "needs tools"]
+const STATUS_SHOWN = ["store full", "no trees", "no room", "no rocks", "needs food", "no water", "no forest", "no ore", "needs tools"]
 const UI_DARK = Color("2a1d1a")
 const UI_WOOD = Color("5b3a22")
 const UI_WOOD_LIGHT = Color("7a5233")
@@ -1900,8 +1900,10 @@ func _tick_quarry(b: Dictionary, dt: float) -> void:
 	if rock == null:
 		b.status = "no rocks"
 		return
-	if buildings[hq_id].stock.get("stone", 0) >= STONE_STOCK:
-		b.status = "resting"   # plenty in store: leave the bread for the miners
+	# Plenty in store: leave the bread for the miners, unless the goal asks for stone.
+	var stone_goal = goal_idx < GOALS.size() and GOALS[goal_idx][1] == "stone"
+	if buildings[hq_id].stock.get("stone", 0) >= STONE_STOCK and not stone_goal:
+		b.status = "store full"
 		return
 	if not _fed(b, STONE_PER_BREAD):
 		return
