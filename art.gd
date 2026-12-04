@@ -783,6 +783,16 @@ func _forester() -> Image:
 			px(img, 2, y, "p"); px(img, 19, y, "P")
 	for x in range(2, 20):   # the roof shades the top logs
 		img.set_pixel(x, 14, _shade(img.get_pixel(x, 14)))
+	# The gable end on the right, in shade: logs under a triangle of logs up to the ridge.
+	var side_log = _shade(PAL["W"])
+	var side_seam = _shade(PAL["w"])
+	for y in range(6, 23):
+		var x_from = 20 if y >= 14 else 18 + (y - 5) / 3 + 1
+		var x_to = 25 if y >= 14 else 18 + (y - 5) / 3 + int((y - 5) * 0.7)
+		for x in range(x_from, x_to + 1):
+			img.set_pixel(x, y, side_seam if (y - 14) % 2 != 0 else side_log)
+	for x in range(20, 26):   # the eave shades the top of the end wall too
+		img.set_pixel(x, 14, _shade(img.get_pixel(x, 14)))
 	# Moss creeping up from the ground.
 	for c in [[3, 22, "G"], [4, 22, "G"], [3, 21, "l"], [5, 22, "l"], [17, 22, "G"], [18, 22, "G"], [18, 21, "l"], [12, 22, "G"]]:
 		px(img, c[0], c[1], c[2])
@@ -807,6 +817,8 @@ func _forester() -> Image:
 			var ch = "b" if (y % 2 == 0 and (x + y / 2) % 3 == 0) else "w"
 			if x == x0:
 				ch = "W"
+			elif x == x1:
+				ch = "b"   # the barge board along the gable
 			px(img, x, y, ch)
 	# A few soft clumps of moss on the shingles.
 	for c in [[9, 5, "l"], [10, 5, "l"], [9, 6, "G"], [10, 6, "G"], [11, 6, "l"], [10, 7, "g"],
@@ -818,13 +830,13 @@ func _forester() -> Image:
 		if x % 7 == 3:
 			px(img, x, 13, "G")
 	# Footing, half hidden in the grass.
-	for x in range(2, 20):
+	for x in range(2, 26):
 		px(img, x, 23, ["s", "G", "s", "l", "G"][x % 5])
 	# A tall fir from the woods grows right behind, on the right, rising over the roof
 	# (the same tree as on the map, drawn without its dark outline).
-	var out = Image.create(32, 29, false, Image.FORMAT_RGBA8)
-	blit(out, _conifer(11, 23, 5, FOLIAGE.fir, 3, false), 17, 2)
-	blit(out, img, 2, 4)
+	var out = Image.create(36, 29, false, Image.FORMAT_RGBA8)
+	blit(out, _conifer(11, 23, 5, FOLIAGE.fir, 3, false), 22, 2)
+	blit(out, img, 3, 4)
 	soft_outline(out)
 	return out
 
