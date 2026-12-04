@@ -3,6 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
+const SOFT_EDGED = ["woodcutter"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -567,7 +568,7 @@ func build() -> void:
 	_add("scaffold", _scaffold())
 	# Buildings stand square on the ground with grass at their feet.
 	for n in ["hq", "woodcutter", "forester", "sawmill", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker"]:
-		_ground_building(imgs[n])
+		_ground_building(imgs[n], n in SOFT_EDGED)
 		tex[n] = ImageTexture.create_from_image(imgs[n])
 	_add("shadow_s", _shadow(14, 5))
 	_add("shadow_xs", _shadow(9, 3))
@@ -714,9 +715,13 @@ func _woodcutter() -> Image:
 	var img = Image.create(24, 17, false, Image.FORMAT_RGBA8)
 	# Dark inside of the shed, with logs piled on the floor.
 	fill(img, 7, 6, 15, 15, "T")
-	fill(img, 7, 6, 15, 6, "k")
-	blit(img, grid(LOG), 7, 12)   # the same logs it sends out, on the floor
-	blit(img, grid(LOG), 8, 9)
+	fill(img, 7, 6, 15, 6, "T")
+	for x in range(7, 16):
+		img.set_pixel(x, 6, _shade(PAL["T"]))   # shadow under the beam
+	# The same logs it sends out: one on the floor, one stacked behind it.
+	var log_img = _soft_log()
+	blit(img, log_img, 8, 11)
+	blit(img, log_img, 7, 13)
 	# Posts, braces and the beam.
 	for x0 in [5, 16]:
 		fill(img, x0, 5, x0 + 1, 15, "W")
@@ -728,7 +733,11 @@ func _woodcutter() -> Image:
 	for y in range(1, 5):
 		var x0 = 6 - (y - 1) / 2
 		var x1 = 16 + (y - 1) / 2
-		if y % 2 == 1:
+		if y == 1:
+			fill(img, x0, y, x1, y, "D")   # the ridge catches the light
+			for x in range(x0 + 1, x1, 3):
+				px(img, x, y, "s")
+		elif y % 2 == 1:
 			fill(img, x0, y, x1, y, "A")
 		else:
 			fill(img, x0, y, x1, y, "D")
@@ -748,8 +757,41 @@ func _woodcutter() -> Image:
 	px(img, 20, 11, "W")
 	px(img, 21, 10, "W")
 	px(img, 22, 9, "W")
-	outline(img)
+	soft_outline(img)
 	return img
+
+
+# The log good with its edge in dark bark instead of black, for drawing inside a building.
+func _soft_log() -> Image:
+	var img = grid(LOG)
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y) == PAL["k"]:
+				img.set_pixel(x, y, PAL["W"] if y == 0 else PAL["b"])   # light catches the top
+	return img
+
+
+# A colour a good step darker and a little cooler: shading in place of a black outline.
+func _shade(c: Color) -> Color:
+	return Color(c.r * 0.62, c.g * 0.6, c.b * 0.68, c.a)
+
+
+# Like outline(), but each edge pixel is a darker shade of the colour beside it.
+func soft_outline(img: Image) -> void:
+	var w = img.get_width()
+	var h = img.get_height()
+	var add = {}
+	for y in h:
+		for x in w:
+			if img.get_pixel(x, y).a > 0.0:
+				continue
+			for d in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+				var n = Vector2i(x, y) + d
+				if n.x >= 0 and n.y >= 0 and n.x < w and n.y < h and img.get_pixel(n.x, n.y).a > 0.0:
+					add[Vector2i(x, y)] = _shade(img.get_pixel(n.x, n.y))
+					break
+	for p in add:
+		img.set_pixel(p.x, p.y, add[p])
 
 
 func _smokehouse() -> Image:
@@ -1349,7 +1391,7 @@ func _scaffold() -> Image:
 
 # Squares off a building's bottom corners (the outline rounds them) and grows grass clumps
 # along its foot, skipping the doorway.
-func _ground_building(img: Image) -> void:
+func _ground_building(img: Image, soft := false) -> void:
 	var w = img.get_width()
 	var base = -1
 	for y in range(img.get_height() - 1, -1, -1):
@@ -1369,9 +1411,12 @@ func _ground_building(img: Image) -> void:
 				x0 = x
 			x1 = x
 	for x in range(x0, x1 + 1):
-		px(img, x, base, "k")
+		if soft:   # a soft shadow on the grass, not a black line
+			img.set_pixel(x, base, _shade(img.get_pixel(x, base - 1)).lerp(PAL["g"], 0.55))
+		else:
+			px(img, x, base, "k")
 	var span = x1 - x0
-	for x in [x0, x0 + span / 4, x1 - span / 4, x1]:
+	for x in ([x0, x0 + span / 4] if soft else [x0, x0 + span / 4, x1 - span / 4, x1]):
 		var above = img.get_pixel(x, base - 2)
 		if x != x0 and x != x1 and (above == PAL["w"] or above == PAL["b"] or above == PAL["k"]):
 			continue   # doorway
