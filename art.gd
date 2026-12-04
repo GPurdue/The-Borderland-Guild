@@ -711,37 +711,22 @@ func _house(r: String, rl: String, rd: String, chimney: bool, extra: Callable) -
 # An open-fronted woodshed: slate roof on timber posts, logs stacked inside, a chopping
 # stump with the axe in it, and a bit of fence either side.
 func _woodcutter() -> Image:
-	var img = Image.create(19, 17, false, Image.FORMAT_RGBA8)
-	# Fences first, so the shed overlaps them.
-	for fx in [0, 18]:
-		fill(img, fx, 10, fx, 15, "W")
-		px(img, fx, 10, "P")
-	for ry in [11, 14]:
-		fill(img, 0, ry, 2, ry, "W")
-		fill(img, 16, ry, 18, ry, "W")
-	# Dark inside of the shed, with a pile of logs.
-	fill(img, 5, 6, 13, 15, "T")
-	fill(img, 5, 6, 13, 6, "k")
-	blit(img, grid(LOG_PILE), 5, 9)
-	# The chopping stump, and the axe bitten into it with its handle up.
-	fill(img, 11, 11, 13, 15, "w")
-	fill(img, 12, 12, 12, 15, "W")
-	fill(img, 11, 10, 13, 10, "p")
-	fill(img, 10, 8, 11, 9, "m")
-	px(img, 11, 9, "M")
-	px(img, 12, 8, "W")
-	px(img, 13, 7, "W")
+	var img = Image.create(24, 17, false, Image.FORMAT_RGBA8)
+	# Dark inside of the shed, with logs piled on the floor.
+	fill(img, 7, 6, 15, 15, "T")
+	fill(img, 7, 6, 15, 6, "k")
+	blit(img, grid(LOG_PILE), 8, 10)
 	# Posts, braces and the beam.
-	for x0 in [3, 14]:
+	for x0 in [5, 16]:
 		fill(img, x0, 5, x0 + 1, 15, "W")
 		fill(img, x0 + 1, 5, x0 + 1, 15, "w")
-	px(img, 5, 7, "W")
-	px(img, 13, 7, "W")
-	fill(img, 2, 5, 16, 5, "w")
+	px(img, 7, 7, "W")
+	px(img, 15, 7, "W")
+	fill(img, 4, 5, 18, 5, "w")
 	# Slate roof: courses of dark tiles, each row overhanging a little more.
 	for y in range(1, 5):
-		var x0 = 4 - (y - 1) / 2
-		var x1 = 14 + (y - 1) / 2
+		var x0 = 6 - (y - 1) / 2
+		var x1 = 16 + (y - 1) / 2
 		if y % 2 == 1:
 			fill(img, x0, y, x1, y, "A")
 		else:
@@ -751,7 +736,17 @@ func _woodcutter() -> Image:
 					px(img, x, y, "A")
 				elif (x + y * 2) % 4 == 1:
 					px(img, x, y, "s")
-	fill(img, 2, 4, 16, 4, "H")
+	fill(img, 4, 4, 18, 4, "H")
+	# A short chopping block just outside, with the axe bitten into it.
+	fill(img, 19, 14, 21, 15, "w")
+	px(img, 20, 14, "W")
+	fill(img, 19, 13, 21, 13, "p")
+	px(img, 19, 11, "m")
+	px(img, 19, 12, "m")
+	px(img, 20, 12, "M")
+	px(img, 20, 11, "W")
+	px(img, 21, 10, "W")
+	px(img, 22, 9, "W")
 	outline(img)
 	return img
 
