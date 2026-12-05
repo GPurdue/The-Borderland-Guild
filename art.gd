@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -542,8 +542,8 @@ func build() -> void:
 	_add("sawmill", _sawmill(0))
 	for f in 4:   # the water wheel turning, frame by frame
 		_add("sawmill_turn%d" % f, _sawmill(f))
-	_add("fisher", _house("s", "S", "d", false, func(img): blit(img, imgs["fish"], 15, 16)))
-	_add("hunter", _house("G", "l", "g", false, func(img): blit(img, imgs["meat"], 16, 14)))
+	_add("fisher", _fisher())
+	_add("hunter", _hunter())
 	_add("smokehouse", _smokehouse())
 	_add("coalmine", _mine("coal"))
 	_add("ironmine", _mine("ironore"))
@@ -828,6 +828,110 @@ func _forester() -> Image:
 	return out
 
 
+# The fisher's hut: a little board shack on stilts over the water, with a lean-to roof,
+# a deck, and the catch hanging to dry.
+func _fisher() -> Image:
+	var img = Image.create(29, 24, false, Image.FORMAT_RGBA8)
+	# Stilts down into the water.
+	for x in [5, 9, 13, 17, 22]:
+		fill(img, x, 18, x, 22, "w")
+	# Deck.
+	fill(img, 3, 17, 25, 17, "W")
+	fill(img, 3, 18, 25, 18, "w")
+	# Board walls.
+	for y in range(9, 17):
+		for x in range(4, 17):
+			px(img, x, y, "w" if x % 3 == 1 else "W")
+	for x in range(4, 17):
+		img.set_pixel(x, 9, _shade(img.get_pixel(x, 9)))
+	fill(img, 7, 12, 9, 16, "T")   # open doorway
+	fill(img, 7, 11, 9, 11, "w")
+	fill(img, 12, 11, 14, 13, "w")
+	fill(img, 13, 12, 13, 12, "o")
+	px(img, 12, 12, "o")
+	# Lean-to roof of weathered shingles, high at the back, low at the front.
+	var slate = PAL["u"].lerp(PAL["s"], 0.45)
+	for x in range(2, 19):
+		var top = 3 + (x - 2) / 4
+		for y in range(top, 9):
+			var c = slate
+			if y == top:
+				c = slate.lerp(PAL["S"], 0.35)
+			elif (y + x / 4) % 2 == 0:
+				c = _shade(slate).lerp(slate, 0.5)
+			img.set_pixel(x, y, c)
+		img.set_pixel(x, 8, _shade(slate))
+	# Drying rack on the deck, two fish hung by the tail.
+	for x in [19, 25]:
+		fill(img, x, 9, x, 16, "w")
+	fill(img, 19, 9, 25, 9, "W")
+	for x in [21, 23]:
+		px(img, x, 10, "M")
+		fill(img, x, 11, x, 13, "m")
+		px(img, x, 14, "M")
+	# A basket on the deck.
+	fill(img, 20, 15, 24, 16, "B")
+	fill(img, 20, 16, 24, 16, "N")
+	px(img, 21, 15, "m"); px(img, 23, 15, "m")
+	# The water, one bright row with a glint.
+	for x in range(0, 27):
+		px(img, x, 22, "J" if x % 6 == 2 else "j")
+	soft_outline(img, [Rect2i(20, 10, 5, 5)])   # see through the rack between the fish
+	return img
+
+
+# The hunter's lodge: a steep A-frame of shingles reaching to the ground, antlers on the
+# peak, and a hide stretched to dry beside it.
+func _hunter() -> Image:
+	var img = Image.create(29, 24, false, Image.FORMAT_RGBA8)
+	var cx = 11.5
+	var recess = _shade(PAL["b"])   # the gable wall, deep under the eaves
+	for y in range(2, 23):
+		var half = (y - 1) * 0.55
+		for x in range(0, 23):
+			var dx = x + 0.5 - cx
+			if absf(dx) > half:
+				continue
+			if absf(dx) > half - 3.0 or y < 5:
+				# Shingles: lit on the left slope, in shade on the right.
+				var ch = "W" if dx < 0 else "w"
+				if (y % 2 == 0) and (x + y / 2) % 3 == 0:
+					ch = "w" if dx < 0 else "b"
+				if dx < 0 and absf(dx) > half - 1.0:
+					ch = "p"   # the sunny edge
+				px(img, x, y, ch)
+			else:
+				img.set_pixel(x, y, recess.lerp(_shade(recess), 0.5) if x % 3 == 0 else recess)
+	px(img, 11, 1, "w"); px(img, 12, 1, "w")
+	# Plank door.
+	fill(img, 10, 18, 13, 22, "W")
+	fill(img, 11, 18, 11, 22, "w")
+	px(img, 13, 19, "w")
+	px(img, 12, 20, "y")
+	# A small lit window over the door.
+	fill(img, 11, 13, 12, 14, "o")
+	# A hide stretched on a frame of poles, tied out at its corners.
+	for x in [22, 27]:
+		fill(img, x, 11, x, 22, "w")
+	fill(img, 22, 11, 27, 11, "W")
+	fill(img, 22, 20, 27, 20, "W")
+	for q in [[23, 12], [26, 12], [23, 19], [26, 19]]:
+		px(img, q[0], q[1], "B")
+	for y in range(13, 19):
+		var inset = 1 if y == 13 or y == 18 else 0
+		for x in range(23 + inset, 27 - inset):
+			px(img, x, y, "O" if x < 25 else "B")
+	px(img, 24, 15, "N"); px(img, 25, 17, "N")
+	# Antlers mounted on the peak.
+	var out = Image.create(29, 27, false, Image.FORMAT_RGBA8)
+	blit(out, img, 0, 3)
+	for q in [[8, 0], [15, 0], [8, 1], [10, 1], [13, 1], [15, 1], [9, 2], [10, 2], [13, 2], [14, 2]]:
+		px(out, q[0], q[1], "p")
+	px(out, 11, 3, "P"); px(out, 12, 3, "P")
+	soft_outline(out, [Rect2i(23, 15, 4, 8), Rect2i(9, 0, 6, 2)])   # see through the hide frame and between the tines
+	return out
+
+
 # An open-fronted woodshed: slate roof on timber posts, logs stacked inside, a chopping
 # stump with the axe in it, and a bit of fence either side.
 func _woodcutter() -> Image:
@@ -900,13 +1004,13 @@ func _shade(c: Color) -> Color:
 
 
 # Like outline(), but each edge pixel is a darker shade of the colour beside it.
-func soft_outline(img: Image) -> void:
+func soft_outline(img: Image, keep_clear: Array = []) -> void:   # keep_clear: Rect2i gaps to leave open
 	var w = img.get_width()
 	var h = img.get_height()
 	var add = {}
 	for y in h:
 		for x in w:
-			if img.get_pixel(x, y).a > 0.0:
+			if img.get_pixel(x, y).a > 0.0 or keep_clear.any(func(r): return r.has_point(Vector2i(x, y))):
 				continue
 			for d in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
 				var n = Vector2i(x, y) + d
