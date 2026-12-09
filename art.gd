@@ -296,13 +296,16 @@ const MEAT = [
 ]
 
 # A bundle of smoked rations, tied with string.
-const RATIONS = [
+const RATIONS = [   # rations: a wicker basket packed with a ham and a fish, tail up
 	"..........",
-	"...WWWW...",
-	"..WWpWWW..",
-	"..pppppp..",
-	"..WwpWWw..",
-	"..wwpwww..",
+	".SS...U.U.",
+	"..Sf...U..",
+	"..fRf..Uu.",
+	".fRRff.Uu.",
+	".ffffFuuu.",
+	".ZZZZZZZZ.",
+	".zYzYzYzY.",
+	"..YYYYYY..",
 	"..........",
 ]
 
