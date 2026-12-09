@@ -1303,11 +1303,10 @@ func _merlons(img: Image, x0: int, x1: int, top: int, dim: float) -> void:
 func _slit(img: Image, x: int, y: int) -> void:
 	img.set_pixel(x, y, Color("2e2f38"))
 	img.set_pixel(x, y + 1, Color("2e2f38"))
-# A thatched, timber-framed bakery with a big brick oven built onto its side: the oven's
+# A thatched, timber-framed bakery with a big stone oven built onto its side: the oven's
 # mouth glows, and its tall chimney trails smoke.
 func _bakery() -> Image:
 	var img = Image.create(34, 29, false, Image.FORMAT_RGBA8)
-	var lit_brick = PAL["r"].lerp(PAL["R"], 0.5)
 	# Walls: plaster between timbers, the right-hand bay in shade.
 	fill(img, 3, 18, 22, 27, "i")
 	fill(img, 13, 18, 22, 27, "I")
@@ -1328,18 +1327,13 @@ func _bakery() -> Image:
 	# A loaf on a little shelf under the window.
 	fill(img, 15, 25, 19, 25, "W")
 	blit(img, grid(BREAD), 13, 21)
-	# The brick oven: a squat block with a rounded top and a glowing arched mouth.
+	# The stone oven: a squat block with a rounded top and a glowing arched mouth.
 	var rows = {17: [24, 30], 18: [23, 31]}
 	for y in range(17, 28):
 		var span = rows.get(y, [23, 32])
-		for x in range(span[0], span[1] + 1):
-			var course = (y - 17) / 2
-			var c = lit_brick if (y - 17) % 2 == 0 else PAL["r"]
-			if (x + course * 2) % 4 == 0:
-				c = PAL["q"]
-			if x >= 30:
-				c = c.lerp(_shade(c), 0.35)
-			img.set_pixel(x, y, c)
+		_stones(img, span[0], y, span[1], y, 0.0)
+		for x in range(30, span[1] + 1):
+			img.set_pixel(x, y, img.get_pixel(x, y).lerp(_shade(img.get_pixel(x, y)), 0.35))
 	for x in range(25, 30):   # the mouth, darkest at the back, embers on its floor
 		for y in range(21, 26):
 			if (y == 21 and (x == 25 or x == 29)):
@@ -1350,16 +1344,12 @@ func _bakery() -> Image:
 	fill(img, 24, 26, 30, 26, "S")   # stone sill
 	fill(img, 24, 27, 30, 27, "s")
 	# The chimney, rising from the back of the oven.
+	_stones(img, 26, 3, 29, 16, 0.0)
 	for y in range(3, 17):
-		for x in range(26, 30):
-			var c = lit_brick if (y % 2 == 0) else PAL["r"]
-			if (x + (y / 2) * 2) % 4 == 1:
-				c = PAL["q"]
-			if x == 29:
-				c = c.lerp(_shade(c), 0.35)
-			img.set_pixel(x, y, c)
-	fill(img, 25, 3, 30, 3, "q")
-	fill(img, 25, 4, 30, 4, "r")
+		img.set_pixel(26, y, img.get_pixel(26, y).lerp(PAL["S"], 0.3))
+		img.set_pixel(29, y, img.get_pixel(29, y).lerp(_shade(img.get_pixel(29, y)), 0.35))
+	fill(img, 25, 3, 30, 3, "S")
+	fill(img, 25, 4, 30, 4, "d")
 	# Thatch: straight-sided, combed into streaks, a ragged eave over the wall.
 	for y in range(9, 18):
 		var x0 = 8 - (y - 9) * 7 / 8
