@@ -1302,73 +1302,71 @@ func _toolmaker() -> Image:
 # A stone well seen straight on: a tiled roof on two posts, a windlass with its crank,
 # and a banded bucket hanging over the dark shaft.
 func _well() -> Image:
-	var img = Image.create(21, 24, false, Image.FORMAT_RGBA8)
+	var img = Image.create(17, 19, false, Image.FORMAT_RGBA8)
 	# Posts, lit on the left.
-	for x0 in [3, 16]:
-		fill(img, x0, 7, x0, 14, "W")
-		fill(img, x0 + 1, 7, x0 + 1, 14, "w")
+	for x0 in [3, 12]:
+		fill(img, x0, 6, x0, 11, "W")
+		fill(img, x0 + 1, 6, x0 + 1, 11, "w")
 	# The beam under the roof.
-	fill(img, 2, 7, 18, 7, "T")
+	fill(img, 2, 6, 14, 6, "T")
 	# Windlass and crank.
-	fill(img, 5, 8, 15, 8, "W")
-	fill(img, 5, 9, 15, 9, "w")
-	px(img, 18, 8, "M")
-	px(img, 19, 8, "M")
-	px(img, 19, 9, "w")
-	px(img, 19, 10, "W")
+	fill(img, 5, 7, 11, 7, "W")
+	px(img, 14, 7, "M")
+	px(img, 15, 7, "M")
+	px(img, 15, 8, "w")
+	px(img, 15, 9, "W")
 	# Rope and bucket: wooden staves between iron bands.
-	px(img, 10, 10, "P")
-	fill(img, 8, 11, 12, 11, "M")
-	px(img, 8, 11, "m")
-	for y in [12, 13]:
-		for x in range(8, 13):
-			px(img, x, y, "W" if x % 2 == 0 else "w")
-	fill(img, 9, 14, 11, 14, "M")
+	px(img, 8, 8, "P")
+	fill(img, 6, 9, 10, 9, "M")
+	px(img, 6, 9, "m")
+	for x in range(6, 11):
+		px(img, x, 10, "W" if x % 2 == 0 else "w")
+	fill(img, 7, 11, 9, 11, "M")
 	# Clay-tiled roof in overlapping courses.
 	var tile = PAL["B"].lerp(PAL["r"], 0.35)
 	var lit = tile.lerp(PAL["O"], 0.5)
 	var dark = _shade(tile)
-	for y in range(1, 7):
-		var x0 = maxi(6 - y, 1)
-		var x1 = mini(14 + y, 19)
+	for y in range(1, 6):
+		var x0 = 6 - y
+		var x1 = 10 + y
 		for x in range(x0, x1 + 1):
 			var c = tile
 			if y == 1:
 				c = dark.lerp(tile, 0.5)   # ridge tiles
+			elif y == 5:
+				c = dark   # the eave's shadow edge
 			elif y % 2 == 0:
 				c = lit if (x + y) % 3 != 0 else tile
 			else:
 				c = dark if (x + y / 2 * 2) % 3 == 0 else tile.lerp(dark, 0.35)
-			if x == x0:
+			if x == x0 and y < 5:
 				c = c.lerp(PAL["O"], 0.3)
-			elif x == x1:
+			elif x == x1 and y < 5:
 				c = _shade(c).lerp(c, 0.4)
 			img.set_pixel(x, y, c)
-	for x in range(1, 20):
-		img.set_pixel(x, 6, dark)   # the eave's shadow edge
 	# Capstones round the rim.
 	var brick = PAL["S"]
 	var mortar = PAL["s"]
-	for x in range(1, 20):
-		img.set_pixel(x, 15, PAL["m"] if x % 4 != 0 else brick)
-		img.set_pixel(x, 16, mortar)
+	for x in range(1, 16):
+		img.set_pixel(x, 12, PAL["m"] if x % 4 != 0 else brick)
+		img.set_pixel(x, 13, mortar)
 	# Stone courses, staggered, a little shaded towards the right.
-	for y in range(17, 23):
-		var row = (y - 17) / 3
-		for x in range(2, 19):
+	for y in range(14, 18):
+		var row = (y - 14) / 3
+		for x in range(2, 15):
 			var c = brick
-			if (y - 17) % 3 == 2:
+			if (y - 14) % 3 == 2:
 				c = mortar
-			elif (x + row * 3) % 6 == 0:
+			elif (x + row * 3) % 5 == 0:
 				c = mortar
-			elif (y - 17) % 3 == 0:
+			elif (y - 14) % 3 == 0:
 				c = brick.lerp(PAL["m"], 0.5)
-			if x >= 15:
+			if x >= 12:
 				c = c.lerp(_shade(c), 0.3)
 			elif x == 2:
 				c = c.lerp(PAL["m"], 0.3)
 			img.set_pixel(x, y, c)
-	soft_outline(img, [Rect2i(5, 10, 11, 5), Rect2i(18, 9, 1, 6)])   # open between the posts and by the crank
+	soft_outline(img, [Rect2i(5, 8, 7, 4), Rect2i(14, 8, 1, 4)])   # open between the posts and by the crank
 	return img
 
 
