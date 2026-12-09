@@ -3290,13 +3290,11 @@ func _king_portrait() -> Image:
 			if Vector2(x + 0.5, y + 0.5).distance_to(c) <= R:
 				img.set_pixel(x, y, sky_top.lerp(sky_low, float(y) / d))   # a pale sky behind him
 	blit(img, king.get_region(Rect2i(0, 0, 46, 46)), 2, 7)         # head and shoulders
-	# The frame: a rounded outer rim, a ring of gold beads on a dark bed, and a thin inner lip
-	# with a dark line against the sky, all lit from the top left; rubies top and bottom and
-	# sapphires at the sides sit in the bead ring.
+	# The frame: a plain gold ring with a rounded profile, lit from the top left: the outer
+	# edge and the top of the band catch the light on that side, the inner lip on the far side,
+	# with a dark line where it meets the sky.
 	var ramp = [PAL["N"], Color("8f6428"), PAL["Y"], Color("d4a843"), PAL["y"], PAL["Z"], Color("fff2c4")]
 	var light = Vector2(-1, -1).normalized()
-	var beads = 28
-	var step = TAU / beads
 	for y in d:
 		for x in d:
 			var v = Vector2(x + 0.5, y + 0.5) - c
@@ -3306,47 +3304,18 @@ func _king_portrait() -> Image:
 				continue
 			var face = v.normalized().dot(light)   # 1 on the lit side, -1 on the far side
 			var k = -1
-			if r > R - 1.6:      # outer rim, curving away from the light
-				k = 5 if face > 0.35 else (4 if face > -0.35 else 3)
-			elif r > R - 4.6:    # the bead ring
-				var a = atan2(v.y, v.x)
-				var ba = roundf(a / step) * step
-				var off = v - Vector2(cos(ba), sin(ba)) * (R - 3.1)
-				if off.length() < 1.45:
-					var lit = off.normalized().dot(light) if off.length() > 0.3 else 0.0
-					k = 6 if lit > 0.5 else (2 if lit < -0.5 else 4)
-					if lit > 0.5 and face < -0.5:
-						k = 5
-				else:
-					k = 1   # the bed between beads
-			elif r > R - 5.8:    # inner lip, catching light on the far side
-				k = 5 if face < -0.35 else (4 if face < 0.35 else 3)
+			if r > R - 1.5:      # outer edge, curving away
+				k = 4 if face > 0.3 else (3 if face > -0.4 else 2)
+			elif r > R - 3.0:    # the crown of the ring
+				k = 6 if face > 0.6 else (5 if face > 0.0 else (4 if face > -0.6 else 3))
+			elif r > R - 4.6:    # falling towards the inside
+				k = 4 if face > 0.3 else (3 if face > -0.4 else 2)
+			elif r > R - 5.8:    # inner lip, lit on the far side
+				k = 5 if face < -0.4 else (3 if face < 0.3 else 2)
 			elif r > R - 6.6:    # a dark line against the sky
 				k = 0
 			if k >= 0:
 				img.set_pixel(x, y, ramp[k])
-	# Gems in gold settings.
-	var ruby = [Color("6e1420"), Color("b02a2a"), Color("e45a4a"), Color("ffd0c0")]
-	var sapphire = [Color("1d2f6e"), Color("2f5fb0"), Color("6a9ee0"), Color("e0f0ff")]
-	for g in [[0, -1, ruby], [0, 1, ruby], [-1, 0, sapphire], [1, 0, sapphire]]:
-		var gc = c + Vector2(g[0], g[1]) * (R - 3.1)
-		var cx = floori(gc.x)
-		var cy = floori(gc.y)
-		var cols = g[2]
-		for dy in range(-3, 3):
-			for dx in range(-3, 3):
-				var m = absf(dx + 0.5) + absf(dy + 0.5)
-				if m > 3.6:
-					continue
-				var col = ramp[1] if m > 2.6 else cols[1]   # a dark gold seat round the stone
-				if m <= 2.6:
-					if dx + dy <= -3:
-						col = cols[2]
-					elif dx + dy >= 1:
-						col = cols[0]
-				img.set_pixel(cx + dx, cy + dy, col)
-		img.set_pixel(cx - 1, cy - 2, cols[3])   # glint
-		img.set_pixel(cx - 2, cy - 1, cols[2])
 	soft_outline(img)
 	return img
 
