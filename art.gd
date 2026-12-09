@@ -138,77 +138,27 @@ const SAPLING = [
 	],
 ]
 
-# Walking with a load held up on both hands.
-const CARRIER_CARRY = [
-	[
-		"h.....h",
-		"c.kkk.c",
-		"cknnnkc",
-		"ckhhhkc",
-		"cckhkcc",
-		".kcCck.",
-		".kcCck.",
-		".kcCck.",
-		".kCkCk.",
-		".kC.Ck.",
-		"kk...kk",
-	],
-	[
-		"h.....h",
-		"c.kkk.c",
-		"cknnnkc",
-		"ckhhhkc",
-		"cckhkcc",
-		".kcCck.",
-		".kcCck.",
-		".kcCck.",
-		"..kCk..",
-		"..kCk..",
-		"..kkk..",
-	],
+# The worker who carries goods along the roads: the player's own character, 8x10, in his
+# own colours. Walking, carrying with both arms up, and resting.
+const WORKER_PAL = {
+	"a": Color("a07d32"), "b": Color("c39b42"),   # hair, shadow and lit
+	"c": Color("f8c77a"), "d": Color("f0b169"), "g": Color("e4a863"), "h": Color("f0bd6e"), "n": Color("efaf6a"),   # skin
+	"e": Color("2c7ec2"),                         # eyes
+	"f": Color("4c2f1d"),                         # collar
+	"i": Color("4d4628"), "j": Color("5a6441"), "m": Color("435133"),   # green tunic
+	"k": Color("734a2d"), "l": Color("7b5234"), "o": Color("502f1c"),   # leather and belt
+	"p": Color("555555"),                         # boots
+}
+const WORKER_HEAD = ["..abbb..", ".abccc..", ".adece..", ".adccc..", "faghhh.."]
+const WORKER_WALK = [
+	["ijkjjlmj", "jjklllmn", "nooooo..", ".ikkll..", ".pp..pp."],   # striding
+	["ijkjjlmj", "njklllmj", ".ooooo.n", "..ikl...", "..ppp..."],   # passing, arms swung
 ]
-
-# Sitting on the ground, knees out, hands on knees.
-const CARRIER_SIT = [
-	"..kkk..",
-	".knnnk.",
-	".khhhk.",
-	"..khk..",
-	".kcCck.",
-	".kcCck.",
-	"khCCChk",
-	"kCCkCCk",
-	"kkk.kkk",
+const WORKER_CARRY = [   # both hands up to the load on his head
+	["n.abbbn.", "jabcccj.", "jadecej.", ".adccc..", "faghhh..", "ijkjjlm.", ".jklllm.", ".ooooo..", ".ikkll..", ".pp..pp."],
+	["n.abbbn.", "jabcccj.", "jadecej.", ".adccc..", "faghhh..", "ijkjjlm.", ".jklllm.", ".ooooo..", "..ikl...", "..ppp..."],
 ]
-
-const CARRIER = [
-	[
-		"..kkk..",
-		".knnnk.",
-		".khhhk.",
-		"..khk..",
-		".kcCck.",
-		"kccCcck",
-		"khcCchk",
-		".kcCck.",
-		".kCkCk.",
-		".kC.Ck.",
-		"kk...kk",
-	],
-	[
-		"..kkk..",
-		".knnnk.",
-		".khhhk.",
-		"..khk..",
-		".kcCck.",
-		"kccCcck",
-		"khcCchk",
-		".kcCck.",
-		"..kCk..",
-		"..kCk..",
-		"..kkk..",
-	],
-]
+const WORKER_SIT = ["ijkjjlmj", "jjklllmn", "nooooo..", ".pkkllp."]
 
 const LOG = [
 	".kkkkkk.",
@@ -423,20 +373,19 @@ func build() -> void:
 	_add("tree_round4", _broadleaf(15, 16, [[5, 5, 4.0], [10, 6, 4.5], [7.5, 9, 5.0]], FOLIAGE.lime, false))
 	for i in SAPLING.size():
 		_add("sapling%d" % i, grid(SAPLING[i]))
-	for i in CARRIER.size():
-		_add("carrier%d" % i, grid(CARRIER[i]))
-	for i in CARRIER_CARRY.size():
-		_add("carry%d" % i, grid(CARRIER_CARRY[i]))
-	# Resting: a breath (one row shorter, so the head dips), a stretch, and sitting.
-	var breath = CARRIER[1].duplicate()
-	breath.remove_at(7)
-	_add("rest_breath", grid(breath))
-	_add("rest_stretch", grid(CARRIER_CARRY[1]))
-	_add("rest_sit", grid(CARRIER_SIT))
-	var look = CARRIER_SIT.duplicate()
-	look[2] = ".knhhk."   # head turned: hair shows on one side
-	look[3] = "..kkh.."
-	_add("rest_look", grid(look))
+	for i in WORKER_WALK.size():
+		_add("carrier%d" % i, _worker(WORKER_HEAD + WORKER_WALK[i]))
+	for i in WORKER_CARRY.size():
+		_add("carry%d" % i, _worker(WORKER_CARRY[i]))
+	# Resting: a breath (knees bend, so he dips a pixel), a stretch, and sitting down.
+	var breath = WORKER_HEAD + WORKER_WALK[0]
+	breath.remove_at(8)
+	_add("rest_breath", _worker(breath))
+	_add("rest_stretch", _worker(WORKER_CARRY[1]))
+	_add("rest_sit", _worker(WORKER_HEAD + WORKER_SIT))
+	var look = WORKER_HEAD + WORKER_SIT
+	look[2] = ".aecec.."   # glancing aside
+	_add("rest_look", _worker(look))
 	for i in FLAG.size():
 		var fl = grid(FLAG[i])
 		# A soft shadow cast to the right of the pole's foot.
@@ -573,6 +522,18 @@ func scaled(name: String, s: int) -> ImageTexture:
 	var img: Image = imgs[name].duplicate()
 	img.resize(img.get_width() * s, img.get_height() * s, Image.INTERPOLATE_NEAREST)
 	return ImageTexture.create_from_image(img)
+
+
+# The worker from his own palette, with a soft shaded edge so he stands out on the grass.
+func _worker(rows: Array) -> Image:
+	var img = Image.create(rows[0].length() + 2, rows.size() + 2, false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in rows[y].length():
+			var ch = rows[y][x]
+			if ch != ".":
+				img.set_pixel(x + 1, y + 1, WORKER_PAL[ch])
+	soft_outline(img)
+	return img
 
 
 func grid(rows: Array) -> Image:
