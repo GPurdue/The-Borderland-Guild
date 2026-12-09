@@ -1906,19 +1906,40 @@ func _field(stage: int) -> Image:
 	return img
 
 
+# A building going up: a bare timber frame, each beam lit on its upper face and shaded below,
+# with no outline, standing on its sill beam.
 func _scaffold() -> Image:
-	var img = Image.create(25, 23, false, Image.FORMAT_RGBA8)
-	for x in [4, 12, 19]:
-		fill(img, x, 6, x, 21, "W")
-	for y in [7, 14]:
-		fill(img, 3, y, 20, y, "W")
-	for i in 7:
-		px(img, 5 + i, 13 - i, "w")
-		px(img, 13 + i, 7 + i, "w")
-	fill(img, 2, 20, 22, 21, "s")
-	for x in range(2, 23, 3):
-		px(img, x, 20, "S")
-	outline(img)
+	var img = Image.create(26, 23, false, Image.FORMAT_RGBA8)
+	# Rafters up to the ridge, with a king post under it.
+	for pass_n in 2:   # the underside first, then the lit top face over it
+		for y in range(1, 10):
+			var x_hi = 12 - int(round((y - 1) * 11.0 / 8.0))
+			var x_lo = maxi(12 - int(round(y * 11.0 / 8.0)) + 1, 1)
+			var row = y + (1 - pass_n)
+			for x in range(x_lo, x_hi + 1):
+				px(img, x, row, "W" if pass_n == 1 else "w")
+				px(img, 25 - x, row, "w" if pass_n == 1 else "b")
+	fill(img, 12, 2, 12, 8, "W")
+	fill(img, 13, 2, 13, 8, "w")
+	# Posts, the top plate and a rail across the middle.
+	for x0 in [2, 12, 22]:
+		fill(img, x0, 9, x0, 20, "W")
+		fill(img, x0 + 1, 9, x0 + 1, 20, "w")
+	fill(img, 1, 9, 24, 9, "W")
+	fill(img, 1, 10, 24, 10, "w")
+	for x0 in [4, 14]:
+		fill(img, x0, 15, x0 + 7, 15, "W")
+		fill(img, x0, 16, x0 + 7, 16, "w")
+	# Knee braces in the top corners of each bay.
+	for b in [[4, 1], [11, -1], [14, 1], [21, -1]]:
+		for t in 3:
+			px(img, b[0] + t * b[1], 13 - t, "W")
+			px(img, b[0] + t * b[1], 14 - t, "w")
+	# The sill beam it all stands on, and its soft shadow on the grass.
+	fill(img, 1, 20, 24, 20, "W")
+	fill(img, 1, 21, 24, 21, "w")
+	for x in range(1, 25):
+		img.set_pixel(x, 22, PAL["G"].lerp(PAL["g"], 0.6))
 	return img
 
 
