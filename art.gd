@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower", "bakery"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -1303,20 +1303,97 @@ func _merlons(img: Image, x0: int, x1: int, top: int, dim: float) -> void:
 func _slit(img: Image, x: int, y: int) -> void:
 	img.set_pixel(x, y, Color("2e2f38"))
 	img.set_pixel(x, y + 1, Color("2e2f38"))
+# A thatched, timber-framed bakery with a big brick oven built onto its side: the oven's
+# mouth glows, and its tall chimney trails smoke.
 func _bakery() -> Image:
-	var img = Image.create(25, 23, false, Image.FORMAT_RGBA8)
-	fill(img, 5, 2, 7, 8, "s")      # oven chimney
-	fill(img, 5, 2, 7, 2, "d")
-	timber_walls(img, 4, 12, 19, 21)
-	fill(img, 4, 12, 19, 21, "i")   # plastered walls with timber beams
-	for x in [4, 11, 19]:
-		fill(img, x, 12, x, 21, "w")
-	fill(img, 4, 16, 19, 16, "w")
-	roof(img, 12.0, 2, 12, 10, "B", "O", "N")
-	outline(img)
-	door(img, 13, 21, 4, 6)
-	window(img, 6, 17)
-	blit(img, imgs["bread"], 15, 16)
+	var img = Image.create(34, 29, false, Image.FORMAT_RGBA8)
+	var lit_brick = PAL["r"].lerp(PAL["R"], 0.5)
+	# Walls: plaster between timbers, the right-hand bay in shade.
+	fill(img, 3, 18, 22, 27, "i")
+	fill(img, 13, 18, 22, 27, "I")
+	for x in [3, 12, 22]:
+		fill(img, x, 18, x, 27, "w")
+	fill(img, 3, 22, 22, 22, "w")
+	for x in range(3, 23):   # stone footing
+		px(img, x, 27, ["s", "S", "s", "d"][x % 4])
+	# Door, plank by plank, and windows with a warm light behind them.
+	fill(img, 6, 20, 9, 26, "w")
+	for x in [7, 9]:
+		fill(img, x, 20, x, 26, "W")
+	fill(img, 6, 19, 9, 19, "b")
+	px(img, 8, 23, "y")
+	fill(img, 15, 19, 19, 21, "w")
+	fill(img, 16, 20, 18, 20, "o")
+	px(img, 16, 19, "o"); px(img, 18, 19, "o")
+	# A loaf on a little shelf under the window.
+	fill(img, 15, 25, 19, 25, "W")
+	blit(img, grid(BREAD), 13, 21)
+	# The brick oven: a squat block with a rounded top and a glowing arched mouth.
+	var rows = {17: [24, 30], 18: [23, 31]}
+	for y in range(17, 28):
+		var span = rows.get(y, [23, 32])
+		for x in range(span[0], span[1] + 1):
+			var course = (y - 17) / 2
+			var c = lit_brick if (y - 17) % 2 == 0 else PAL["r"]
+			if (x + course * 2) % 4 == 0:
+				c = PAL["q"]
+			if x >= 30:
+				c = c.lerp(_shade(c), 0.35)
+			img.set_pixel(x, y, c)
+	for x in range(25, 30):   # the mouth, darkest at the back, embers on its floor
+		for y in range(21, 26):
+			if (y == 21 and (x == 25 or x == 29)):
+				continue
+			px(img, x, y, "x")
+	for q in [[26, 25, "K"], [27, 25, "o"], [28, 25, "K"], [27, 24, "K"], [26, 24, "N"]]:
+		px(img, q[0], q[1], q[2])
+	fill(img, 24, 26, 30, 26, "S")   # stone sill
+	fill(img, 24, 27, 30, 27, "s")
+	# The chimney, rising from the back of the oven.
+	for y in range(3, 17):
+		for x in range(26, 30):
+			var c = lit_brick if (y % 2 == 0) else PAL["r"]
+			if (x + (y / 2) * 2) % 4 == 1:
+				c = PAL["q"]
+			if x == 29:
+				c = c.lerp(_shade(c), 0.35)
+			img.set_pixel(x, y, c)
+	fill(img, 25, 3, 30, 3, "q")
+	fill(img, 25, 4, 30, 4, "r")
+	# Thatch: straight-sided, combed into streaks, a ragged eave over the wall.
+	for y in range(9, 18):
+		var x0 = 8 - (y - 9) * 7 / 8
+		var x1 = 18 + (y - 9) * 6 / 8
+		for x in range(x0, x1 + 1):
+			var ch = "z"
+			if y == 9 or (y <= 12 and x % 3 == 1 and y != 11):
+				ch = "Z"
+			elif y >= 12 and x % 3 == 0 and y != 14:
+				ch = "Y"
+			if x == x0 or x == x1:
+				ch = "Y"
+			px(img, x, y, ch)
+	for x in range(1, 25):
+		px(img, x, 17, "Y")
+		if x % 3 != 1 and x > 1 and x < 24:
+			px(img, x, 18, "Y")
+	for x in range(3, 23):
+		if img.get_pixel(x, 19) == PAL["i"] or img.get_pixel(x, 19) == PAL["I"]:
+			img.set_pixel(x, 19, _shade(img.get_pixel(x, 19)).lerp(img.get_pixel(x, 19), 0.5))
+	soft_outline(img)
+	# Smoke drifting from the chimney.
+	for q in [[27, 1, "m"], [28, 1, "m"], [28, 0, "S"], [30, 0, "m"], [31, 0, "S"]]:
+		px(img, q[0], q[1], q[2])
+	# Grass at the foot.
+	for t in [[2, true], [11, false], [23, false], [32, true]]:
+		var x = t[0]
+		px(img, x - 1, 27, "G")
+		px(img, x, 27, "l")
+		px(img, x, 26, "l")
+		px(img, x + 1, 27, "G")
+		if t[1]:
+			px(img, x + 1, 26, "l")
+			px(img, x - 1, 26, "G")
 	return img
 
 
