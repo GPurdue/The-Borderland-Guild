@@ -3083,11 +3083,11 @@ func _build_goal_panel(ui: Control) -> void:
 	goal_panel = PanelContainer.new()
 	goal_panel.offset_left = 8
 	goal_panel.gui_input.connect(_goal_input)
-	var box = _box(Color(UI_DARK, 0.88), UI_WOOD_LIGHT, 2)
-	box.content_margin_left = 8
-	box.content_margin_right = 10
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
+	var box = _tex_box("ui_card", 10, 0)   # a nailed-up wooden board, like the build cards
+	box.content_margin_left = 18
+	box.content_margin_right = 18
+	box.content_margin_top = 10
+	box.content_margin_bottom = 10
 	goal_panel.add_theme_stylebox_override("panel", box)
 	ui.add_child(goal_panel)
 	var row = HBoxContainer.new()
@@ -3106,20 +3106,43 @@ func _build_goal_panel(ui: Control) -> void:
 	col.add_child(top)
 	goal_text = Label.new()
 	goal_text.add_theme_color_override("font_color", UI_GOLD)
+	_shadowed(goal_text)
 	top.add_child(goal_text)
 	goal_count = Label.new()
 	goal_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	goal_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_shadowed(goal_count)
 	top.add_child(goal_count)
+	# The progress bar: a dark groove cut in the board, filling with gold lit along its top.
 	goal_bar = ColorRect.new()
-	goal_bar.color = UI_WOOD
-	goal_bar.custom_minimum_size = Vector2(0, 4)
+	goal_bar.color = Color(0.1, 0.05, 0.02, 0.7)
+	goal_bar.custom_minimum_size = Vector2(0, 8)
 	col.add_child(goal_bar)
+	var lip = ColorRect.new()   # the groove's lit lower edge
+	lip.color = Color(UI_WOOD_LIGHT, 0.9)
+	lip.anchor_top = 1.0
+	lip.anchor_bottom = 1.0
+	lip.anchor_right = 1.0
+	lip.offset_top = -2
+	goal_bar.add_child(lip)
 	goal_fill = ColorRect.new()
 	goal_fill.color = UI_GOLD
 	goal_bar.add_child(goal_fill)
+	var shine = ColorRect.new()
+	shine.color = Color("ecd282")
+	shine.anchor_right = 1.0
+	shine.offset_bottom = 2
+	goal_fill.add_child(shine)
+	var under = ColorRect.new()
+	under.color = Color("c99a2e")
+	under.anchor_top = 1.0
+	under.anchor_bottom = 1.0
+	under.anchor_right = 1.0
+	under.offset_top = -2
+	goal_fill.add_child(under)
 	goal_hint = Label.new()
-	goal_hint.add_theme_color_override("font_color", Color("cdb994"))
+	goal_hint.add_theme_color_override("font_color", Color("e6d3a8"))
+	_shadowed(goal_hint)
 	goal_hint.add_theme_constant_override("line_spacing", 2)
 	col.add_child(goal_hint)
 	goal_reward = HBoxContainer.new()
@@ -3139,7 +3162,9 @@ func _goal_input(e: InputEvent) -> void:
 func _apply_goal_fold() -> void:
 	goal_hint.visible = not goal_folded
 	goal_reward.visible = not goal_folded
-	goal_icon.custom_minimum_size = Vector2(36, 22 if goal_folded else 36)
+	goal_icon.custom_minimum_size = Vector2(36, 22) if goal_folded else Vector2(68, 68)
+	if goal_icon.has_meta("big"):
+		goal_icon.texture = goal_icon.get_meta("small" if goal_folded else "big")
 	goal_panel.reset_size.call_deferred()
 
 
@@ -3179,7 +3204,13 @@ func _update_goal() -> void:
 	if goal_text.text != g[3]:   # a new goal: set its picture and reward once
 		goal_text.text = g[3]
 		goal_hint.text = g[5]
-		goal_icon.texture = art.scaled("mill_icon", 1) if g[1] == "mill" else art.scaled(g[1] if g[1] != "" else "hq", 1 if g[0] != "make" else 2)
+		# A small picture for the folded board, a big one when it is open.
+		var pic = g[1] if g[1] != "" else "hq"
+		if g[1] == "mill":
+			pic = "mill_icon"
+		goal_icon.set_meta("small", art.scaled(pic, 1 if g[0] != "make" else 2))
+		goal_icon.set_meta("big", art.scaled(pic, (1 if pic in ["mill_icon", "hq"] else 2) if g[0] != "make" else 4))
+		_apply_goal_fold()
 		for c in goal_reward.get_children():
 			c.queue_free()
 		var lb = Label.new()
@@ -3196,7 +3227,7 @@ func _update_goal() -> void:
 			goal_reward.add_child(n)
 		goal_panel.reset_size.call_deferred()   # shrink to the new text
 	goal_count.text = "%d/%d" % [have, g[2]]
-	goal_fill.size = Vector2(goal_bar.size.x * float(have) / g[2], goal_bar.size.y)
+	goal_fill.size = Vector2(goal_bar.size.x * float(have) / g[2], goal_bar.size.y - 2)
 
 
 func _complete_goal(g: Array) -> void:
