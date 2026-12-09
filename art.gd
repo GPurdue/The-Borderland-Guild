@@ -3072,7 +3072,7 @@ func _ui_ring(img: Image, d: int, tl: String, br: String) -> void:
 
 
 # Iron corner brackets: an L of strap iron in each corner, lit from the top left, with rivets.
-func _ui_brackets(img: Image) -> void:
+func _ui_brackets(img: Image, top := true) -> void:
 	var w = img.get_width()
 	var h = img.get_height()
 	var n = 13   # arm length
@@ -3083,7 +3083,7 @@ func _ui_brackets(img: Image) -> void:
 		return lx >= 0 and ly >= 0 and lx < n and ly < n and (lx < t or ly < t)
 	for y in h:
 		for x in w:
-			if not on.call(x, y):
+			if not on.call(x, y) or (not top and y < h / 2):
 				continue
 			var ch = "i"
 			if not on.call(x, y - 1) or not on.call(x - 1, y) or y == 0 or x == 0:
@@ -3095,6 +3095,8 @@ func _ui_brackets(img: Image) -> void:
 		for r in [Vector2i(2, 2), Vector2i(9, 2), Vector2i(2, 9)]:
 			var x = r.x if c.x == 0 else w - 2 - r.x
 			var y = r.y if c.y == 0 else h - 2 - r.y
+			if not top and c.y == 0:
+				continue
 			_ui_px(img, x, y, "I")
 			_ui_px(img, x + 1, y, "i")
 			_ui_px(img, x, y + 1, "i")
@@ -3213,7 +3215,24 @@ func _shield_icon() -> Image:
 	return img
 
 
+# The bar across the top: the same dark planks, with a wooden ledge along its foot and iron
+# brackets at its lower corners. 46x46, cut 15 at the sides and foot.
+func _ui_topbar() -> Image:
+	var img = _ui_panel()
+	for y in range(0, 32):
+		for x in 46:
+			var r = (y + 1) % 8
+			_ui_px(img, x, y, "q" if r == 7 else ("p" if (x * 7 + y * 3) % 11 == 0 and r > 0 else "P"))
+	for x in 46:   # the ledge, lit along its top
+		var col = ["q", "k", "H", "W", "W", "w", "b", "k"]
+		for i in col.size():
+			_ui_px(img, x, 38 + i, col[i])
+	_ui_brackets(img, false)
+	return img
+
+
 func _ui_parts() -> void:
+	_add("ui_topbar", _ui_topbar())
 	_add("ui_panel", _ui_panel())
 	_add("ui_card", _ui_card("H", "b", "F", "F"))
 	_add("ui_card_hover", _ui_card("y", "Y", "W", "F"))

@@ -238,7 +238,7 @@ var top_panel: ColorRect
 var bottom_bar: HBoxContainer
 var stock_labels = {}
 var stock_cells = []   # one per good: its icon with the number below
-var top_bar_h = 80.0
+var top_bar_h = 96.0
 var edge: ColorRect
 var build_scroll: ScrollContainer
 var build_panel: PanelContainer
@@ -461,11 +461,16 @@ func _build_ui() -> void:
 	layer.add_child(ui)
 
 	top_panel = ColorRect.new()
-	top_panel.color = Color(UI_DARK, 0.94)
+	top_panel.color = Color(0, 0, 0, 0)
 	top_panel.anchor_right = 1.0
 	ui.add_child(top_panel)
+	var top_bg = Panel.new()   # dark planks with a wooden ledge along the foot
+	top_bg.add_theme_stylebox_override("panel", _tex_box("ui_topbar", 15, 0))
+	top_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	top_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_panel.add_child(top_bg)
 	edge = ColorRect.new()
-	edge.color = UI_WOOD
+	edge.color = Color(0, 0, 0, 0)
 	edge.anchor_right = 1.0
 	top_panel.add_child(edge)
 	var row = HBoxContainer.new()   # centred across the bar
@@ -474,17 +479,33 @@ func _build_ui() -> void:
 	row.offset_right = -8
 	row.offset_top = 4
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 0)
+	row.add_theme_constant_override("separation", 4)
 	top_panel.add_child(row)
+	# The goods in three boards: building materials, food, and the metal chain.
+	var group: HBoxContainer = null
 	for g in GOODS:
+		if g in ["log", "wheat", "coal"]:
+			var board = PanelContainer.new()
+			var look = _tex_box("ui_tab", 10, 0)
+			look.content_margin_left = 6
+			look.content_margin_right = 6
+			look.content_margin_top = 6
+			look.content_margin_bottom = 4
+			board.add_theme_stylebox_override("panel", look)
+			board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(board)
+			group = HBoxContainer.new()
+			group.add_theme_constant_override("separation", 0)
+			board.add_child(group)
 		var cell = VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 0)
-		row.add_child(cell)
+		group.add_child(cell)
 		stock_cells.append(cell)
 		stock_labels[g] = _stock(cell, art.scaled(g, 2))
+		_shadowed(stock_labels[g])
 	_build_goal_panel(ui)
 	msg_label = Label.new()
-	msg_label.position = Vector2(14, top_bar_h - 28)
+	msg_label.position = Vector2(14, top_bar_h - 39)
 	msg_label.add_theme_font_size_override("font_size", 16)
 	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -705,7 +726,7 @@ func _choose_tab(id: String) -> void:
 # A build menu button: the building, its name, what goes in and comes out, and its cost.
 func _build_button(t: String, pic_h: int) -> Button:
 	var btn = _icon_button("", null)
-	btn.custom_minimum_size = Vector2(0, 160)
+	btn.custom_minimum_size = Vector2(0, 150)
 	# Its own wooden card styles, which _set_mode puts back after a gold "chosen" spell.
 	var looks = {"normal": _tex_box("ui_card", 10, 0), "hover": _tex_box("ui_card_hover", 10, 0),
 			"pressed": _tex_box("ui_card_down", 10, 0), "chosen": _tex_box("ui_card_hover", 10, 0)}
@@ -715,11 +736,11 @@ func _build_button(t: String, pic_h: int) -> Button:
 	btn.tooltip_text = "%s\n%s." % [TITLES[t], BLURBS[t].capitalize()]
 	var box = VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.offset_top = 8
-	box.offset_bottom = -6
+	box.offset_top = 6
+	box.offset_bottom = -5
 	box.offset_left = 6
 	box.offset_right = -6
-	box.add_theme_constant_override("separation", 2)
+	box.add_theme_constant_override("separation", 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(box)
 	var pic = TextureRect.new()
@@ -753,8 +774,8 @@ func _build_button(t: String, pic_h: int) -> Button:
 	strip_box.bg_color = Color(0.1, 0.05, 0.02, 0.4)   # see-through, so the nails show
 	strip_box.border_color = Color(0.1, 0.05, 0.02, 0.25)
 	strip_box.border_width_top = 2
-	strip_box.content_margin_top = 4
-	strip_box.content_margin_bottom = 2
+	strip_box.content_margin_top = 3
+	strip_box.content_margin_bottom = 1
 	strip.add_theme_stylebox_override("panel", strip_box)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(strip)
@@ -1507,13 +1528,13 @@ func _layout() -> void:
 		return
 	var vs = _view_size()
 	# The goods along the top, each icon over its number, spread evenly across the bar.
-	var cell_w = clampf(floorf((vs.x - 16.0) / GOODS.size()), 30.0, 46.0)
+	var cell_w = clampf(floorf((vs.x - 16.0 - 3.0 * 12.0 - 2.0 * 4.0) / GOODS.size()), 28.0, 46.0)
 	for cell in stock_cells:
 		cell.custom_minimum_size = Vector2(cell_w, 0)
 	top_panel.offset_bottom = top_bar_h
 	edge.offset_top = top_bar_h - 3
 	edge.offset_bottom = top_bar_h
-	msg_label.position.y = top_bar_h - 28
+	msg_label.position.y = top_bar_h - 39
 	zoom_box.offset_top = top_bar_h + 8
 	goal_panel.offset_top = top_bar_h + 8
 	msg_label.size = Vector2(vs.x - 28.0, 24.0)
@@ -1549,7 +1570,7 @@ func _layout() -> void:
 	build_panel.anchor_right = 0.5
 	build_panel.offset_left = -panel_w / 2.0
 	build_panel.offset_right = panel_w / 2.0
-	build_panel.offset_top = -BOTTOM_BAR - minf(rows * 164.0 + 32.0 + 16.0 + 48.0, vs.y - top_bar_h - BOTTOM_BAR - 30.0)
+	build_panel.offset_top = -BOTTOM_BAR - minf(rows * 154.0 + 32.0 + 16.0 + 48.0, vs.y - top_bar_h - BOTTOM_BAR - 16.0)
 	_clamp_cam()
 
 
