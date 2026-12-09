@@ -46,6 +46,15 @@ away. Workshops hold up to 4 of each input. Goods nobody needs go to the HQ.
 - Storehouses: spare goods go to the nearest storehouse instead of all the way back to the HQ.
 - Distribution settings: choose where each good goes first, e.g. coal to the smelter.
 
+### End game
+- **The Guild Hall is the win.** It needs every production chain running (see below). Finishing
+  it ends the map with a big celebration from the King.
+- **A kingdom of maps.** Each new map is a region of the kingdom that adds one of the new biomes
+  below, so every map brings something new to build. Finished regions are marked on a kingdom
+  map.
+- **Sandbox afterwards.** You can keep playing a finished map, with a stats screen (goods made
+  over time, idle or short buildings) and achievements to chase, such as "never ran out of bread".
+
 ### New production chains
 - **Pig farm → butcher**: wheat and water raise pigs; the butcher makes meat, a steady supply
   that doesn't depend on forests.
