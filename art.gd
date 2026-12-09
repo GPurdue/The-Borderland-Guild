@@ -1222,6 +1222,17 @@ func _quarry() -> Image:
 	px(img, 13, 9, "W"); px(img, 14, 9, "w"); px(img, 13, 10, "w")
 	px(img, 20, 9, "W"); px(img, 19, 9, "w"); px(img, 20, 10, "w")
 	soft_outline(img)
+	# Grass growing up round the feet of the boulders.
+	for t in [[3, true], [6, false], [9, true], [24, true], [27, false], [30, true]]:
+		var x = t[0]
+		px(img, x - 1, 18, "G")
+		px(img, x, 18, "l")
+		px(img, x, 17, "l")
+		px(img, x + 1, 18, "G")
+		if t[1]:
+			px(img, x + 1, 17, "l")
+			px(img, x - 1, 17, "G")
+			px(img, x, 16, "L")
 	return img
 
 
