@@ -46,6 +46,18 @@ away. Workshops hold up to 4 of each input. Goods nobody needs go to the HQ.
 - Storehouses: spare goods go to the nearest storehouse instead of all the way back to the HQ.
 - Distribution settings: choose where each good goes first, e.g. coal to the smelter.
 
+### New production chains
+- **Pig farm → butcher**: wheat and water raise pigs; the butcher makes meat, a steady supply
+  that doesn't depend on forests.
+- **Brewery → inn**: wheat and water make beer; an inn serves bread and beer to grow the
+  population, giving more carriers and workers.
+- **Trader**: a merchant visits now and then and swaps goods you have spare (or coins and
+  pearls) for goods you're short of.
+- **Guild Hall**: a grand final building that needs stone (or granite), planks, iron, cloth and
+  coins. It ties the chains together as the end goal, and the King celebrates it.
+- Sheep and weaver (wool and cloth) and the gold mine and mint (coins) come with the
+  highlands below.
+
 ### New biomes
 Each map gets distinct regions to expand into with watchtowers, each with resources found
 nowhere else. They sit in different corners and edges from the rocky wastes.
