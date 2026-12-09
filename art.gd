@@ -155,8 +155,8 @@ const WORKER_WALK = [
 	["ijkjjlmj", "njklllmj", ".ooooo.n", "..ikl...", "..ppp..."],   # passing, arms swung
 ]
 const WORKER_CARRY = [   # both hands up to the load on his head
-	["n.abbbn.", "jabcccj.", "jadecej.", ".adccc..", "faghhh..", "ijkjjlm.", ".jklllm.", ".ooooo..", ".ikkll..", ".pp..pp."],
-	["n.abbbn.", "jabcccj.", "jadecej.", ".adccc..", "faghhh..", "ijkjjlm.", ".jklllm.", ".ooooo..", "..ikl...", "..ppp..."],
+	["n.abbbn.", "jabcccj.", "jadecej.", ".adccc..", ".aghhh..", ".jkjjlm.", ".jklllm.", ".ooooo..", ".ikkll..", ".pp..pp."],
+	["n.abbbn.", "jabcccj.", "jadecej.", ".adccc..", ".aghhh..", ".jkjjlm.", ".jklllm.", ".ooooo..", "..ikl...", "..ppp..."],
 ]
 const WORKER_SIT = ["ijkjjlmj", "jjklllmn", "nooooo..", ".pkkllp."]
 
