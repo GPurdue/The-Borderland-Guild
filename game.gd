@@ -1534,6 +1534,11 @@ func _layout() -> void:
 	var rows = maxi(1, ceili(float(n) / cols))
 	build_grid.columns = cols
 	var panel_w = minf(vs.x, cols * 150.0 + 32.0)
+	# Every card one fixed width, so a tab with only a few cards doesn't stretch them.
+	var card_w = floorf((panel_w - 32.0 - 4.0 * (cols - 1)) / cols)
+	for t in build_buttons:
+		build_buttons[t].custom_minimum_size.x = card_w
+		build_buttons[t].size_flags_horizontal = Control.SIZE_FILL
 	for k in tab_buttons:   # tab names only where there is room for them
 		var named = panel_w >= 700.0 or k == "all"
 		var tb = tab_buttons[k]
