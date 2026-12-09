@@ -238,7 +238,7 @@ var top_panel: ColorRect
 var bottom_bar: HBoxContainer
 var stock_labels = {}
 var stock_cells = []   # one per good: its icon with the number below
-var top_bar_h = 96.0
+var top_bar_h = 106.0
 var edge: ColorRect
 var build_scroll: ScrollContainer
 var build_panel: PanelContainer
@@ -484,7 +484,7 @@ func _stock(parent: Control, icon: Texture2D) -> Label:
 	var tr = TextureRect.new()
 	tr.texture = icon
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	tr.custom_minimum_size = Vector2(20, 22)
+	tr.custom_minimum_size = Vector2(30, 31)
 	parent.add_child(tr)
 	var lb = Label.new()
 	lb.add_theme_font_size_override("font_size", 16)
@@ -544,7 +544,7 @@ func _build_ui() -> void:
 		cell.add_theme_constant_override("separation", 0)
 		group.add_child(cell)
 		stock_cells.append(cell)
-		stock_labels[g] = _stock(cell, art.scaled(g, 2))
+		stock_labels[g] = _stock(cell, art.scaled(g, 3))
 		_shadowed(stock_labels[g])
 	_build_goal_panel(ui)
 	msg_label = Label.new()
