@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower", "bakery", "smelter", "toolmaker"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower", "bakery", "smelter", "toolmaker", "mill"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -1822,7 +1822,7 @@ func _mill_base() -> Image:
 		if k == 0:
 			px(img, x, gy + 2, "i")
 	fill(img, cx - gh, gy + 3, cx + gh - 1, gy + 3, "I")
-	outline(img)
+	soft_outline(img)
 	_mill_window(img, cx - 1, 23)
 	_mill_window(img, cx - 1, 28)
 	# The door, framed in white.
@@ -1862,7 +1862,7 @@ func _mill_sails(a: float) -> Image:
 					var bar = fposmod(t, 3.0) < 1.0
 					var rail = absf(w) > 2.1 or t > reach - 0.8
 					img.set_pixel(x, y, PAL["i"] if bar or rail else PAL["M"])
-	outline(img)
+	soft_outline(img)
 	var h = Vector2i(MILL_HUB)
 	fill(img, h.x - 1, h.y - 1, h.x, h.y, "w")
 	px(img, h.x - 1, h.y - 1, "W")
