@@ -744,7 +744,7 @@ func _build_king(ui: Control) -> void:
 	ui.add_child(king_holder)
 	king_board = PanelContainer.new()
 	var look = _tex_box("ui_card", 10, 0)
-	look.content_margin_left = 44     # room for the portrait over its left end
+	look.content_margin_left = 66     # room for the portrait over its left end
 	look.content_margin_right = 18
 	look.content_margin_top = 12
 	look.content_margin_bottom = 12
@@ -796,10 +796,10 @@ func _build_king(ui: Control) -> void:
 	king_pic.texture = art.scaled("king", 3)
 	king_pic.anchor_top = 1.0
 	king_pic.anchor_bottom = 1.0
-	king_pic.offset_top = -132 - 6
+	king_pic.offset_top = -156 - 6
 	king_pic.offset_bottom = -6
-	king_pic.offset_right = 132
-	king_pic.pivot_offset = Vector2(66, 66)
+	king_pic.offset_right = 156
+	king_pic.pivot_offset = Vector2(78, 78)
 	king_pic.gui_input.connect(_king_input)
 	king_holder.add_child(king_pic)
 	# A pulsing gold ring round whatever the player should tap next.
