@@ -1613,7 +1613,7 @@ func _smelter() -> Image:
 	return img
 
 
-# A toolmaker's workshop: a stone smithy under a red tiled roof, its wide doorway lit by
+# A toolmaker's workshop: a stone smithy under a dark slate roof, its wide doorway lit by
 # the forge inside, tools hung on the wall, and an anvil on a stump out front.
 func _toolmaker() -> Image:
 	var img = Image.create(35, 28, false, Image.FORMAT_RGBA8)
@@ -1648,26 +1648,19 @@ func _toolmaker() -> Image:
 	px(img, 21, 19, "M"); px(img, 23, 19, "M")
 	px(img, 21, 18, "m")
 	fill(img, 22, 19, 22, 22, "W")
-	# A red tiled roof in courses, darker under the eave.
+	# A dark slate roof, like the smokehouse's.
 	for y in range(7, 14):
 		var x0 = [6, 5, 5, 4, 3, 2, 2][y - 7]
 		var x1 = 28 - x0
 		for x in range(x0, x1 + 1):
-			var ch = "r"
+			var ch = "A"
 			if y == 7:
-				ch = "R"
+				ch = "D" if x % 3 else "s"
 			elif y == 13:
-				ch = "q"
+				ch = "H"
 			elif y % 2 == 0:
-				ch = "R" if (x + y) % 4 != 0 else "r"
-			elif (x + y / 2 * 2) % 4 == 0:
-				ch = "q"
-			var c = PAL[ch]
-			if x == x0:
-				c = c.lerp(PAL["R"], 0.4)
-			elif x >= x1 - 1:
-				c = c.lerp(_shade(c), 0.35)
-			img.set_pixel(x, y, c)
+				ch = ["A", "D", "s", "D"][(x + y * 2) % 4]
+			img.set_pixel(x, y, PAL[ch] if x > x0 else PAL[ch].lerp(PAL["s"], 0.4))
 	# Stone chimney over the forge end.
 	_stones(img, 8, 2, 10, 8, 0.0)
 	fill(img, 7, 2, 11, 2, "S")
