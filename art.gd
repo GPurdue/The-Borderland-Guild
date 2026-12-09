@@ -1577,6 +1577,7 @@ func _mine(good: String) -> Image:
 		px(img, q[0], q[1], "3")
 		px(img, q[0] + 1, q[1], "3")
 		px(img, q[0], q[1] + 1 if q[1] < 18 else q[1], "2")
+	img = img.get_region(Rect2i(0, 0, 33, 19))   # no dark edge under the foot: the ground row is the last
 	for x in [1, 5, 28, 31]:   # dead grass
 		img.set_pixel(x, 18, DRY_TUFT)
 		img.set_pixel(x, 17, DRY[2])
