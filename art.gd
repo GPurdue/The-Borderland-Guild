@@ -1493,15 +1493,15 @@ func _mine(good: String) -> Image:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 31 if kind == "coal" else 37
 	# The heap behind, in shadow, so the gaps between boulders read as deep cracks.
-	_dome(img, rng, 16.5, 29.0, 17.0, 18, 0.04)
+	_dome(img, rng, 16.5, 23.0, 14.0, 18, 0.04)
 	var crack = _shade(swap[PAL["d"]])
 	for y in img.get_height():
 		for x in img.get_width():
 			if img.get_pixel(x, y).a > 0.0:
 				img.set_pixel(x, y, crack)
 	# Boulders, back to front, each veined with ore.
-	for b in [[16.5, 13.0, 7.0, 7], [8.5, 11.0, 7.0, 11], [24.5, 11.0, 7.0, 11],
-			[5.0, 9.0, 7.0, 18], [10.5, 8.0, 6.0, 15], [28.0, 9.0, 7.0, 18], [22.5, 8.0, 6.0, 15]]:
+	for b in [[16.5, 11.0, 5.0, 8], [10.0, 8.0, 6.0, 12], [23.0, 8.0, 6.0, 12],
+			[7.0, 7.0, 6.0, 18], [26.0, 7.0, 6.0, 18]]:
 		var rock = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
 		_dome(rock, rng, b[0], b[1] - 1.0, b[2] - 1.0, b[3] - 1, 0.07)
 		for y in rock.get_height():
@@ -1565,7 +1565,7 @@ func _mine(good: String) -> Image:
 	# ground's own colours, with pebbles and tufts of dead grass.
 	var ground = [Color("857760"), PAL["1"], Color("998a6f"), DUSTY[0], DUSTY[1]]
 	for y in range(14, 19):
-		var reach = [3, 2, 1, 0, 0][y - 14]
+		var reach = [6, 5, 4, 3, 3][y - 14]
 		for x in range(reach, 33 - reach):
 			if x >= 11 and x <= 22:
 				continue   # the adit and its rails
@@ -1573,15 +1573,17 @@ func _mine(good: String) -> Image:
 			var edge = c.a == 0.0 or (y == 18) or (y >= 16 and _hash(x * 5, y * 3) % 3 == 0 and (x < 4 or x > 28))
 			if edge:
 				img.set_pixel(x, y, ground[_hash(x * 7, y * 11) % ground.size()])
-	for q in [[2, 16], [7, 17], [25, 17], [30, 16], [9, 18], [27, 18]]:   # pebbles
+	for q in [[4, 17], [8, 17], [24, 17], [27, 17], [9, 18], [25, 18]]:   # pebbles
 		px(img, q[0], q[1], "3")
 		px(img, q[0] + 1, q[1], "3")
 		px(img, q[0], q[1] + 1 if q[1] < 18 else q[1], "2")
-	img = img.get_region(Rect2i(0, 0, 33, 19))   # no dark edge under the foot: the ground row is the last
-	for x in [1, 5, 28, 31]:   # dead grass
+	for x in [4, 7, 25, 28]:   # dead grass
 		img.set_pixel(x, 18, DRY_TUFT)
 		img.set_pixel(x, 17, DRY[2])
 		img.set_pixel(x + 1, 18, DRY[0])
+	# Trim to the heap, with no dark edge under the foot: the ground row is the last.
+	var used = img.get_region(Rect2i(0, 0, 33, 19)).get_used_rect()
+	img = img.get_region(Rect2i(used.position.x, used.position.y, used.size.x, 19 - used.position.y))
 	return img
 
 
