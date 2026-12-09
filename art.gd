@@ -1367,6 +1367,17 @@ func _well() -> Image:
 				c = c.lerp(PAL["m"], 0.3)
 			img.set_pixel(x, y, c)
 	soft_outline(img, [Rect2i(5, 8, 7, 4), Rect2i(14, 8, 1, 4)])   # open between the posts and by the crank
+	# Grass growing up against the foot of the wall.
+	for t in [[2, true], [7, false], [13, true]]:
+		var x = t[0]
+		px(img, x - 1, 17, "G")
+		px(img, x, 17, "l")
+		px(img, x, 16, "l")
+		px(img, x + 1, 17, "G")
+		if t[1]:
+			px(img, x + 1, 16, "l")
+			px(img, x - 1, 16, "G")
+			px(img, x, 15, "L")
 	return img
 
 
