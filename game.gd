@@ -283,6 +283,49 @@ const GOALS = [
 	["make", "bread", 50, "Bake 50 bread", {"tools": 4}, "More farms, and a second mill\nand bakery"],
 ]
 var goal_idx = 0
+# What the King says as each goal starts, in the same order as GOALS.
+const KING_GOALS = [
+	"Welcome, my lord! Our people need wood. Build a woodcutter near the trees, then join its flag to the castle with a road.",
+	"Logs are a fine start, but we build with planks. Put a sawmill anywhere on your roads.",
+	"Now keep those saws busy: fifteen planks! A second woodcutter would help.",
+	"Every tree we fell is gone for good unless we plant more. A forester beside the woodcutter, if you please.",
+	"Our people grow hungry. Build a farm, with open grass all around it for its fields.",
+	"Wheat is not bread! A mill grinds it to flour, and a well and a bakery make the loaves.",
+	"We need stone. Build a quarry by the grey boulders, and mind: its workers eat bread.",
+	"Keep bread flowing to the quarry, my lord, and the stone will come.",
+	"Our land is small. A watchtower near the border will push it outwards.",
+	"There is coal and iron in the rocky wastes. Build towers out towards the dry corner.",
+	"Dig for coal, my lord! A coal mine beside the dark-veined boulders.",
+	"Iron next: an iron mine by the rusty boulders, then a smelter to work the ore.",
+	"New workers need tools. A toolmaker turns iron and planks into tools.",
+	"Smoked rations keep the miners going. A fisher or a hunter, then a smokehouse.",
+	"A fine realm is growing. Twenty buildings, my lord!",
+	"We will need far more planks. More woodcutters, foresters and sawmills.",
+	"And more bread for a growing people: more farms, mills and bakeries.",
+]
+# Things the King explains the first time they happen (while the tutorial is on).
+const KING_TIPS = {
+	"road": "The builders can't reach it yet. Tap Road, then draw a road from its flag to the castle.",
+	"carry": "See the carrier? Each road has one, taking goods from flag to flag. Long roads are slow: split them with flags.",
+	"needs food": "Those workers are hungry! Bread or rations must reach them along the roads.",
+	"store full": "The castle has plenty of that, so the workers rest until some is used.",
+	"needs tools": "A new worker needs a tool before starting. A toolmaker can make more.",
+	"no trees": "The woodcutter has felled every tree nearby. A forester will plant more.",
+	"no room": "There's no room left around that building. Give it some open ground.",
+}
+var tutorial_on = true    # the King's hints and glowing buttons (kept with the settings)
+var king_told = {}        # tips he has already given
+var king_goal = -1        # the last goal he announced
+var king_queue = []       # what he has still to say
+var king_up = false
+var king_wait = 1.0       # seconds before he next speaks
+var king_tip_t = 0.0
+var king_holder: Control
+var king_pic: TextureRect
+var king_board: PanelContainer
+var king_say: Label
+var king_skip: Button
+var king_glow: Panel
 var goal_panel: PanelContainer
 var goal_icon: TextureRect
 var goal_text: Label
@@ -513,6 +556,7 @@ func _build_ui() -> void:
 	msg_label.add_theme_color_override("font_color", UI_GOLD)
 	top_panel.add_child(msg_label)
 	_build_zoom_controls(ui)
+	_build_king(ui)
 
 	var bar_bg = Panel.new()   # the same wooden frame as the build menu
 	bar_bg.add_theme_stylebox_override("panel", _tex_box("ui_panel", 15, 0))
@@ -683,6 +727,239 @@ func _bar_button(text: String, icon: Texture2D) -> Button:
 func _bar_look(btn: Button, icon: Texture2D, text: String) -> void:
 	btn.get_meta("pic").texture = icon
 	btn.get_meta("label").text = text
+
+
+# The King in his round frame, with what he says on a nailed board beside him. He pops up
+# over the map at the bottom left; a tap finishes his sentence, a second sends him away.
+func _build_king(ui: Control) -> void:
+	king_holder = Control.new()
+	king_holder.anchor_top = 1.0
+	king_holder.anchor_bottom = 1.0
+	king_holder.offset_left = 6
+	king_holder.offset_right = 466
+	king_holder.offset_bottom = -BOTTOM_BAR - 6
+	king_holder.offset_top = -BOTTOM_BAR - 6 - 140
+	king_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	king_holder.visible = false
+	ui.add_child(king_holder)
+	king_board = PanelContainer.new()
+	var look = _tex_box("ui_card", 10, 0)
+	look.content_margin_left = 44     # room for the portrait over its left end
+	look.content_margin_right = 18
+	look.content_margin_top = 12
+	look.content_margin_bottom = 12
+	king_board.add_theme_stylebox_override("panel", look)
+	king_board.anchor_top = 1.0      # grows upwards from the foot of the holder
+	king_board.anchor_bottom = 1.0
+	king_board.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	king_board.offset_left = 96
+	king_board.offset_bottom = 0
+	king_board.gui_input.connect(_king_input)
+	king_holder.add_child(king_board)
+	var col = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	king_board.add_child(col)
+	var who = _small_label("The King", 16, UI_GOLD)
+	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shadowed(who)
+	col.add_child(who)
+	king_say = _small_label("", 16, UI_TEXT)
+	king_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	king_say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	king_say.custom_minimum_size = Vector2(270, 0)
+	king_say.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING   # full size while typing
+	king_say.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shadowed(king_say)
+	col.add_child(king_say)
+	var foot = HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 24)
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(foot)
+	king_skip = Button.new()
+	king_skip.text = "Skip tutorial"
+	king_skip.flat = true
+	king_skip.focus_mode = Control.FOCUS_NONE
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		king_skip.add_theme_color_override(c, UI_GOLD if c == "font_hover_color" else Color("cdb994"))
+	for st in ["normal", "hover", "pressed"]:
+		king_skip.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	king_skip.pressed.connect(_skip_tutorial)
+	foot.add_child(king_skip)
+	var ok = _small_label("Tap to carry on", 16, Color("cdb994"))
+	ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ok.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ok.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(ok)
+	king_pic = TextureRect.new()   # over the board's left end
+	king_pic.texture = art.scaled("king", 3)
+	king_pic.anchor_top = 1.0
+	king_pic.anchor_bottom = 1.0
+	king_pic.offset_top = -132 - 6
+	king_pic.offset_bottom = -6
+	king_pic.offset_right = 132
+	king_pic.pivot_offset = Vector2(66, 66)
+	king_pic.gui_input.connect(_king_input)
+	king_holder.add_child(king_pic)
+	# A pulsing gold ring round whatever the player should tap next.
+	king_glow = Panel.new()
+	var ring = StyleBoxFlat.new()
+	ring.bg_color = Color(UI_GOLD, 0.12)
+	ring.border_color = UI_GOLD
+	ring.set_border_width_all(4)
+	ring.set_corner_radius_all(4)
+	ring.anti_aliasing = false
+	king_glow.add_theme_stylebox_override("panel", ring)
+	king_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	king_glow.visible = false
+	ui.add_child(king_glow)
+
+
+# Queues something for the King to say.
+func _king_tell(text: String, skippable := false) -> void:
+	if demo or fixed_seed >= 0:   # not in the demo town or the tests
+		return
+	king_queue.append([text, skippable])
+
+
+func _king_show(text: String, skippable: bool) -> void:
+	king_up = true
+	king_holder.visible = true
+	king_say.text = text
+	king_say.visible_ratio = 0.0
+	king_skip.visible = skippable and tutorial_on
+	# The portrait pops up, the board slides out from behind it, then he speaks.
+	king_pic.scale = Vector2.ZERO
+	king_board.modulate.a = 0.0
+	king_board.offset_left = 40
+	var tw = _king_tween()
+	tw.tween_property(king_pic, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(king_board, "modulate:a", 1.0, 0.25).set_delay(0.15)
+	tw.parallel().tween_property(king_board, "offset_left", 96.0, 0.3).set_delay(0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(king_say, "visible_ratio", 1.0, text.length() * 0.025)
+	_sfx("click")
+
+
+# A tween that runs in real time, whatever speed the game is set to.
+func _king_tween() -> Tween:
+	return create_tween().set_speed_scale(1.0 / maxf(Engine.time_scale, 0.01))
+
+
+func _king_hide() -> void:
+	if not king_up:
+		return
+	king_up = false
+	king_wait = 0.6
+	var tw = _king_tween()
+	tw.tween_property(king_board, "modulate:a", 0.0, 0.15)
+	tw.parallel().tween_property(king_board, "offset_left", 40.0, 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(king_pic, "scale", Vector2.ZERO, 0.25).set_delay(0.05).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func(): king_holder.visible = king_up and not build_panel.visible)
+
+
+func _king_input(e: InputEvent) -> void:
+	var tap = (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed) \
+			or (e is InputEventScreenTouch and not e.pressed)
+	if not tap:
+		return
+	if king_say.visible_ratio < 1.0:   # the first tap finishes his sentence
+		king_say.visible_ratio = 1.0
+	else:
+		_king_hide()
+	get_viewport().set_input_as_handled()
+
+
+func _skip_tutorial() -> void:
+	tutorial_on = false
+	king_queue.clear()
+	_king_hide()
+	_save_settings()
+
+
+# Each frame: speak when there is something to say, give first-time tips, and light up the
+# button the player needs next while the first two goals are being learnt.
+func _update_king(dt: float) -> void:
+	if king_holder == null:
+		return
+	if build_panel.visible:   # out of the way of the menu
+		king_holder.visible = false
+	elif king_up:
+		king_holder.visible = true
+	if not king_up and not build_panel.visible:
+		king_wait -= dt
+		if king_wait <= 0.0 and not king_queue.is_empty():
+			var next = king_queue.pop_front()
+			_king_show(next[0], next[1])
+	king_tip_t -= dt
+	if king_tip_t <= 0.0 and tutorial_on and not demo:
+		king_tip_t = 1.0
+		_king_tips()
+	_king_glow_update()
+
+
+func _king_tip(key: String) -> void:
+	if king_told.has(key):
+		return
+	king_told[key] = true
+	_king_tell(KING_TIPS[key])
+	_save_settings()
+
+
+func _king_tips() -> void:
+	var hq_flag = buildings[hq_id].flag
+	for id in buildings:
+		var b = buildings[id]
+		if id == hq_id:
+			continue
+		if not b.built and not _reachable(b.flag, hq_flag) and goal_idx > 1:
+			_king_tip("road")   # the first two goals have the glowing buttons instead
+		if KING_TIPS.has(b.get("status", "")):
+			_king_tip(b.status)
+	for r in roads:
+		if r.state == "carry":
+			_king_tip("carry")
+			break
+
+
+# Where the gold ring should go: the button, card or map flag the player needs next.
+func _king_glow_target() -> Rect2:
+	var none = Rect2()
+	if not tutorial_on or demo or goal_idx > 1 or fixed_seed >= 0:
+		return none
+	var want = GOALS[goal_idx][1]
+	var hq_flag = buildings[hq_id].flag
+	for id in buildings:
+		var b = buildings[id]
+		if b.type == want:
+			if b.built or _reachable(b.flag, hq_flag) or build_panel.visible:
+				return none
+			if mode != "road":
+				return _glow_rect(buttons["road"])
+			var half = Vector2(14, 14) * cam.zoom   # its flag, where the road starts
+			return Rect2(_world_to_screen(_node_pos(b.flag)) - half, half * 2.0)
+	if mode == want:
+		return none   # choosing where to put it
+	if not build_panel.visible:
+		return _glow_rect(build_btn)
+	var card: Control = build_buttons[want]
+	return _glow_rect(card if card.is_visible_in_tree() else tab_buttons["all"])
+
+
+func _glow_rect(c: Control) -> Rect2:
+	return c.get_global_rect() if c.is_visible_in_tree() else Rect2()
+
+
+func _king_glow_update() -> void:
+	var r = _king_glow_target()
+	king_glow.visible = r.size != Vector2.ZERO
+	if king_glow.visible:
+		if king_glow.get_index() != king_glow.get_parent().get_child_count() - 1:
+			king_glow.move_to_front()   # above the build menu
+		r = r.grow(3)
+		king_glow.position = r.position
+		king_glow.size = r.size
+		king_glow.modulate.a = 0.55 + 0.45 * sin(Time.get_ticks_msec() / 180.0)
 
 
 # A 9-slice style from one of the interface textures, drawn at 2x: `cut` art pixels from
@@ -1047,6 +1324,7 @@ func _make_rocks() -> void:
 
 
 func _on_btn(key: String) -> void:
+	_king_hide()   # he has been heard
 	if key == "speed":
 		speed_idx = (speed_idx + 1) % SPEEDS.size()
 		Engine.time_scale = SPEEDS[speed_idx][0]
@@ -1649,6 +1927,8 @@ func _over_ui(sp: Vector2) -> bool:
 		return true
 	if goal_panel.visible and goal_panel.get_global_rect().has_point(sp):
 		return true
+	if king_up and not build_panel.visible and (king_board.get_global_rect().has_point(sp) or king_pic.get_global_rect().has_point(sp)):
+		return true
 	return top_panel.get_global_rect().has_point(sp) or bottom_bar.get_global_rect().has_point(sp)
 
 
@@ -1953,6 +2233,7 @@ func _process(delta: float) -> void:
 		if remove_pending.time <= 0.0:
 			remove_pending = null
 	_update_hud()
+	_update_king(_real(delta))
 	queue_redraw()
 
 
@@ -2979,6 +3260,10 @@ func _load_settings() -> void:
 		sound_on = cfg.get_value("audio", "sound", true)
 		music_on = cfg.get_value("audio", "music", true)
 		goal_folded = cfg.get_value("ui", "goal_folded", false)
+		tutorial_on = cfg.get_value("tutorial", "on", true)
+		king_goal = cfg.get_value("tutorial", "goal", -1)
+		for k in cfg.get_value("tutorial", "told", []):
+			king_told[k] = true
 
 
 func _save_settings() -> void:
@@ -2986,6 +3271,9 @@ func _save_settings() -> void:
 	cfg.set_value("audio", "sound", sound_on)
 	cfg.set_value("audio", "music", music_on)
 	cfg.set_value("ui", "goal_folded", goal_folded)
+	cfg.set_value("tutorial", "on", tutorial_on)
+	cfg.set_value("tutorial", "goal", king_goal)
+	cfg.set_value("tutorial", "told", king_told.keys())
 	cfg.save(SETTINGS_PATH)
 
 
@@ -3201,6 +3489,11 @@ func _update_goal() -> void:
 		_complete_goal(g)
 		return
 	goal_panel.visible = not build_panel.visible and not demo
+	if king_goal != goal_idx and not demo and fixed_seed < 0:   # the King announces each new goal once
+		king_goal = goal_idx
+		_save_settings()
+		if goal_idx < KING_GOALS.size():
+			_king_tell(KING_GOALS[goal_idx], goal_idx == 0)
 	if goal_text.text != g[3]:   # a new goal: set its picture and reward once
 		goal_text.text = g[3]
 		goal_hint.text = g[5]
@@ -3240,6 +3533,8 @@ func _complete_goal(g: Array) -> void:
 	goal_text.text = ""
 	_sfx("built")
 	_toast(("Every goal done! +" if goal_idx >= GOALS.size() else "Goal done! +") + ", ".join(parts))
+	if goal_idx >= GOALS.size():
+		_king_tell("Every task is done, my lord. The borderland is yours!")
 	save_game()
 
 
