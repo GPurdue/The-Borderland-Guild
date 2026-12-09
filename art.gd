@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -1179,26 +1179,49 @@ func _bakery() -> Image:
 	return img
 
 
+# A quarry cut into a heap of grey boulders, like the ones it works: a timber-framed
+# opening with rails running out of the dark, and cut stone waiting by the entrance.
 func _quarry() -> Image:
-	var img = Image.create(25, 23, false, Image.FORMAT_RGBA8)
-	fill(img, 3, 13, 17, 21, "s")
-	for y in range(13, 22):
-		if (y - 13) % 3 == 2:
-			fill(img, 3, y, 17, y, "d")
-		else:
-			for x in range(3, 18):
-				if (x + (y - 13) / 3 * 2) % 5 == 0:
-					px(img, x, y, "d")
-	roof(img, 10.0, 4, 13, 9, "M", "m", "d")
-	outline(img)
-	door(img, 8, 21, 4, 6)
-	blit(img, imgs["stone"], 15, 16)
-	blit(img, imgs["stone"], 14, 13)
-	# Pickaxe leaning on the wall.
-	for i in 6:
-		px(img, 19 + i / 3, 21 - i, "w")
-	for x in range(17, 23):
-		px(img, x, 15 - absi(x - 19) / 2, "M")
+	var img = Image.create(31, 24, false, Image.FORMAT_RGBA8)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 21
+	# The heap behind, in shadow, so the gaps between boulders read as deep cracks.
+	_dome(img, rng, 15.5, 29.0, 21.0, 22, 0.04)
+	var crack = _shade(PAL["d"])
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0.0:
+				img.set_pixel(x, y, crack)
+	# Boulders, back to front.
+	for b in [[15.5, 13.0, 9.0, 10], [7.5, 11.0, 8.0, 14], [23.5, 11.0, 8.0, 14],
+			[3.5, 9.0, 8.0, 22], [9.5, 8.0, 7.0, 19], [27.5, 9.0, 8.0, 22], [21.5, 8.0, 7.0, 19]]:
+		var rock = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+		_dome(rock, rng, b[0], b[1] - 1.0, b[2] - 1.0, b[3] - 1, 0.07)
+		soft_outline(rock)   # each boulder rimmed in its own shade
+		blit(img, rock, 0, 0)
+	# The dark way in, deepest at the top.
+	var deep = PAL["x"]
+	for y in range(12, 23):
+		var c = _shade(deep) if y < 15 else deep.lerp(_shade(deep), float(22 - y) / 8.0)
+		for x in range(12, 20):
+			img.set_pixel(x, y, c)
+	# Rails running out of the dark on sleepers.
+	for y in [18, 20, 22]:
+		fill(img, 13, y, 18, y, "w")
+	for y in range(17, 23):
+		var in_x = 13 if y >= 20 else 14
+		px(img, in_x, y, "M")
+		px(img, 31 - in_x, y, "M")
+	# Posts, lintel and corner braces.
+	fill(img, 10, 12, 10, 22, "W")
+	fill(img, 11, 12, 11, 22, "w")
+	fill(img, 20, 12, 20, 22, "W")
+	fill(img, 21, 12, 21, 22, "w")
+	fill(img, 9, 10, 22, 10, "W")
+	fill(img, 9, 11, 22, 11, "w")
+	px(img, 12, 12, "W"); px(img, 13, 12, "w"); px(img, 12, 13, "w")
+	px(img, 19, 12, "W"); px(img, 18, 12, "w"); px(img, 19, 13, "w")
+	soft_outline(img)
 	return img
 
 
