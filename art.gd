@@ -2394,7 +2394,7 @@ func _flag_icon() -> Image:
 			fill(img, x, y0 + 1, x, y1 - 1, "F")
 	fill(img, 2, 15, 7, 16, "s")
 	fill(img, 3, 15, 6, 15, "S")
-	outline(img)
+	soft_outline(img)
 	return img
 
 
@@ -2413,7 +2413,7 @@ func _build_icon() -> Image:
 	px(img, 1, 6, "M")
 	px(img, 2, 7, "d")
 	fill(img, 7, 7, 10, 7, "d")
-	outline(img)
+	soft_outline(img)
 	return img
 
 
