@@ -440,6 +440,8 @@ func build() -> void:
 		_add("sound_" + ("on" if on else "off"), _speaker_icon(on))
 		_add("music_" + ("on" if on else "off"), _note_icon(on))
 	_add("new_map", _map_icon())
+	_add("zoom_in", _zoom_icon(true))
+	_add("zoom_out", _zoom_icon(false))
 	_add("demo", _framed(grid([
 		"......Z......",
 		".....ZZy.....",
@@ -2487,6 +2489,21 @@ func _note_icon(on: bool) -> Image:
 		_cross(img, 1, 1, 15)
 	soft_outline(img)
 	amber_edges(img)
+	return img
+
+
+# A chunky cream plus or minus for the zoom buttons, lit along its top.
+func _zoom_icon(plus: bool) -> Image:
+	var img = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	fill(img, 2, 6, 13, 9, "i")
+	fill(img, 2, 6, 13, 6, "i")
+	fill(img, 2, 9, 13, 9, "I")
+	if plus:
+		fill(img, 6, 2, 9, 13, "i")
+		fill(img, 6, 13, 9, 13, "I")
+		fill(img, 9, 2, 9, 5, "I")
+		fill(img, 9, 10, 9, 12, "I")
+	soft_outline(img)
 	return img
 
 

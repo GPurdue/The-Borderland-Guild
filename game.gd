@@ -820,8 +820,8 @@ func _build_zoom_controls(ui: Control) -> void:
 	zoom_box.offset_top = top_bar_h + 8
 	zoom_box.add_theme_constant_override("separation", 0)
 	ui.add_child(zoom_box)
-	var plus = _icon_button("+", null)
-	var minus = _icon_button("-", null)
+	var plus = _icon_button("", art.scaled("zoom_in", 2))
+	var minus = _icon_button("", art.scaled("zoom_out", 2))
 	zoom_label = Label.new()
 	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -835,10 +835,9 @@ func _build_zoom_controls(ui: Control) -> void:
 	bg.content_margin_bottom = 2
 	zoom_label.add_theme_stylebox_override("normal", bg)
 	for b in [plus, minus]:
-		b.custom_minimum_size = Vector2(48, 44)
-		b.add_theme_font_override("font", font_bold)
-		b.add_theme_font_size_override("font_size", 32)
-		_shadowed(b)
+		b.custom_minimum_size = Vector2(48, 48)
+		b.size_flags_vertical = Control.SIZE_FILL   # square, not stretched down the side
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	plus.pressed.connect(func(): _zoom_at(ZOOM_STEP, _view_size() / 2.0))
 	minus.pressed.connect(func(): _zoom_at(1.0 / ZOOM_STEP, _view_size() / 2.0))
 	zoom_box.add_child(plus)
