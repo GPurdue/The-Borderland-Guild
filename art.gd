@@ -1494,7 +1494,7 @@ func _mine(good: String) -> Image:
 	rng.seed = 31 if kind == "coal" else 37
 	# The heap behind, in shadow, so the gaps between boulders read as deep cracks.
 	_dome(img, rng, 16.5, 23.0, 14.0, 18, 0.04)
-	var crack = _shade(swap[PAL["d"]])
+	var crack = swap[PAL["d"]]
 	for y in img.get_height():
 		for x in img.get_width():
 			if img.get_pixel(x, y).a > 0.0:
@@ -1508,7 +1508,8 @@ func _mine(good: String) -> Image:
 			for x in rock.get_width():
 				var c = rock.get_pixel(x, y)
 				if swap.has(c):
-					rock.set_pixel(x, y, swap[c])
+					# Lit like the rocks on the map: only the heap's own foot is damp and dark.
+					rock.set_pixel(x, y, swap[PAL["s"]] if c == PAL["d"] and y < 16 else swap[c])
 		for v in 2:
 			var x = int(b[0]) + rng.randi_range(-int(b[1] / 3), int(b[1] / 3))
 			var y = b[3] - 1 - rng.randi_range(2, int(b[2]) - 2)
@@ -1521,7 +1522,15 @@ func _mine(good: String) -> Image:
 				x += dir
 				if rng.randf() < 0.5:
 					y += 1 if rng.randf() < 0.6 else -1
-		soft_outline(rock)   # each boulder rimmed in its own shade
+		# Each boulder parted from the ones behind by a thin line of the rocks' own shadow.
+		for y in rock.get_height():
+			for x in rock.get_width():
+				if rock.get_pixel(x, y).a == 0.0 and img.get_pixel(x, y).a > 0.0:
+					for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						var q = Vector2i(x, y) + d
+						if q.x >= 0 and q.y >= 0 and q.x < rock.get_width() and q.y < rock.get_height() and rock.get_pixel(q.x, q.y).a > 0.0:
+							rock.set_pixel(x, y, crack)
+							break
 		blit(img, rock, 0, 0)
 	# The dark way in, deepest at the top.
 	var deep = PAL["x"]
