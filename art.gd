@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -1299,20 +1299,78 @@ func _toolmaker() -> Image:
 	return img
 
 
+# A stone well seen straight on: a tiled roof on two posts, a windlass with its crank,
+# and a banded bucket hanging over the dark shaft.
 func _well() -> Image:
-	var img = Image.create(18, 20, false, Image.FORMAT_RGBA8)
-	fill(img, 2, 13, 15, 18, "s")        # stone ring
-	fill(img, 2, 13, 15, 13, "S")
-	for x in range(2, 16, 3):
-		fill(img, x, 14, x, 18, "d")
-	fill(img, 4, 14, 13, 14, "x")
-	fill(img, 3, 5, 3, 13, "w")          # posts and roof
-	fill(img, 14, 5, 14, 13, "w")
-	roof(img, 9.0, 1, 5, 8, "r", "R", "q")
-	fill(img, 4, 8, 13, 8, "W")          # windlass
-	outline(img)
-	fill(img, 8, 9, 8, 10, "k")          # rope and bucket
-	blit(img, imgs["water"], 4, 9)
+	var img = Image.create(21, 24, false, Image.FORMAT_RGBA8)
+	# The dark shaft, seen over the rim.
+	fill(img, 2, 13, 18, 14, "x")
+	# Posts, lit on the left.
+	for x0 in [3, 16]:
+		fill(img, x0, 7, x0, 14, "W")
+		fill(img, x0 + 1, 7, x0 + 1, 14, "w")
+	# The beam under the roof.
+	fill(img, 2, 7, 18, 7, "T")
+	# Windlass and crank.
+	fill(img, 5, 8, 15, 8, "W")
+	fill(img, 5, 9, 15, 9, "w")
+	px(img, 18, 8, "M")
+	px(img, 19, 8, "M")
+	px(img, 19, 9, "w")
+	px(img, 19, 10, "W")
+	# Rope and bucket: wooden staves between iron bands.
+	px(img, 10, 10, "P")
+	fill(img, 8, 11, 12, 11, "M")
+	px(img, 8, 11, "m")
+	for y in [12, 13]:
+		for x in range(8, 13):
+			px(img, x, y, "W" if x % 2 == 0 else "w")
+	fill(img, 9, 14, 11, 14, "M")
+	# Clay-tiled roof in overlapping courses.
+	var tile = PAL["B"].lerp(PAL["r"], 0.35)
+	var lit = tile.lerp(PAL["O"], 0.5)
+	var dark = _shade(tile)
+	for y in range(1, 7):
+		var x0 = maxi(6 - y, 1)
+		var x1 = mini(14 + y, 19)
+		for x in range(x0, x1 + 1):
+			var c = tile
+			if y == 1:
+				c = dark.lerp(tile, 0.5)   # ridge tiles
+			elif y % 2 == 0:
+				c = lit if (x + y) % 3 != 0 else tile
+			else:
+				c = dark if (x + y / 2 * 2) % 3 == 0 else tile.lerp(dark, 0.35)
+			if x == x0:
+				c = c.lerp(PAL["O"], 0.3)
+			elif x == x1:
+				c = _shade(c).lerp(c, 0.4)
+			img.set_pixel(x, y, c)
+	for x in range(1, 20):
+		img.set_pixel(x, 6, dark)   # the eave's shadow edge
+	# Capstones round the rim.
+	var brick = PAL["S"]
+	var mortar = PAL["s"]
+	for x in range(1, 20):
+		img.set_pixel(x, 15, PAL["m"] if x % 4 != 0 else brick)
+		img.set_pixel(x, 16, mortar)
+	# Stone courses, staggered, a little shaded towards the right.
+	for y in range(17, 23):
+		var row = (y - 17) / 3
+		for x in range(2, 19):
+			var c = brick
+			if (y - 17) % 3 == 2:
+				c = mortar
+			elif (x + row * 3) % 6 == 0:
+				c = mortar
+			elif (y - 17) % 3 == 0:
+				c = brick.lerp(PAL["m"], 0.5)
+			if x >= 15:
+				c = c.lerp(_shade(c), 0.3)
+			elif x == 2:
+				c = c.lerp(PAL["m"], 0.3)
+			img.set_pixel(x, y, c)
+	soft_outline(img, [Rect2i(5, 10, 11, 3), Rect2i(18, 9, 1, 6)])   # open between the posts and by the crank
 	return img
 
 
