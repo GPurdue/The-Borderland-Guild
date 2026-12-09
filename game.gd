@@ -2972,11 +2972,11 @@ func _draw_flag(fp: Vector2i) -> void:
 	order.sort_custom(func(a, b): return GOOD_SLOTS[a].y < GOOD_SLOTS[b].y)
 	for i in order:
 		if GOOD_SLOTS[i].y <= 2.0:
-			_spr(goods[i].type, p + GOOD_SLOTS[i])
+			_spr(goods[i].type + "_c", p + GOOD_SLOTS[i])
 	draw_texture_rect(art.tex["flag%d" % frame], Rect2(p + Vector2(-2, -18), Vector2(14, 20)), false)
 	for i in order:
 		if GOOD_SLOTS[i].y > 2.0:
-			_spr(goods[i].type, p + GOOD_SLOTS[i])
+			_spr(goods[i].type + "_c", p + GOOD_SLOTS[i])
 
 
 func _draw_carrier(r: Dictionary) -> void:
@@ -2993,7 +2993,7 @@ func _draw_carrier(r: Dictionary) -> void:
 	_spr("shadow_xs", foot + Vector2(0, 1))
 	if r.hand != null:
 		_spr("carry%d" % frame, foot, left)
-		_spr(r.hand.type, foot + Vector2(0, -22))
+		_spr(r.hand.type + "_c", foot + Vector2(0, -22))
 	elif moving:
 		_spr("carrier%d" % frame, foot, left)
 	else:

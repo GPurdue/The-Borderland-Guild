@@ -250,16 +250,19 @@ const FLOUR = [
 	"..........",
 ]
 
-const WATER = [
+const WATER = [   # a pail of water: arched handle, blue showing at the rim, staves and iron hoops
 	"..........",
-	"..M...M...",
-	"...MMM....",
-	"..wJjjw...",
-	"..wWWWw...",
-	"..wWwWw...",
-	"...www....",
+	"...MMMM...",
+	"..M....M..",
+	".M......M.",
+	".wJJjJjjw.",
+	".mMMMMMMM.",
+	"..WwWwWw..",
+	"..WwWwWw..",
+	"..mMMMMM..",
 	"..........",
 ]
+const WATER_GAP = [Rect2i(3, 2, 4, 1), Rect2i(2, 3, 6, 1)]   # see through under the handle
 
 const BREAD = [
 	"..........",
@@ -395,12 +398,18 @@ func build() -> void:
 		_add("flag%d" % i, fl)
 	_add("log", grid(LOG))
 	_add("plank", grid(PLANK))
+	_add("log_c", _soften(grid(LOG)))   # on the map: no dark edges
+	_add("plank_c", _soften(grid(PLANK)))
 	for name in ["stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations", "pond",
 			"coal", "ironore", "iron", "tools"]:
 		var g = grid({"stone": STONE, "wheat": WHEAT, "flour": FLOUR, "water": WATER, "bread": BREAD,
 			"fish": FISH, "meat": MEAT, "rations": RATIONS, "pond": POND, "coal": COAL, "ironore": IRONORE,
 			"iron": IRON, "tools": TOOLS}[name])
+		var gap = WATER_GAP if name == "water" else []
+		_add(name + "_c", _carried(g, gap))
 		outline(g)
+		for r in gap:   # outline() closes gaps; open them again
+			g.fill_rect(r, Color(0, 0, 0, 0))
 		_add(name, g)
 	_add("rock_big", _rock(16, 12, 1))
 	_add("rock_small", _rock(11, 8, 2))
@@ -948,6 +957,14 @@ func _soft_log() -> Image:
 		for x in img.get_width():
 			if img.get_pixel(x, y) == PAL["k"]:
 				img.set_pixel(x, y, PAL["W"] if y == 0 else PAL["b"])   # light catches the top
+	return img
+
+
+# A good as seen on the map, carried or waiting at a flag: rimmed in its own shade instead of
+# a dark outline, so it sits quietly on the road.
+func _carried(g: Image, gap: Array = []) -> Image:
+	var img = g.duplicate()
+	soft_outline(img, gap)
 	return img
 
 
