@@ -239,14 +239,16 @@ const WHEAT = [
 	"..........",
 ]
 
-const FLOUR = [
+const FLOUR = [   # a flour sack: gathered top tied with cord, a slumped base and a wheat stamp
 	"..........",
-	"....w.....",
-	"...iii....",
-	"..iiiii...",
-	"..iiYii...",
-	"..iiiiI...",
-	"...III....",
+	"...iIiI...",
+	"...wwww...",
+	"...iiiI...",
+	"..iiizzI..",
+	".iiizYiII.",
+	".iizYiiII.",
+	".iiYiiiII.",
+	"..IIIIII..",
 	"..........",
 ]
 
