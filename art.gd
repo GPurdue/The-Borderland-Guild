@@ -2348,26 +2348,32 @@ func _thick(img: Image, a: Vector2, b: Vector2, ch: String, r := 0) -> void:
 
 
 # A dirt road winding across a patch of meadow.
-func _road_icon() -> Image:
+func _road_icon() -> Image:   # a spade: a road is dug before it is laid
 	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
-	fill(img, 1, 6, 16, 16, "G")
-	fill(img, 1, 6, 16, 6, "l")
-	for c in [Vector2i(1, 6), Vector2i(16, 6), Vector2i(1, 16), Vector2i(16, 16)]:
-		img.set_pixel(c.x, c.y, Color(0, 0, 0, 0))
-	for p in [Vector2i(3, 9), Vector2i(14, 12), Vector2i(4, 14), Vector2i(13, 8)]:
-		px(img, p.x, p.y, "g")
-	for y in range(6, 17):
-		var t = (y - 6) / 10.0
-		var half = 0.8 + t * 3.2
-		var cx = 8.5 + sin(t * 3.4 - 0.6) * 2.4
-		var l = int(round(cx - half))
-		var r = int(round(cx + half))
-		fill(img, l, y, r, y, "a")
-		px(img, l, y, "P")
-		px(img, r, y, "P")
-		if y % 3 == 1:
-			px(img, int(round(cx)), y, "p")
-	outline(img)
+	var o = Vector2(14.0, 3.0)                   # top of the handle
+	var d = Vector2(-1.0, 1.0).normalized()      # down the handle to the blade
+	var n = Vector2(1.0, 1.0).normalized()       # across it; negative is the lit side
+	for y in 18:
+		for x in 18:
+			var q = Vector2(x + 0.5, y + 0.5) - o
+			var u = q.dot(d)
+			var v = q.dot(n)
+			var ch = ""
+			var r = Vector2(u + 0.4, v).length()
+			if u <= 1.6 and r >= 1.3 and r <= 2.6:
+				ch = "W" if v + u < 0.5 else "w"       # the D of the grip
+			elif u > 1.6 and u <= 9.0 and absf(v) <= 0.9:
+				ch = "W" if v < 0.0 else "w"           # the handle
+			elif u > 9.0 and u <= 10.6 and absf(v) <= 1.3:
+				ch = "M"                               # the socket
+			elif u > 10.6 and u <= 18.5:
+				var t = u - 10.6
+				var half = 3.2 if t < 4.0 else 3.2 * sqrt(maxf(0.0, 1.0 - pow((t - 4.0) / 3.9, 2.0)))
+				if absf(v) <= half:
+					ch = "m" if v < -0.8 else ("M" if v < 1.6 else "d")
+			if ch != "":
+				px(img, x, y, ch)
+	soft_outline(img)
 	return img
 
 
@@ -2411,19 +2417,23 @@ func _build_icon() -> Image:
 	return img
 
 
-# A chunky red cross.
+# A chunky red cross, lit from the top left.
 func _remove_icon() -> Image:
 	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
-	for i in range(2, 16):
-		for w in range(-1, 2):
-			px(img, i + w, i, "f")
-			px(img, 17 - i + w, i, "f")
-		px(img, i - 1, i, "R")
-		px(img, 17 - i - 1, i, "R")
-		px(img, i + 1, i, "F")
-		px(img, 17 - i + 1, i, "F")
-	fill(img, 8, 8, 9, 9, "f")
-	outline(img)
+	for y in 18:
+		for x in 18:
+			var a = (x - y) / sqrt(2.0)          # across the bar running top left to bottom right
+			var b = (x + y - 17.0) / sqrt(2.0)   # across the other bar
+			var along_a = (x + y - 17.0) / sqrt(2.0)
+			var along_b = (x - y) / sqrt(2.0)
+			var ch = ""
+			if absf(a) <= 1.9 and absf(along_a) <= 9.6:
+				ch = "R" if a > 0.9 else ("F" if a < -0.9 else "f")
+			if absf(b) <= 1.9 and absf(along_b) <= 9.6:
+				ch = "R" if b < -0.9 else ("F" if b > 0.9 else "f")
+			if ch != "":
+				px(img, x, y, ch)
+	soft_outline(img)
 	return img
 
 
@@ -2500,17 +2510,38 @@ func _cross(img: Image, x: int, y: int, n: int) -> void:
 # Gold arrows for the game speed: one, two or three of them.
 func _speed_icon(n: int, size := 1.0) -> Image:   # size 0.5: one small arrow, for half speed
 	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
-	var w = int(6 * size)
-	var step = 4
-	var x0 = int((18 - (w + step * (n - 1))) / 2.0)
+	var w = [9.0, 7.0, 5.0][n - 1] * (0.7 if size < 1.0 else 1.0)
+	var h = [6.0, 6.0, 5.0][n - 1] * (0.7 if size < 1.0 else 1.0)
+	var step = [0.0, 7.0, 5.0][n - 1]
+	var x0 = roundf((18.0 - (w + step * (n - 1))) / 2.0)
+	var rim = Color("7a4e1c")   # a warm dark amber edge, soft against the wood
 	for k in n:
-		var x = x0 + k * step
-		for c in w:
-			var hh = w - c
-			fill(img, x + c, 9 - hh, x + c, 8 + hh, "y")
-			px(img, x + c, 9 - hh, "Z")
-			px(img, x + c, 8 + hh, "Y")
-	outline(img)
+		var arrow = Image.create(18, 18, false, Image.FORMAT_RGBA8)
+		var inside = func(x: int, y: int) -> bool:
+			var t = (x + 0.5 - (x0 + k * step)) / w
+			return t >= 0.0 and t < 1.0 and absf(y + 0.5 - 9.0) <= h * (1.0 - t) + 0.25
+		for y in 18:
+			for x in 18:
+				if not inside.call(x, y):
+					continue
+				var c = PAL["y"]
+				if not inside.call(x, y - 1):
+					c = PAL["Z"]   # the lit top edge
+				elif not inside.call(x, y + 1):
+					c = PAL["Y"]   # the shaded underside
+				elif y >= 10:
+					c = PAL["y"].lerp(PAL["Y"], 0.35)
+				arrow.set_pixel(x, y, c)
+		for y in 18:
+			for x in 18:
+				if arrow.get_pixel(x, y).a > 0.0 or img.get_pixel(x, y).a > 0.0:
+					continue
+				for dd in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var q = Vector2i(x, y) + dd
+					if q.x >= 0 and q.y >= 0 and q.x < 18 and q.y < 18 and inside.call(q.x, q.y):
+						img.set_pixel(x, y, rim)
+						break
+		blit(img, arrow, 0, 0)
 	return img
 
 
@@ -3191,3 +3222,6 @@ func _ui_parts() -> void:
 	_add("ui_tab_on", _ui_card("y", "Y", "W", "F", false))
 	_add("ui_plaque", _ui_plaque())
 	_add("shield_icon", _shield_icon())
+	_add("ui_btn_hover", _ui_card("H", "b", "W", "F", false))
+
+

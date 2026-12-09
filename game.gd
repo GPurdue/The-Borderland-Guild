@@ -28,7 +28,7 @@ const FOREST_MAX = 20      # a forester stops planting when this many trees and 
 const PLANT_TIME = 7.0
 const GROW_TIME = 30.0
 
-const BOTTOM_BAR = 88.0
+const BOTTOM_BAR = 110.0
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 3.0
 const ZOOM_START = 1.815
@@ -493,8 +493,9 @@ func _build_ui() -> void:
 	top_panel.add_child(msg_label)
 	_build_zoom_controls(ui)
 
-	var bar_bg = ColorRect.new()
-	bar_bg.color = UI_DARK
+	var bar_bg = Panel.new()   # the same wooden frame as the build menu
+	bar_bg.add_theme_stylebox_override("panel", _tex_box("ui_panel", 15, 0))
+	bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar_bg.anchor_right = 1.0
 	bar_bg.anchor_top = 1.0
 	bar_bg.anchor_bottom = 1.0
@@ -508,11 +509,11 @@ func _build_ui() -> void:
 	bottom_bar.anchor_right = 1.0
 	bottom_bar.anchor_top = 1.0
 	bottom_bar.anchor_bottom = 1.0
-	bottom_bar.offset_top = -BOTTOM_BAR + 3
-	bottom_bar.offset_bottom = -2.0
+	bottom_bar.offset_top = -BOTTOM_BAR + 16
+	bottom_bar.offset_bottom = -14.0
 	bottom_bar.offset_left = 2.0
 	bottom_bar.offset_right = -2.0
-	bottom_bar.add_theme_constant_override("separation", 3)
+	bottom_bar.add_theme_constant_override("separation", 6)
 	var defs = [
 		["road", "Road", art.scaled("road_icon", 2)],
 		["flag", "Flag", art.scaled("flag_icon", 2)],
@@ -521,7 +522,7 @@ func _build_ui() -> void:
 		["speed", "x1", art.scaled("speed1", 2)],
 	]
 	for d in defs:
-		var btn = _icon_button(d[1], d[2])
+		var btn = _bar_button(d[1], d[2])
 		btn.pressed.connect(_on_btn.bind(d[0]))
 		bottom_bar.add_child(btn)
 		match d[0]:
@@ -622,6 +623,45 @@ func _build_ui() -> void:
 		grid.add_child(btn)
 		build_buttons[t] = btn
 	_choose_tab(build_tab)
+
+
+# A button for the bar along the bottom: a wooden board with its picture and its name
+# underneath; gold-rimmed while it is the chosen tool.
+func _bar_button(text: String, icon: Texture2D) -> Button:
+	var btn = _icon_button("", null)
+	var looks = {"normal": _tex_box("ui_tab", 10, 0), "hover": _tex_box("ui_btn_hover", 10, 0),
+			"pressed": _tex_box("ui_card_down", 10, 0), "chosen": _tex_box("ui_tab_on", 10, 0)}
+	btn.set_meta("looks", looks)
+	for st in ["normal", "hover", "pressed"]:
+		btn.add_theme_stylebox_override(st, looks[st])
+	var box = VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_top = 6
+	box.offset_bottom = -6
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 2)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(box)
+	var pic = TextureRect.new()
+	pic.texture = icon
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.custom_minimum_size = Vector2(40, 40)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(pic)
+	var name_l = _small_label(text, 16, UI_TEXT)
+	_shadowed(name_l)
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(name_l)
+	btn.set_meta("pic", pic)
+	btn.set_meta("label", name_l)
+	return btn
+
+
+# Changes a bar button's picture and name.
+func _bar_look(btn: Button, icon: Texture2D, text: String) -> void:
+	btn.get_meta("pic").texture = icon
+	btn.get_meta("label").text = text
 
 
 # A 9-slice style from one of the interface textures, drawn at 2x: `cut` art pixels from
@@ -829,8 +869,7 @@ func _cost_long(t: String) -> String:
 
 func _choose_building(t: String) -> void:
 	build_panel.visible = false
-	build_btn.icon = art.scaled("mill_icon", 1) if t == "mill" else art.scaled(t, 2)
-	build_btn.text = TITLES[t]
+	_bar_look(build_btn, art.scaled("mill_icon" if t == "mill" else t, 2), TITLES[t])
 	_set_mode(t)
 
 
@@ -981,8 +1020,7 @@ func _on_btn(key: String) -> void:
 	if key == "speed":
 		speed_idx = (speed_idx + 1) % SPEEDS.size()
 		Engine.time_scale = SPEEDS[speed_idx][0]
-		speed_btn.text = SPEEDS[speed_idx][1]
-		speed_btn.icon = art.scaled(SPEEDS[speed_idx][2], 2)
+		_bar_look(speed_btn, art.scaled(SPEEDS[speed_idx][2], 2), SPEEDS[speed_idx][1])
 	elif key == "build":
 		build_panel.visible = not build_panel.visible
 	else:
@@ -1004,6 +1042,8 @@ func _set_mode(key: String) -> void:
 	for btn in selected:
 		for state in ["normal", "hover", "pressed"]:
 			var looks = btn.get_meta("looks", {})
+			if btn.has_meta("label") and btn != speed_btn:
+				btn.get_meta("label").add_theme_color_override("font_color", UI_GOLD if selected[btn] else UI_TEXT)
 			if selected[btn]:
 				btn.add_theme_stylebox_override(state, looks.get("chosen", style_selected))
 			elif looks.has(state):
@@ -1013,8 +1053,7 @@ func _set_mode(key: String) -> void:
 	if key in BUILDING_TYPES:
 		_toast("%s (%s): %s" % [TITLES[key], _cost_long(key), BLURBS[key]])
 	else:
-		build_btn.text = "Build"
-		build_btn.icon = art.scaled("build_icon", 2)
+		_bar_look(build_btn, art.scaled("build_icon", 2), "Build")
 		_toast(HINTS[key])
 
 
@@ -1479,7 +1518,7 @@ func _layout() -> void:
 	goal_panel.offset_top = top_bar_h + 8
 	msg_label.size = Vector2(vs.x - 28.0, 24.0)
 	# Bottom bar: full width on phones, no wider than 720 on big screens.
-	var bar_w = minf(vs.x - 4.0, 720.0)
+	var bar_w = minf(vs.x - 28.0, 720.0)   # inside the frame
 	bottom_bar.anchor_left = 0.5
 	bottom_bar.anchor_right = 0.5
 	bottom_bar.offset_left = -bar_w / 2.0
