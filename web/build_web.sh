@@ -10,7 +10,7 @@ touch export/.gdignore   # keep earlier exports out of the game data
 "$GODOT" --headless --export-release "Web" export/web/index.html
 # A fingerprint of the game data, so browsers fetch it afresh after every change.
 sed -i "s/hash: '[0-9a-f]*'/hash: '$(md5sum export/web/index.pck | cut -c1-10)'/" web/play.html
-cp web/play.html export/web/index.js export/web/index.audio.worklet.js export/site/
+cp web/play.html web/logo.jpg export/web/index.js export/web/index.audio.worklet.js export/site/
 gzip -9 -n -c export/web/index.wasm | base64 -w0 > export/site/index.wasm.gz.txt
 base64 -w0 export/web/index.pck > export/site/index.pck.txt
 # play.html needs the exact sizes of the two .txt files and the raw pck/wasm sizes.
