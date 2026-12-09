@@ -441,17 +441,17 @@ func build() -> void:
 		_add("music_" + ("on" if on else "off"), _note_icon(on))
 	_add("new_map", _map_icon())
 	_add("demo", _framed(grid([
-		"......y......",
-		".....yZy.....",
-		".....yZy.....",
-		"yyyyyyZyyyyyy",
-		".yZZZZZZZZZy.",
-		"..yyyyZyyyy..",
-		"...yyyyyyy...",
-		"...yyyyyyy...",
-		"..yyyy.yyyy..",
-		"..yyy...yyy..",
-		".yy.......yy.",
+		"......Z......",
+		".....ZZy.....",
+		".....ZZy.....",
+		"ZZZZZZZyyyyyY",
+		".ZZZZZZyyyyY.",
+		"..ZZZZZyyyY..",
+		"...ZZZyyyY...",
+		"...ZZyyyyY...",
+		"..ZZyY.yyYY..",
+		"..ZyY...yYY..",
+		".ZY.......YY.",
 	])))
 	_add("post", grid(["kkkk", "kffk", "kFFk", "kWwk", "kWwk", "kWwk", "kWwk", "kkkk"]))
 	_add("watchtower", _watchtower())
@@ -992,6 +992,16 @@ func soft_outline(img: Image, keep_clear: Array = []) -> void:   # keep_clear: R
 					break
 	for p in add:
 		img.set_pixel(p.x, p.y, add[p])
+
+
+# After soft_outline: the edges round anything gold made a warm dark amber, so gold icons
+# keep their shape on the wooden buttons.
+func amber_edges(img: Image) -> void:
+	var golds = [_shade(PAL["y"]), _shade(PAL["Z"]), _shade(PAL["Y"])]
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y) in golds:
+				img.set_pixel(x, y, Color("7a4e1c"))
 
 
 # A timber smokehouse under a slate roof: fish hung in rows over a smouldering fire in the
@@ -2452,7 +2462,8 @@ func _speaker_icon(on: bool) -> Image:
 			px(img, p.x, p.y, "y")
 	else:
 		_cross(img, 10, 5, 6)
-	outline(img)
+	soft_outline(img)
+	amber_edges(img)
 	return img
 
 
@@ -2460,14 +2471,22 @@ func _speaker_icon(on: bool) -> Image:
 func _note_icon(on: bool) -> Image:
 	var img = Image.create(18, 16, false, Image.FORMAT_RGBA8)
 	var c = "y" if on else "M"
+	var lit = "Z" if on else "s"
+	var dim = "Y" if on else "d"
 	fill(img, 5, 2, 12, 3, c)
+	fill(img, 5, 2, 12, 2, lit)       # the beam, lit along its top
 	fill(img, 5, 2, 5, 11, c)
 	fill(img, 12, 2, 12, 10, c)
 	fill(img, 2, 10, 5, 12, c)
 	fill(img, 9, 9, 12, 11, c)
+	fill(img, 2, 10, 4, 10, lit)      # the heads, lit on top, shaded beneath
+	fill(img, 9, 9, 11, 9, lit)
+	fill(img, 3, 12, 5, 12, dim)
+	fill(img, 10, 11, 12, 11, dim)
 	if not on:
 		_cross(img, 1, 1, 15)
-	outline(img)
+	soft_outline(img)
+	amber_edges(img)
 	return img
 
 
@@ -2485,26 +2504,30 @@ func _map_icon() -> Image:
 		"ZZZZZzzzzzZfZfZ",
 		"ZfZfZfzfzfZZZZZ",
 		"ZZZZZzzzzzZZZZZ",
-		"ZZZZZzzzzzZZZZZ",
+		"YYYYYzzzzzYYYYY",
 	]), 1, 1)
-	outline(img)
+	soft_outline(img)
 	return img
 
 
-# The image with a pixel of room all round and a dark outline.
+# The image with a pixel of room all round and a soft shaded edge.
 func _framed(src: Image) -> Image:
 	var img = Image.create(src.get_width() + 2, src.get_height() + 2, false, Image.FORMAT_RGBA8)
 	blit(img, src, 1, 1)
-	outline(img)
+	soft_outline(img)
+	amber_edges(img)
 	return img
 
 
-# A red cross, two pixels thick, n pixels across with its top left at (x, y).
+# A red cross, two pixels thick, n pixels across with its top left at (x, y), lit on its
+# upper edges.
 func _cross(img: Image, x: int, y: int, n: int) -> void:
 	for i in n:
-		for w in 2:
-			px(img, x + i + w, y + i, "f")
-			px(img, x + n - 1 - i + w, y + i, "f")
+		px(img, x + i, y + i, "R")
+		px(img, x + i + 1, y + i, "F")
+	for i in n:
+		px(img, x + n - 1 - i, y + i, "R")
+		px(img, x + n - i, y + i, "F")
 
 
 # Gold arrows for the game speed: one, two or three of them.

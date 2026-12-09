@@ -828,13 +828,17 @@ func _build_zoom_controls(ui: Control) -> void:
 	zoom_label.custom_minimum_size = Vector2(48, 26)
 	zoom_label.add_theme_font_size_override("font_size", 16)
 	zoom_label.add_theme_color_override("font_color", UI_GOLD)
-	var bg = StyleBoxFlat.new()
-	bg.bg_color = Color(UI_DARK, 0.94)
+	_shadowed(zoom_label)
+	var bg = StyleBoxFlat.new()   # a dark see-through strip, like the cost on a card
+	bg.bg_color = Color(0.1, 0.05, 0.02, 0.75)
+	bg.content_margin_top = 4
+	bg.content_margin_bottom = 2
 	zoom_label.add_theme_stylebox_override("normal", bg)
 	for b in [plus, minus]:
 		b.custom_minimum_size = Vector2(48, 44)
 		b.add_theme_font_override("font", font_bold)
 		b.add_theme_font_size_override("font_size", 32)
+		_shadowed(b)
 	plus.pressed.connect(func(): _zoom_at(ZOOM_STEP, _view_size() / 2.0))
 	minus.pressed.connect(func(): _zoom_at(1.0 / ZOOM_STEP, _view_size() / 2.0))
 	zoom_box.add_child(plus)
@@ -853,6 +857,12 @@ func _build_zoom_controls(ui: Control) -> void:
 		b.custom_minimum_size = Vector2(48, 44)
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		zoom_box.add_child(b)
+	# Wooden boards like the buttons along the bottom, a little apart.
+	zoom_box.add_theme_constant_override("separation", 3)
+	for b in [plus, minus, music_btn, sound_btn, new_map_btn, demo_btn]:
+		b.add_theme_stylebox_override("normal", _tex_box("ui_tab", 10, 0))
+		b.add_theme_stylebox_override("hover", _tex_box("ui_btn_hover", 10, 0))
+		b.add_theme_stylebox_override("pressed", _tex_box("ui_card_down", 10, 0))
 	music_btn.pressed.connect(func():
 		music_on = not music_on
 		_apply_audio_settings())
