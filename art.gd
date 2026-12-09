@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower", "bakery"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower", "bakery", "smelter"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -1492,36 +1492,111 @@ func _mine(good: String) -> Image:
 	return img
 
 
-# A smelter: a tapering brick furnace with a glowing mouth and smoke at the top, and a
-# lean-to shed with iron bars stacked by its door.
+# A smelter: a tapering stone furnace with a glowing arched mouth and dark smoke from the
+# top, and an open lean-to shed with bellows and iron bars stacked inside.
 func _smelter() -> Image:
-	var img = Image.create(27, 25, false, Image.FORMAT_RGBA8)
-	timber_walls(img, 12, 14, 24, 23)
-	for y in range(11, 14):   # lean-to roof off the side of the furnace
-		fill(img, 11, y, 25, y, "q" if y % 2 else "r")
-	fill(img, 11, 11, 25, 11, "R")
-	for y in range(3, 24):   # the furnace
-		var half = 3 + (y - 3) * 3 / 20
-		for x in range(7 - half, 7 + half + 1):
-			var course = (y - 3) / 2
-			var ch = "s"
-			if (y - 3) % 2 == 1 or (x + course * 2) % 4 == 0:
-				ch = "d"
-			if x == 7 - half and ch == "s":
-				ch = "S"
+	var img = Image.create(35, 29, false, Image.FORMAT_RGBA8)
+	# The open shed beside the furnace: dark under its roof.
+	for y in range(14, 28):
+		var c = _shade(PAL["T"]) if y < 17 else PAL["T"].lerp(_shade(PAL["T"]), float(27 - y) / 10.0)
+		for x in range(19, 32):
+			img.set_pixel(x, y, c)
+	# The furnace: a tapering stone stack, lit on the left.
+	for y in range(5, 28):
+		var half = 3 + (y - 5) * 5 / 22
+		_stones(img, 12 - half, y, 12 + half, y, 0.0)
+		img.set_pixel(12 - half, y, img.get_pixel(12 - half, y).lerp(PAL["S"], 0.4))
+		for x in range(12 + half - 1, 12 + half + 1):
+			img.set_pixel(x, y, img.get_pixel(x, y).lerp(_shade(img.get_pixel(x, y)), 0.4))
+	for x in range(8, 17):   # a cap of lit stones round the top
+		px(img, x, 4, "S" if x < 12 else "s")
+		px(img, x, 5, "d")
+	# Firelight warming the stones round the mouth.
+	for y in range(16, 28):
+		for x in range(5, 20):
+			var d = Vector2(x - 12, (y - 24) * 1.3).length()
+			if d < 7.0 and img.get_pixel(x, y).a > 0.0:
+				img.set_pixel(x, y, img.get_pixel(x, y).lerp(PAL["K"], 0.28 * (1.0 - d / 7.0)))
+	# The arched mouth, framed in big lit voussoirs and an iron lintel band.
+	var ring = [[10, 19], [11, 19], [12, 19], [13, 19], [14, 19], [9, 20], [15, 20], [8, 21], [16, 21]]
+	for y in range(22, 28):
+		ring.append([8, y]); ring.append([16, y])
+	for q in ring:
+		var c = PAL["S"] if (q[0] + q[1]) % 2 == 0 else PAL["s"]
+		img.set_pixel(q[0], q[1], c.lerp(PAL["K"], 0.18))
+	for q in [[12, 19], [9, 20], [15, 20], [8, 23], [16, 23], [8, 26], [16, 26]]:   # joints between the blocks
+		img.set_pixel(q[0], q[1], PAL["d"].lerp(PAL["K"], 0.15))
+	# Inside: sooty dark at the top, flames licking up, a bed of white-hot coals.
+	var soot = _shade(PAL["F"])
+	var rows = {
+		20: "...SSS...",
+		21: "..SSFSS..",
+		22: ".SFfFfFS.",
+		23: ".FfKfKfF.",
+		24: ".fKoKoKf.",
+		25: ".KoyoyoK.",
+		26: ".yoNyNoy.",
+		27: ".NKNKNKN.",
+	}
+	for y in rows:
+		var row: String = rows[y]
+		for i in row.length():
+			var ch = row[i]
+			if ch == ".":
+				continue
+			var x = 8 + i
+			if ch == "S":
+				img.set_pixel(x, y, soot)
+			else:
+				px(img, x, y, ch)
+	# Bellows pumping into the side of the furnace.
+	fill(img, 20, 21, 23, 21, "W")
+	fill(img, 20, 22, 23, 23, "N")
+	px(img, 21, 22, "B"); px(img, 22, 22, "B")
+	fill(img, 20, 24, 23, 24, "W")
+	px(img, 19, 23, "M")
+	px(img, 24, 20, "w"); px(img, 25, 19, "w")   # handle
+	# Iron bars stacked in the shed.
+	var bar = grid(IRON)
+	blit(img, bar, 22, 23)
+	blit(img, bar, 22, 21)
+	# The shed's posts and a lean-to roof of shingles off the furnace.
+	fill(img, 31, 15, 31, 27, "W")
+	fill(img, 32, 15, 32, 27, "w")
+	for x in range(17, 34):
+		var top = 11 + (x - 17) / 5
+		for y in range(top, top + 3):
+			var ch = "W" if y == top else ("w" if (x + y) % 3 else "b")
 			px(img, x, y, ch)
-	fill(img, 3, 3, 11, 3, "d")
-	outline(img)
-	fill(img, 5, 18, 9, 23, "k")   # the furnace mouth, glowing
-	fill(img, 6, 19, 8, 23, "f")
-	fill(img, 6, 21, 8, 23, "K")
-	px(img, 7, 22, "y")
-	px(img, 7, 23, "y")
-	for q in [[6, 1], [7, 0], [8, 1], [5, 0]]:   # smoke
-		px(img, q[0], q[1], "S")
-	door(img, 18, 23, 3, 5)
-	window(img, 13, 16)
-	blit(img, imgs["iron"], 15, 17)
+		px(img, x, top + 3, "b")
+	soft_outline(img)
+	# Black smoke rolling up from the top, thinning as it drifts.
+	var out = Image.create(35, 33, false, Image.FORMAT_RGBA8)
+	blit(out, img, 0, 4)
+	img = out
+	var smoke = [
+		"...............DDd..",
+		"..............DAAAD.",
+		"...............AAA..",
+		".............DD.....",
+		"............DAAD....",
+		".............AA.....",
+		"...........DA.......",
+	]
+	for y in smoke.size():
+		for x in smoke[y].length():
+			if smoke[y][x] != ".":
+				px(img, x, y, smoke[y][x])
+	# Grass at the foot.
+	for t in [[4, true], [18, false], [32, true]]:
+		var x = t[0]
+		px(img, x - 1, 31, "G")
+		px(img, x, 31, "l")
+		px(img, x, 30, "l")
+		px(img, x + 1, 31, "G")
+		if t[1]:
+			px(img, x + 1, 30, "l")
+			px(img, x - 1, 30, "G")
 	return img
 
 
