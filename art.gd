@@ -1481,49 +1481,86 @@ func _quarry() -> Image:
 	return img
 
 
-# A mine: a timber-framed adit dug into a rocky mound, a lantern by the entrance, and a cart
-# of what it digs on rails running out of the dark.
+# A mine dug into a heap of the wastes' boulders, veined with what it digs (coal or iron
+# ore): a timber-framed adit with a lantern, and a cart heaped with ore on the rails.
 func _mine(good: String) -> Image:
-	var img = Image.create(27, 23, false, Image.FORMAT_RGBA8)
-	for y in range(6, 22):   # the mound
-		var t = float(y - 6) / 15.0
-		var half = 4.0 + 9.0 * sqrt(t)
-		var x0 = int(round(13.0 - half))
-		var x1 = int(round(13.0 + half))
-		for x in range(x0, x1 + 1):
-			var ch = "1"
-			if x <= x0 + 1 or y == 6:
-				ch = "3"
-			elif x >= x1 - 1:
-				ch = "2"
-			elif _hash(x, y * 5) % 9 == 0:
-				ch = "2" if _hash(y, x) % 2 else "3"
-			px(img, x, y, ch)
-	outline(img)
-	# The adit: posts, a lintel and the dark inside.
-	fill(img, 8, 13, 15, 21, "x")
-	fill(img, 7, 12, 7, 21, "W")
-	fill(img, 16, 12, 16, 21, "w")
-	fill(img, 6, 11, 17, 11, "W")
-	fill(img, 6, 10, 17, 10, "w")
-	fill(img, 5, 9, 18, 9, "k")
-	px(img, 5, 10, "k")
-	px(img, 5, 11, "k")
-	px(img, 18, 10, "k")
-	px(img, 18, 11, "k")
-	for y in range(12, 22):
-		px(img, 6, y, "k")
-		px(img, 17, y, "k")
-	px(img, 18, 13, "y")   # lantern
-	px(img, 18, 14, "o")
-	# Rails out of the adit, and a cart heaped with ore.
-	for x in range(9, 15, 2):
-		px(img, x, 21, "M")
-	fill(img, 9, 17, 14, 20, "w")
-	fill(img, 9, 17, 14, 17, "W")
-	px(img, 10, 21, "k")
-	px(img, 13, 21, "k")
-	blit(img, imgs[good], 7, 13)
+	var kind = "coal" if good == "coal" else "iron"
+	var main = "8" if kind == "coal" else "5"
+	var lit = "9" if kind == "coal" else "6"
+	var dark = "8" if kind == "coal" else "7"
+	var swap = {PAL["S"]: Color("cbbb98"), PAL["s"]: Color("ab9a7a"), PAL["d"]: Color("8a7a5f")}
+	var img = Image.create(33, 20, false, Image.FORMAT_RGBA8)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 31 if kind == "coal" else 37
+	# The heap behind, in shadow, so the gaps between boulders read as deep cracks.
+	_dome(img, rng, 16.5, 29.0, 17.0, 18, 0.04)
+	var crack = _shade(swap[PAL["d"]])
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0.0:
+				img.set_pixel(x, y, crack)
+	# Boulders, back to front, each veined with ore.
+	for b in [[16.5, 13.0, 7.0, 7], [8.5, 11.0, 7.0, 11], [24.5, 11.0, 7.0, 11],
+			[5.0, 9.0, 7.0, 18], [10.5, 8.0, 6.0, 15], [28.0, 9.0, 7.0, 18], [22.5, 8.0, 6.0, 15]]:
+		var rock = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+		_dome(rock, rng, b[0], b[1] - 1.0, b[2] - 1.0, b[3] - 1, 0.07)
+		for y in rock.get_height():
+			for x in rock.get_width():
+				var c = rock.get_pixel(x, y)
+				if swap.has(c):
+					rock.set_pixel(x, y, swap[c])
+		for v in 2:
+			var x = int(b[0]) + rng.randi_range(-int(b[1] / 3), int(b[1] / 3))
+			var y = b[3] - 1 - rng.randi_range(2, int(b[2]) - 2)
+			var dir = 1 if rng.randf() < 0.5 else -1
+			for t in rng.randi_range(3, 5):
+				if x >= 0 and x < 33 and y > 0 and rock.get_pixel(x, y).a > 0.0 and rock.get_pixel(x, y - 1).a > 0.0:
+					px(rock, x, y, main if t % 3 != 2 else dark)
+					if rng.randf() < 0.45:
+						px(rock, x, y - 1, lit)
+				x += dir
+				if rng.randf() < 0.5:
+					y += 1 if rng.randf() < 0.6 else -1
+		soft_outline(rock)   # each boulder rimmed in its own shade
+		blit(img, rock, 0, 0)
+	# The dark way in, deepest at the top.
+	var deep = PAL["x"]
+	for y in range(9, 19):
+		var c = _shade(deep) if y < 12 else deep.lerp(_shade(deep), float(18 - y) / 7.0)
+		for x in range(13, 21):
+			img.set_pixel(x, y, c)
+	# Rails, and a cart heaped with ore coming out of the dark.
+	for y in [16, 18]:
+		fill(img, 14, y, 19, y, "w")
+	for y in range(15, 19):
+		px(img, 14, y, "M")
+		px(img, 19, y, "M")
+	fill(img, 14, 13, 19, 15, "W")
+	fill(img, 14, 15, 19, 15, "w")
+	px(img, 14, 13, "p")
+	for x in [15, 18]:
+		px(img, x, 16, "H")
+	for q in [[15, 12], [16, 12], [17, 12], [18, 12], [16, 11], [17, 11], [15, 11], [17, 10]]:
+		px(img, q[0], q[1], main)
+	for q in [[16, 11], [15, 12], [17, 10], [18, 12]]:   # lumps catching the light
+		px(img, q[0], q[1], lit)
+	if kind == "coal":
+		px(img, 16, 10, "m"); px(img, 17, 12, "9")   # a glint on the coal
+	else:
+		px(img, 16, 12, "7")
+	# Posts, lintel and corner braces, and a lantern by the door.
+	fill(img, 11, 9, 11, 18, "W")
+	fill(img, 12, 9, 12, 18, "w")
+	fill(img, 21, 9, 21, 18, "W")
+	fill(img, 22, 9, 22, 18, "w")
+	fill(img, 10, 7, 23, 7, "W")
+	fill(img, 10, 8, 23, 8, "w")
+	px(img, 13, 9, "W"); px(img, 14, 9, "w"); px(img, 13, 10, "w")
+	px(img, 20, 9, "W"); px(img, 19, 9, "w"); px(img, 20, 10, "w")
+	px(img, 23, 9, "M")
+	px(img, 23, 10, "o")
+	px(img, 23, 11, "y")
+	soft_outline(img)
 	return img
 
 
