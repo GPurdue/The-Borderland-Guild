@@ -303,6 +303,14 @@ const KING_GOALS = [
 	"We will need far more planks. More woodcutters, foresters and sawmills.",
 	"And more bread for a growing people: more farms, mills and bakeries.",
 ]
+# What the King says as he hands over a goal's reward, in turn.
+const KING_PRAISE = [
+	"Splendid work, my lord! Take this from the royal stores.",
+	"Well done! The guild grows stronger. A gift for your trouble:",
+	"Marvellous! The people will sing of this. Here, a reward:",
+	"Excellent! I knew I chose well. Take these, with my thanks:",
+	"Bravo, my lord! The treasury sends its regards:",
+]
 # Things the King explains the first time they happen (while the tutorial is on).
 const KING_TIPS = {
 	"road": "The builders can't reach it yet. Tap Road, then draw a road from its flag to the castle.",
@@ -326,6 +334,10 @@ var king_board: PanelContainer
 var king_say: Label
 var king_skip: Button
 var king_glow: Panel
+var king_who: Label
+var king_gifts: HBoxContainer   # a reward's goods, shown when he celebrates a goal
+var king_spark: Control         # draws the burst of sparkles round his portrait
+var sparks = []                 # [position, velocity, age, life] for each sparkle
 var info_panel: PanelContainer   # the selected building's card
 var info_pic: TextureRect
 var info_title: Label
@@ -770,11 +782,11 @@ func _build_king(ui: Control) -> void:
 	col.add_theme_constant_override("separation", 4)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	king_board.add_child(col)
-	var who = _small_label("The King", 16, UI_GOLD)
-	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shadowed(who)
-	col.add_child(who)
+	king_who = _small_label("The King", 16, UI_GOLD)
+	king_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	king_who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shadowed(king_who)
+	col.add_child(king_who)
 	king_say = _small_label("", 16, UI_TEXT)
 	king_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	king_say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -783,6 +795,10 @@ func _build_king(ui: Control) -> void:
 	king_say.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shadowed(king_say)
 	col.add_child(king_say)
+	king_gifts = HBoxContainer.new()
+	king_gifts.add_theme_constant_override("separation", 10)
+	king_gifts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(king_gifts)
 	var foot = HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 24)
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -812,6 +828,12 @@ func _build_king(ui: Control) -> void:
 	king_pic.pivot_offset = Vector2(78, 78)
 	king_pic.gui_input.connect(_king_input)
 	king_holder.add_child(king_pic)
+	king_spark = Control.new()   # over everything in the holder, so sparkles fly across the frame
+	king_spark.anchor_right = 1.0
+	king_spark.anchor_bottom = 1.0
+	king_spark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	king_spark.draw.connect(_draw_sparks)
+	king_holder.add_child(king_spark)
 	# A pulsing gold ring round whatever the player should tap next.
 	king_glow = Panel.new()
 	var ring = StyleBoxFlat.new()
@@ -992,15 +1014,37 @@ func _update_info() -> void:
 
 
 # Queues something for the King to say.
-func _king_tell(text: String, skippable := false) -> void:
+func _king_tell(text: String, skippable := false, gifts := {}) -> void:
 	if demo or fixed_seed >= 0:   # not in the demo town or the tests
 		return
-	king_queue.append([text, skippable])
+	king_queue.append([text, skippable, gifts])
 
 
-func _king_show(text: String, skippable: bool) -> void:
+func _king_show(text: String, skippable: bool, gifts := {}) -> void:
 	king_up = true
 	king_holder.visible = true
+	var party = not gifts.is_empty()   # a goal done: he celebrates and hands over the reward
+	king_who.text = "Goal complete!" if party else "The King"
+	for c in king_gifts.get_children():
+		king_gifts.remove_child(c)
+		c.queue_free()
+	king_gifts.visible = party
+	for g in gifts:
+		var cell = HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var icon = TextureRect.new()
+		icon.texture = art.scaled(g, 4 if art.tex[g].get_width() <= 8 else 3)   # logs and planks are slim
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		icon.custom_minimum_size = Vector2(32, 32)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(icon)
+		var n = _small_label("+%d" % gifts[g], 16, UI_GOLD)
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_shadowed(n)
+		cell.add_child(n)
+		cell.modulate.a = 0.0
+		king_gifts.add_child(cell)
 	king_say.text = text
 	king_say.visible_ratio = 0.0
 	king_skip.visible = skippable and tutorial_on
@@ -1013,7 +1057,49 @@ func _king_show(text: String, skippable: bool) -> void:
 	tw.parallel().tween_property(king_board, "modulate:a", 1.0, 0.25).set_delay(0.15)
 	tw.parallel().tween_property(king_board, "offset_left", 96.0, 0.3).set_delay(0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(king_say, "visible_ratio", 1.0, text.length() * 0.025)
+	for cell in king_gifts.get_children():   # then the gifts appear one by one
+		tw.tween_property(cell, "modulate:a", 1.0, 0.18)
+	if party:
+		_king_burst()
 	_sfx("click")
+
+
+# Gold and white sparkles bursting out from behind his portrait.
+func _king_burst() -> void:
+	sparks.clear()
+	var c = Vector2(78, king_holder.size.y - 6 - 78)
+	for i in 28:
+		var a = TAU * i / 28.0 + randf_range(-0.1, 0.1)
+		var v = Vector2(cos(a), sin(a)) * randf_range(110.0, 230.0)
+		sparks.append([c + v.normalized() * 50.0, v, -randf_range(0.0, 0.25), randf_range(0.7, 1.1)])
+
+
+func _update_sparks(dt: float) -> void:
+	if sparks.is_empty():
+		return
+	for sp in sparks:
+		sp[2] += dt
+		if sp[2] > 0.0:
+			sp[0] += sp[1] * dt
+			sp[1] *= 0.93          # slowing as they spread
+			sp[1].y += 60.0 * dt   # and sinking a little
+	sparks = sparks.filter(func(sp): return sp[2] < sp[3])
+	king_spark.queue_redraw()
+
+
+func _draw_sparks() -> void:
+	for sp in sparks:
+		if sp[2] < 0.0:
+			continue
+		var t = sp[2] / sp[3]
+		var big = 3.0 if t < 0.5 else 2.0 if t < 0.8 else 1.0   # each star shrinks as it fades
+		var p = (sp[0] / 3.0).round() * 3.0
+		var col = Color.WHITE if int(sp[3] * 100.0) % 3 == 0 else UI_GOLD
+		col.a = 1.0 - t * t
+		king_spark.draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), col)   # a little four-point star
+		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			for k in int(big):
+				king_spark.draw_rect(Rect2(p + d * 3.0 * (k + 1) - Vector2(1.5, 1.5) + d * 1.5, Vector2(3, 3)), col)
 
 
 # A tween that runs in real time, whatever speed the game is set to.
@@ -1062,11 +1148,12 @@ func _update_king(dt: float) -> void:
 		king_holder.visible = false
 	elif king_up:
 		king_holder.visible = true
+	_update_sparks(dt)
 	if not king_up and not busy:
 		king_wait -= dt
 		if king_wait <= 0.0 and not king_queue.is_empty():
 			var next = king_queue.pop_front()
-			_king_show(next[0], next[1])
+			_king_show(next[0], next[1], next[2])
 	king_tip_t -= dt
 	if king_tip_t <= 0.0 and tutorial_on and not demo:
 		king_tip_t = 1.0
@@ -3710,7 +3797,9 @@ func _complete_goal(g: Array) -> void:
 	_sfx("built")
 	_toast(("Every goal done! +" if goal_idx >= GOALS.size() else "Goal done! +") + ", ".join(parts))
 	if goal_idx >= GOALS.size():
-		_king_tell("Every task is done, my lord. The borderland is yours!")
+		_king_tell("Every task is done, my lord. The borderland is yours!", false, g[4])
+	else:
+		_king_tell(KING_PRAISE[(goal_idx - 1) % KING_PRAISE.size()], false, g[4])
 	save_game()
 
 
