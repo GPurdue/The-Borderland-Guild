@@ -1353,19 +1353,21 @@ func _bakery() -> Image:
 	# Thatch: straight-sided, combed into streaks, a ragged eave over the wall.
 	for y in range(9, 18):
 		var x0 = 8 - (y - 9) * 7 / 8
-		var x1 = 18 + (y - 9) * 6 / 8
+		var x1 = 25
 		for x in range(x0, x1 + 1):
 			var ch = "z"
 			if y == 9 or (y <= 12 and x % 3 == 1 and y != 11):
 				ch = "Z"
 			elif y >= 12 and x % 3 == 0 and y != 14:
 				ch = "Y"
-			if x == x0 or x == x1:
+			if x == x0:
 				ch = "Y"
+			if x == x1:
+				ch = "N"   # in the chimney's shadow
 			px(img, x, y, ch)
-	for x in range(1, 25):
+	for x in range(1, 26):
 		px(img, x, 17, "Y")
-		if x % 3 != 1 and x > 1 and x < 24:
+		if x % 3 != 1 and x > 1 and x < 26:
 			px(img, x, 18, "Y")
 	for x in range(3, 23):
 		if img.get_pixel(x, 19) == PAL["i"] or img.get_pixel(x, 19) == PAL["I"]:
