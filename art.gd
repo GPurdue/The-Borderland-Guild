@@ -1303,8 +1303,6 @@ func _toolmaker() -> Image:
 # and a banded bucket hanging over the dark shaft.
 func _well() -> Image:
 	var img = Image.create(21, 24, false, Image.FORMAT_RGBA8)
-	# The dark shaft, seen over the rim.
-	fill(img, 2, 13, 18, 14, "x")
 	# Posts, lit on the left.
 	for x0 in [3, 16]:
 		fill(img, x0, 7, x0, 14, "W")
@@ -1370,7 +1368,7 @@ func _well() -> Image:
 			elif x == 2:
 				c = c.lerp(PAL["m"], 0.3)
 			img.set_pixel(x, y, c)
-	soft_outline(img, [Rect2i(5, 10, 11, 3), Rect2i(18, 9, 1, 6)])   # open between the posts and by the crank
+	soft_outline(img, [Rect2i(5, 10, 11, 5), Rect2i(18, 9, 1, 6)])   # open between the posts and by the crank
 	return img
 
 
