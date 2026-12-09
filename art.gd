@@ -1182,45 +1182,45 @@ func _bakery() -> Image:
 # A quarry cut into a heap of grey boulders, like the ones it works: a timber-framed
 # opening with rails running out of the dark, and cut stone waiting by the entrance.
 func _quarry() -> Image:
-	var img = Image.create(31, 24, false, Image.FORMAT_RGBA8)
+	var img = Image.create(33, 20, false, Image.FORMAT_RGBA8)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 21
 	# The heap behind, in shadow, so the gaps between boulders read as deep cracks.
-	_dome(img, rng, 15.5, 29.0, 21.0, 22, 0.04)
+	_dome(img, rng, 16.5, 29.0, 17.0, 18, 0.04)
 	var crack = _shade(PAL["d"])
 	for y in img.get_height():
 		for x in img.get_width():
 			if img.get_pixel(x, y).a > 0.0:
 				img.set_pixel(x, y, crack)
 	# Boulders, back to front.
-	for b in [[15.5, 13.0, 9.0, 10], [7.5, 11.0, 8.0, 14], [23.5, 11.0, 8.0, 14],
-			[3.5, 9.0, 8.0, 22], [9.5, 8.0, 7.0, 19], [27.5, 9.0, 8.0, 22], [21.5, 8.0, 7.0, 19]]:
+	for b in [[16.5, 13.0, 7.0, 7], [8.5, 11.0, 7.0, 11], [24.5, 11.0, 7.0, 11],
+			[5.0, 9.0, 7.0, 18], [10.5, 8.0, 6.0, 15], [28.0, 9.0, 7.0, 18], [22.5, 8.0, 6.0, 15]]:
 		var rock = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
 		_dome(rock, rng, b[0], b[1] - 1.0, b[2] - 1.0, b[3] - 1, 0.07)
 		soft_outline(rock)   # each boulder rimmed in its own shade
 		blit(img, rock, 0, 0)
 	# The dark way in, deepest at the top.
 	var deep = PAL["x"]
-	for y in range(12, 23):
-		var c = _shade(deep) if y < 15 else deep.lerp(_shade(deep), float(22 - y) / 8.0)
-		for x in range(12, 20):
+	for y in range(9, 19):
+		var c = _shade(deep) if y < 12 else deep.lerp(_shade(deep), float(18 - y) / 7.0)
+		for x in range(13, 21):
 			img.set_pixel(x, y, c)
 	# Rails running out of the dark on sleepers.
-	for y in [18, 20, 22]:
-		fill(img, 13, y, 18, y, "w")
-	for y in range(17, 23):
-		var in_x = 13 if y >= 20 else 14
+	for y in [14, 16, 18]:
+		fill(img, 14, y, 19, y, "w")
+	for y in range(13, 19):
+		var in_x = 14 if y >= 16 else 15
 		px(img, in_x, y, "M")
-		px(img, 31 - in_x, y, "M")
+		px(img, 33 - in_x, y, "M")
 	# Posts, lintel and corner braces.
-	fill(img, 10, 12, 10, 22, "W")
-	fill(img, 11, 12, 11, 22, "w")
-	fill(img, 20, 12, 20, 22, "W")
-	fill(img, 21, 12, 21, 22, "w")
-	fill(img, 9, 10, 22, 10, "W")
-	fill(img, 9, 11, 22, 11, "w")
-	px(img, 12, 12, "W"); px(img, 13, 12, "w"); px(img, 12, 13, "w")
-	px(img, 19, 12, "W"); px(img, 18, 12, "w"); px(img, 19, 13, "w")
+	fill(img, 11, 9, 11, 18, "W")
+	fill(img, 12, 9, 12, 18, "w")
+	fill(img, 21, 9, 21, 18, "W")
+	fill(img, 22, 9, 22, 18, "w")
+	fill(img, 10, 7, 23, 7, "W")
+	fill(img, 10, 8, 23, 8, "w")
+	px(img, 13, 9, "W"); px(img, 14, 9, "w"); px(img, 13, 10, "w")
+	px(img, 20, 9, "W"); px(img, 19, 9, "w"); px(img, 20, 10, "w")
 	soft_outline(img)
 	return img
 
