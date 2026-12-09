@@ -326,6 +326,15 @@ var king_board: PanelContainer
 var king_say: Label
 var king_skip: Button
 var king_glow: Panel
+var info_panel: PanelContainer   # the selected building's card
+var info_pic: TextureRect
+var info_title: Label
+var info_state: Label
+var info_bar: Panel             # building progress
+var info_fill: ColorRect
+var info_goods: HBoxContainer
+var info_text: Label
+var info_for = -2                # which building the card was last filled for
 var goal_panel: PanelContainer
 var goal_icon: TextureRect
 var goal_text: Label
@@ -557,6 +566,7 @@ func _build_ui() -> void:
 	top_panel.add_child(msg_label)
 	_build_zoom_controls(ui)
 	_build_king(ui)
+	_build_info(ui)
 
 	var bar_bg = Panel.new()   # the same wooden frame as the build menu
 	bar_bg.add_theme_stylebox_override("panel", _tex_box("ui_panel", 15, 0))
@@ -816,6 +826,171 @@ func _build_king(ui: Control) -> void:
 	ui.add_child(king_glow)
 
 
+# The card for a tapped building: its picture, name and state, the goods it uses and makes
+# (or, while it is being built, the materials still to come), and a line on what it does.
+func _build_info(ui: Control) -> void:
+	info_panel = PanelContainer.new()
+	var look = _tex_box("ui_card", 10, 0)
+	look.content_margin_left = 16
+	look.content_margin_right = 14
+	look.content_margin_top = 12
+	look.content_margin_bottom = 12
+	info_panel.add_theme_stylebox_override("panel", look)
+	info_panel.anchor_top = 1.0
+	info_panel.anchor_bottom = 1.0
+	info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	info_panel.offset_left = 8
+	info_panel.offset_bottom = -BOTTOM_BAR - 6
+	info_panel.visible = false
+	ui.add_child(info_panel)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	info_panel.add_child(row)
+	info_pic = TextureRect.new()
+	info_pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	info_pic.custom_minimum_size = Vector2(84, 84)
+	info_pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(info_pic)
+	var col = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var top = HBoxContainer.new()
+	col.add_child(top)
+	info_title = _small_label("", 20, UI_GOLD)
+	info_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shadowed(info_title)
+	top.add_child(info_title)
+	var shut = Button.new()
+	shut.icon = art.scaled("remove_icon", 1)
+	shut.flat = true
+	shut.focus_mode = Control.FOCUS_NONE
+	shut.custom_minimum_size = Vector2(32, 32)
+	shut.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for st in ["normal", "hover", "pressed"]:
+		shut.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	shut.pressed.connect(func(): sel_building = -1)
+	top.add_child(shut)
+	info_state = _small_label("", 16, UI_TEXT)
+	info_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_shadowed(info_state)
+	col.add_child(info_state)
+	info_bar = Panel.new()   # a groove like the goal bar's, filling as it is built
+	var groove = StyleBoxFlat.new()
+	groove.bg_color = Color("2a1a10")
+	groove.border_color = Color("8a6040")
+	groove.border_width_bottom = 1
+	info_bar.add_theme_stylebox_override("panel", groove)
+	info_bar.custom_minimum_size = Vector2(0, 8)
+	col.add_child(info_bar)
+	info_fill = ColorRect.new()
+	info_fill.color = UI_GOLD
+	info_fill.position = Vector2(1, 1)
+	info_bar.add_child(info_fill)
+	info_goods = HBoxContainer.new()
+	info_goods.add_theme_constant_override("separation", 6)
+	col.add_child(info_goods)
+	info_text = _small_label("", 16, Color("cdb994"))
+	info_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shadowed(info_text)
+	col.add_child(info_text)
+
+
+# One good on the card: its icon, with "have/want" under it when there's a count to show.
+func _info_good(g: String, count: String) -> void:
+	var cell = VBoxContainer.new()
+	cell.add_theme_constant_override("separation", 0)
+	info_goods.add_child(cell)
+	var tr = TextureRect.new()
+	tr.texture = art.scaled(g, 3 if art.tex[g].get_width() <= 12 else 2)
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	tr.custom_minimum_size = Vector2(44, 32)
+	cell.add_child(tr)
+	if count != "":
+		var lb = _small_label(count, 16, UI_TEXT)
+		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_shadowed(lb)
+		cell.add_child(lb)
+
+
+func _info_arrow() -> void:
+	var a = _small_label(">", 20, Color("cdb994"))
+	a.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	a.custom_minimum_size = Vector2(0, 32)
+	a.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	info_goods.add_child(a)
+
+
+func _update_info() -> void:
+	if info_panel == null:
+		return
+	var b = buildings.get(sel_building)
+	info_panel.visible = b != null and not build_panel.visible
+	if b == null:
+		info_for = -2
+		return
+	var vs = _view_size()
+	info_panel.offset_right = minf(vs.x - 8.0, 460.0)
+	info_title.text = "Headquarters" if b.hq else TITLES[b.type]
+	# The state line, in gold while all is well and a warm red when something is wrong.
+	var state = "Working"
+	var bad = false
+	if not b.built:
+		state = "Being built" if b.constructing else "Waiting for materials"
+	elif b.hq:
+		var n = 0
+		for g in b.stock:
+			n += b.stock[g]
+		state = "Storing %d goods" % n
+	elif b.status in STATUS_SHOWN:
+		state = b.status.capitalize()
+		bad = true
+	info_state.text = state
+	info_state.add_theme_color_override("font_color", Color("ff9a7a") if bad else Color("b8e08a"))
+	info_bar.visible = not b.built
+	if not b.built:
+		var need = 0
+		var got = 0
+		for g in COSTS[b.type]:
+			need += COSTS[b.type][g]
+			got += mini(b.have.get(g, 0), COSTS[b.type][g])
+		var done = (float(got) + (b.timer / BUILD_TIME if b.constructing else 0.0)) / float(need + 1)
+		info_fill.size = Vector2(maxf(0.0, (info_bar.size.x - 2.0) * clampf(done, 0.0, 1.0)), info_bar.size.y - 2.0)
+	# Rebuild the goods row (cheap: a handful of icons) so the counts stay current.
+	for c in info_goods.get_children():
+		info_goods.remove_child(c)
+		c.queue_free()
+	if not b.built:
+		for g in COSTS[b.type]:
+			_info_good(g, "%d/%d" % [mini(b.have.get(g, 0), COSTS[b.type][g]), COSTS[b.type][g]])
+	elif b.type in RECIPES:
+		var r = RECIPES[b.type]
+		for g in r.get("any", []):
+			_info_good(g, str(b.stock.get(g, 0)))
+		for g in r["in"]:
+			_info_good(g, "%d/%d" % [b.stock.get(g, 0), INPUT_KEEP])
+		_info_arrow()
+		_info_good(r.out, "")
+	elif not b.hq:
+		for g in CHAINS[b.type][0]:
+			_info_good(g, "")
+		if not CHAINS[b.type][0].is_empty():
+			_info_arrow()
+		for g in CHAINS[b.type][1]:
+			_info_good(g, "")
+	info_goods.visible = info_goods.get_child_count() > 0
+	if info_for != sel_building:
+		info_for = sel_building
+		var pic = "mill_icon" if b.type == "mill" else b.type
+		var big = maxf(art.tex[pic].get_width(), art.tex[pic].get_height())
+		info_pic.texture = art.scaled(pic, maxi(1, int(84.0 / big)))   # as large as fits its square
+		var what: String = "holds the guild's goods and sends them out along the roads" if b.hq \
+				else AREA_TEXT.get(b.type, BLURBS[b.type])
+		info_text.text = what.left(1).to_upper() + what.substr(1) + "."
+
+
 # Queues something for the King to say.
 func _king_tell(text: String, skippable := false) -> void:
 	if demo or fixed_seed >= 0:   # not in the demo town or the tests
@@ -855,7 +1030,7 @@ func _king_hide() -> void:
 	tw.tween_property(king_board, "modulate:a", 0.0, 0.15)
 	tw.parallel().tween_property(king_board, "offset_left", 40.0, 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(king_pic, "scale", Vector2.ZERO, 0.25).set_delay(0.05).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func(): king_holder.visible = king_up and not build_panel.visible)
+	tw.tween_callback(func(): king_holder.visible = king_up and not build_panel.visible and not info_panel.visible)
 
 
 func _king_input(e: InputEvent) -> void:
@@ -882,11 +1057,12 @@ func _skip_tutorial() -> void:
 func _update_king(dt: float) -> void:
 	if king_holder == null:
 		return
-	if build_panel.visible:   # out of the way of the menu
+	var busy = build_panel.visible or info_panel.visible   # out of the way of the menu and card
+	if busy:
 		king_holder.visible = false
 	elif king_up:
 		king_holder.visible = true
-	if not king_up and not build_panel.visible:
+	if not king_up and not busy:
 		king_wait -= dt
 		if king_wait <= 0.0 and not king_queue.is_empty():
 			var next = king_queue.pop_front()
@@ -1927,7 +2103,9 @@ func _over_ui(sp: Vector2) -> bool:
 		return true
 	if goal_panel.visible and goal_panel.get_global_rect().has_point(sp):
 		return true
-	if king_up and not build_panel.visible and (king_board.get_global_rect().has_point(sp) or king_pic.get_global_rect().has_point(sp)):
+	if info_panel.visible and info_panel.get_global_rect().has_point(sp):
+		return true
+	if king_up and king_holder.visible and (king_board.get_global_rect().has_point(sp) or king_pic.get_global_rect().has_point(sp)):
 		return true
 	return top_panel.get_global_rect().has_point(sp) or bottom_bar.get_global_rect().has_point(sp)
 
@@ -2151,9 +2329,6 @@ func _select_building(p: Vector2i) -> void:
 				sel_building = -1
 				return
 			sel_building = id
-			var title = "Headquarters" if b.hq else TITLES[b.type]
-			var what = "stores the guild's goods" if b.hq else AREA_TEXT.get(b.type, BLURBS[b.type])
-			_toast("%s: %s%s" % [title, what, "" if b.built else " (being built)"])
 			return
 
 
@@ -2234,6 +2409,7 @@ func _process(delta: float) -> void:
 			remove_pending = null
 	_update_hud()
 	_update_king(_real(delta))
+	_update_info()
 	queue_redraw()
 
 

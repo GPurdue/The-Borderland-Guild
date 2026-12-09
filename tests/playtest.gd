@@ -535,13 +535,16 @@ func _run() -> void:
 	# 4b. Tapping a building shows the area it works; tapping it again hides it.
 	await tap_button("road")
 	await tap_node(wc)
-	check(game.sel_building == building("woodcutter").id and game.msg.begins_with("Woodcutter"), "tapping the woodcutter selects it (%s)" % game.msg)
+	await process_frame
+	check(game.sel_building == building("woodcutter").id and game.info_panel.visible and game.info_title.text == "Woodcutter",
+		"tapping the woodcutter selects it and opens its card (%s)" % game.info_title.text)
 	await shot("03b_woodcutter_area")
 	await tap_node(fo)
 	check(game.sel_building == building("forester").id and game.roads.size() >= roads_after_forester, "tapping the forester selects it instead")
 	await shot("03c_forester_area")
 	await tap_node(fo)
-	check(game.sel_building == -1, "tapping it again hides the area")
+	await process_frame
+	check(game.sel_building == -1 and not game.info_panel.visible, "tapping it again hides the area and the card")
 
 	# 5. Pan and zoom with the mouse.
 	var cam_before: Vector2 = game.cam.position
