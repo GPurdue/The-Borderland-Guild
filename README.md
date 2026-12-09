@@ -46,6 +46,29 @@ away. Workshops hold up to 4 of each input. Goods nobody needs go to the HQ.
 - Storehouses: spare goods go to the nearest storehouse instead of all the way back to the HQ.
 - Distribution settings: choose where each good goes first, e.g. coal to the smelter.
 
+### New biomes
+Each map gets distinct regions to expand into with watchtowers, each with resources found
+nowhere else. They sit in different corners and edges from the rocky wastes.
+- **Marsh**: shallow green water, reed beds and boardwalk roads.
+  - Reed cutter: reeds for thatch, or baskets for rations.
+  - Peat cutter: peat burns like coal in the smelter.
+  - Eels: a second source of fish.
+- **Highlands**: mountain tiles block roads, so routes have to go around them.
+  - Gold and silver veins, for a gold mine and a mint (coins, with coal).
+  - Sheep graze only on the hills: wool for a weaver (cloth).
+  - Granite: a stronger stone for grander buildings like a Guild Hall.
+- **Clay riverbank**: a river runs across the map.
+  - Clay pit → brickworks: bricks, fired with coal.
+  - Sand → glassworks: glass for windows in a later building tier.
+- **Deepwood**: dark, dense old trees.
+  - Hardwood: slow to grow, for sturdy buildings and tools.
+  - Beekeeper: honey for a mead brewery.
+  - Mushrooms and richer game for hunters.
+- **Coast**: along one map edge.
+  - Salt pans: salt lets the smokehouse cure better rations.
+  - Harbour: sea fish.
+  - Pearls: rare, and worth a lot to a trader.
+
 ## Files
 - `game.gd` - game logic, input, UI and drawing
 - `art.gd` - every sprite, the ground, water, roads and the wind shader, drawn in code
