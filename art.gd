@@ -435,6 +435,7 @@ func build() -> void:
 	_add("flag_icon", _flag_icon())
 	for n in [1, 2, 3]:
 		_add("speed%d" % n, _speed_icon(n))
+	_add("speed_half", _speed_icon(1, 0.5))
 	for on in [true, false]:
 		_add("sound_" + ("on" if on else "off"), _speaker_icon(on))
 		_add("music_" + ("on" if on else "off"), _note_icon(on))
@@ -1914,15 +1915,15 @@ func _cross(img: Image, x: int, y: int, n: int) -> void:
 
 
 # Gold arrows for the game speed: one, two or three of them.
-func _speed_icon(n: int) -> Image:
+func _speed_icon(n: int, size := 1.0) -> Image:   # size 0.5: one small arrow, for half speed
 	var img = Image.create(18, 18, false, Image.FORMAT_RGBA8)
-	var w = 6
+	var w = int(6 * size)
 	var step = 4
 	var x0 = int((18 - (w + step * (n - 1))) / 2.0)
 	for k in n:
 		var x = x0 + k * step
 		for c in w:
-			var hh = 6 - c
+			var hh = w - c
 			fill(img, x + c, 9 - hh, x + c, 8 + hh, "y")
 			px(img, x + c, 9 - hh, "Z")
 			px(img, x + c, 8 + hh, "Y")

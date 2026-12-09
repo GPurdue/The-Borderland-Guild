@@ -20,7 +20,7 @@ quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for 
    Large buildings (sawmill, farm, mill, bakery, smokehouse, smelter, toolmaker) also need the
    tiles either side and the one behind clear; if anything is in the way those tiles flash red.
 7. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
-8. **Speed** cycles x1 / x3 / x6. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
+8. **Speed** cycles x1 / x3 / x6 / x0.5. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
    On desktop, arrows or WASD pan, + and - zoom, and Esc closes menus.
 9. The note and speaker buttons under the zoom turn the music and the sound effects on or off.
 10. The game saves itself every 15 seconds and when you leave, and picks up where you left off.

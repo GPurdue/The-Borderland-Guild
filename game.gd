@@ -32,9 +32,9 @@ const BOTTOM_BAR = 88.0
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 3.0
 const ZOOM_START = 1.815
-# Game speeds the speed button cycles through: the time scale and its label. "x1" runs a
-# little slower than real time so there's time to watch.
-const SPEEDS = [[0.75, "x1"], [3.0, "x3"], [6.0, "x6"]]
+# Game speeds the speed button cycles through: the time scale, its label and its icon. "x1"
+# runs a little slower than real time so there's time to watch; "x0.5" is half that.
+const SPEEDS = [[0.75, "x1", "speed1"], [3.0, "x3", "speed2"], [6.0, "x6", "speed3"], [0.375, "x0.5", "speed_half"]]
 const ZOOM_STEP = 1.1     # each scroll notch or zoom button press
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
@@ -846,7 +846,7 @@ func _on_btn(key: String) -> void:
 		speed_idx = (speed_idx + 1) % SPEEDS.size()
 		Engine.time_scale = SPEEDS[speed_idx][0]
 		speed_btn.text = SPEEDS[speed_idx][1]
-		speed_btn.icon = art.scaled("speed%d" % (speed_idx + 1), 2)
+		speed_btn.icon = art.scaled(SPEEDS[speed_idx][2], 2)
 	elif key == "build":
 		build_panel.visible = not build_panel.visible
 	else:
