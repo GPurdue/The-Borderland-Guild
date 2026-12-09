@@ -1819,7 +1819,8 @@ func _mill_base() -> Image:
 		var k = (x - cx + gh) % 4
 		px(img, x, gy + 1, "i" if k == 0 or k == 2 else "A")
 		px(img, x, gy + 2, "i" if k == 1 or k == 3 else "A")
-		if k == 0:
+		if k == 0 or x == cx + gh - 1:   # solid white posts at both ends
+			px(img, x, gy + 1, "i")
 			px(img, x, gy + 2, "i")
 	fill(img, cx - gh, gy + 3, cx + gh - 1, gy + 3, "I")
 	soft_outline(img)
