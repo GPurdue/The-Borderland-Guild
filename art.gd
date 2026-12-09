@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -987,11 +987,93 @@ func soft_outline(img: Image, keep_clear: Array = []) -> void:   # keep_clear: R
 		img.set_pixel(p.x, p.y, add[p])
 
 
+# A timber smokehouse under a slate roof: fish hung in rows over a smouldering fire in the
+# open smoking room, a stone chimney trailing smoke, and barrels at either end.
 func _smokehouse() -> Image:
-	var img = _house("d", "s", "x", true, func(img): blit(img, imgs["rations"], 16, 15))
-	# Smoke curling from the chimney.
-	for q in [[16, 0], [17, 1], [15, 1], [18, 0]]:
-		px(img, q[0], q[1], "S")
+	var img = Image.create(34, 26, false, Image.FORMAT_RGBA8)
+	# Plank walls.
+	for y in range(13, 25):
+		for x in range(5, 29):
+			px(img, x, y, "w" if x % 3 == 1 else "W")
+	fill(img, 5, 13, 28, 13, "b")   # in the shade of the eaves
+	# The smoking room: dark and smoky, embers glowing on the floor.
+	var deep = PAL["T"]
+	for y in range(15, 25):
+		var c = _shade(deep) if y < 18 else deep.lerp(_shade(deep), float(24 - y) / 7.0)
+		for x in range(8, 21):
+			img.set_pixel(x, y, c)
+	fill(img, 8, 16, 20, 16, "w")   # the rack
+	for x0 in [9, 12, 15, 18]:
+		fill(img, x0, 17, x0 + 1, 20, "B")
+		px(img, x0, 18, "O")
+		px(img, x0 + 1, 20, "N")
+		px(img, x0, 21, "N")
+		px(img, x0 + 1, 21, "N")
+	for q in [[10, 24, "K"], [11, 24, "o"], [13, 24, "K"], [16, 24, "K"], [17, 24, "o"], [12, 23, "K"]]:
+		px(img, q[0], q[1], q[2])
+	# Posts and the lintel over the smoking room.
+	fill(img, 5, 14, 6, 24, "W")
+	fill(img, 6, 14, 6, 24, "w")
+	fill(img, 21, 14, 22, 24, "W")
+	fill(img, 22, 14, 22, 24, "w")
+	fill(img, 27, 14, 28, 24, "W")
+	fill(img, 28, 14, 28, 24, "w")
+	fill(img, 5, 14, 28, 14, "W")
+	# Plank door with an iron latch.
+	fill(img, 23, 17, 26, 24, "b")
+	for x in [24, 26]:
+		fill(img, x, 17, x, 24, "w")
+	px(img, 25, 21, "M")
+	# Stone chimney.
+	for y in range(4, 13):
+		for x in range(22, 26):
+			px(img, x, y, "s" if (x + y) % 3 else "d")
+		px(img, 22, y, "S")
+	fill(img, 21, 3, 26, 3, "S")
+	fill(img, 21, 4, 26, 4, "s")
+	# Slate roof: courses of dark tiles, each row overhanging a little more.
+	for y in range(6, 13):
+		var x0 = [8, 7, 7, 6, 5, 4, 3][y - 6]
+		var x1 = 33 - x0
+		for x in range(x0, x1 + 1):
+			if x >= 22 and x <= 25 and y < 9:
+				continue   # the chimney stands in front of the ridge
+			var ch = "A"
+			if y == 6:
+				ch = "D" if x % 3 else "s"
+			elif y == 12:
+				ch = "H"
+			elif y % 2 == 0:
+				ch = ["A", "D", "s", "D"][(x + y * 2) % 4]
+			img.set_pixel(x, y, PAL[ch] if x > x0 else PAL[ch].lerp(PAL["s"], 0.4))
+	# Barrels at either end.
+	for bx in [1, 29]:
+		fill(img, bx, 19, bx + 3, 19, "P")
+		for y in range(20, 25):
+			for x in range(bx, bx + 4):
+				var ch = "W" if x < bx + 2 else "w"
+				if y == 20 or y == 23:
+					ch = "M"
+				px(img, x, y, ch)
+		px(img, bx, 21, "p")
+	soft_outline(img)
+	# Puffs of smoke drifting off the chimney, room above for them.
+	var out = Image.create(34, 29, false, Image.FORMAT_RGBA8)
+	blit(out, img, 0, 3)
+	img = out
+	for q in [[23, 3, "m"], [24, 3, "m"], [23, 4, "S"], [24, 4, "m"], [25, 1, "m"], [26, 1, "m"], [27, 1, "S"],
+			[26, 0, "m"], [25, 2, "S"], [26, 2, "S"], [28, 0, "S"]]:
+		px(img, q[0], q[1], q[2])
+	# Grass at the foot of the walls and barrels.
+	for t in [[5, false], [27, true], [33 - 3, false]]:
+		var x = t[0]
+		px(img, x - 1, 27, "G")
+		px(img, x, 27, "l")
+		px(img, x, 26, "l")
+		px(img, x + 1, 27, "G")
+		if t[1]:
+			px(img, x + 1, 26, "l")
+			px(img, x - 1, 26, "G")
 	return img
 
 
