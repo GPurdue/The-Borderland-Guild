@@ -690,7 +690,7 @@ func _farmhouse() -> Image:
 
 
 # The forester's cabin: a little mossy log hut with a stone chimney, tucked in front of
-# a leafy tree.
+# a tall fir, with a berry bush by the end wall.
 func _forester() -> Image:
 	var img = Image.create(28, 25, false, Image.FORMAT_RGBA8)
 	# Stone chimney.
@@ -761,6 +761,19 @@ func _forester() -> Image:
 	var out = Image.create(36, 29, false, Image.FORMAT_RGBA8)
 	blit(out, _conifer(11, 23, 5, FOLIAGE.fir, 3, false), 22, 2)
 	blit(out, img, 3, 4)
+	# A little berry bush against the end wall.
+	var bush = [
+		"...lL...",
+		"..lGlGl.",
+		".lGfGGlG",
+		"lGGGgfGg",
+		"GgfGGGgg",
+		".gGgFgg.",
+	]
+	for y in bush.size():
+		for x in bush[y].length():
+			if bush[y][x] != ".":
+				px(out, 24 + x, 22 + y, bush[y][x])
 	soft_outline(out)
 	return out
 
