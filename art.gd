@@ -363,7 +363,7 @@ const POND = [
 	"..........",
 ]
 
-var tex = {}      # name -> ImageTexture at 1x
+var tex = {}      # name -> its patch of the sprite sheet (AtlasTexture), at 1x
 var imgs = {}     # name -> Image at 1x
 
 
@@ -499,6 +499,43 @@ func build() -> void:
 	_add("remove_icon", _remove_icon())
 	_add("road_icon", _road_icon())
 	_ui_parts()
+	_pack_atlas()
+
+
+# Puts every sprite on one big sheet and points each texture at its patch of it, so the map's
+# hundreds of sprites can be drawn in a few batches instead of one draw call each (which is
+# what makes phones slow). Rows of sprites, tallest first, with clear gaps between them.
+func _pack_atlas() -> void:
+	var names = imgs.keys()
+	names.sort_custom(func(a, b): return imgs[a].get_height() > imgs[b].get_height())
+	var width = 1024
+	var gap = 2
+	var spots = {}
+	var x = gap
+	var y = gap
+	var row_h = 0
+	for n in names:
+		var im: Image = imgs[n]
+		if x + im.get_width() + gap > width:
+			x = gap
+			y += row_h + gap
+			row_h = 0
+		spots[n] = Vector2i(x, y)
+		x += im.get_width() + gap
+		row_h = maxi(row_h, im.get_height())
+	var sheet = Image.create(width, y + row_h + gap, false, Image.FORMAT_RGBA8)
+	for n in names:
+		var im: Image = imgs[n]
+		if im.get_format() != Image.FORMAT_RGBA8:
+			im = im.duplicate()
+			im.convert(Image.FORMAT_RGBA8)
+		sheet.blit_rect(im, Rect2i(Vector2i.ZERO, im.get_size()), spots[n])
+	var sheet_tex = ImageTexture.create_from_image(sheet)
+	for n in names:
+		var at = AtlasTexture.new()
+		at.atlas = sheet_tex
+		at.region = Rect2(spots[n], imgs[n].get_size())
+		tex[n] = at
 
 
 func _add(name: String, img: Image) -> void:

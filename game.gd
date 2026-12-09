@@ -222,6 +222,9 @@ var cam: Camera2D
 var art
 var ground_tex: ImageTexture
 var ground_mat: ShaderMaterial
+var ground_vp: SubViewport   # the ground's shader runs here, once per art pixel, not per screen pixel
+var fog_vp: SubViewport      # the fog is drawn here only when the land changes
+var ground_tick = 0
 var ground_items = []   # RenderingServer canvas items for the map border and ground
 var road_img: Image
 var road_tex: ImageTexture
@@ -347,6 +350,7 @@ var info_fill: ColorRect
 var info_goods: HBoxContainer
 var info_text: Label
 var info_for = -2                # which building the card was last filled for
+var info_sig = ""                # what its goods row last showed
 var goal_panel: PanelContainer
 var goal_icon: TextureRect
 var goal_text: Label
@@ -952,6 +956,7 @@ func _update_info() -> void:
 	info_panel.visible = b != null and not build_panel.visible
 	if b == null:
 		info_for = -2
+		info_sig = ""
 		return
 	var vs = _view_size()
 	info_panel.offset_right = minf(vs.x - 8.0, 460.0)
@@ -980,7 +985,11 @@ func _update_info() -> void:
 			got += mini(b.have.get(g, 0), COSTS[b.type][g])
 		var done = (float(got) + (b.timer / BUILD_TIME if b.constructing else 0.0)) / float(need + 1)
 		info_fill.size = Vector2(maxf(0.0, (info_bar.size.x - 2.0) * clampf(done, 0.0, 1.0)), info_bar.size.y - 2.0)
-	# Rebuild the goods row (cheap: a handful of icons) so the counts stay current.
+	# Rebuild the goods row only when what it shows has changed.
+	var sig = "%d %s %s %s" % [b.id, b.built, b.have, b.stock]
+	if sig == info_sig:
+		return
+	info_sig = sig
 	for c in info_goods.get_children():
 		info_goods.remove_child(c)
 		c.queue_free()
@@ -3069,11 +3078,23 @@ func _make_ground_layer() -> void:
 	rs.canvas_item_set_parent(ground, get_canvas_item())
 	rs.canvas_item_set_draw_behind_parent(ground, true)
 	rs.canvas_item_set_default_texture_filter(ground, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
-	rs.canvas_item_add_texture_rect(ground, map_rect, ground_tex.get_rid())
 	ground_mat = ShaderMaterial.new()
 	ground_mat.shader = Shader.new()
 	ground_mat.shader.code = art.ground_shader_code()
-	rs.canvas_item_set_material(ground, ground_mat.get_rid())
+	# The shader's work depends only on the art pixel, so it is done at the art's own size
+	# off screen and the result is scaled up: far less work on high-resolution phones.
+	ground_vp = SubViewport.new()
+	ground_vp.size = ground_tex.get_size()
+	ground_vp.transparent_bg = true
+	ground_vp.disable_3d = true
+	ground_vp.render_target_update_mode = SubViewport.UPDATE_ONCE   # then every other frame (_update_wind)
+	var src = TextureRect.new()
+	src.texture = ground_tex
+	src.size = ground_vp.size
+	src.material = ground_mat
+	ground_vp.add_child(src)
+	add_child(ground_vp)
+	rs.canvas_item_add_texture_rect(ground, map_rect, ground_vp.get_texture().get_rid())
 	ground_items = [border, ground]
 
 
@@ -3091,32 +3112,44 @@ func _draw() -> void:
 		var pulse = 2.0 * (int(anim_t * 4.0) % 2)
 		draw_texture_rect(art.tex["cursor"], Rect2(c - Vector2(16 + pulse, 16 + pulse), Vector2(32 + 2 * pulse, 32 + 2 * pulse)), false)
 
-	# Everything standing on the map, drawn back to front.
+	# Everything standing on the map that is in view, drawn back to front. Each gets one number
+	# to sort by (its depth, then kind, then x, with its index in the low bits), so the sort is
+	# a fast built-in one and things that tie never swap places from frame to frame.
+	var view = _view_rect().grow(96.0)
 	var items = []
+	var keys = PackedFloat64Array()
+	var add = func(at: Vector2, depth: float, kind: int, what) -> void:
+		if view.has_point(at):
+			keys.append(((floorf(depth * 4.0 + 400.0) * 8.0 + kind) * 4096.0 + clampf(floorf(at.x + 200.0), 0.0, 4095.0)) * 8192.0 + items.size())
+			items.append([depth, kind, what])
 	for t in trees:
-		items.append([_node_pos(t).y + 12.0, 0, t])
+		var tp = _node_pos(t)
+		add.call(tp, tp.y + 12.0, 0, t)
 	for sp in saplings:
-		items.append([_node_pos(sp).y + 10.0, 1, sp])
+		var spp = _node_pos(sp)
+		add.call(spp, spp.y + 10.0, 1, sp)
 	for rk in rocks:
-		items.append([_node_pos(rk).y + 10.0, 5, rk])
+		var rp = _node_pos(rk)
+		add.call(rp, rp.y + 10.0, 5, rk)
 	for o in ores:
-		items.append([_node_pos(o).y + 10.0, 6, o])
+		var op = _node_pos(o)
+		add.call(op, op.y + 10.0, 6, o)
 	for id in buildings:
-		items.append([_node_pos(buildings[id].pos).y + 14.0, 2, buildings[id]])
+		var bp = _node_pos(buildings[id].pos)
+		add.call(bp, bp.y + 14.0, 2, buildings[id])
 	for fp in flags:
-		items.append([_node_pos(fp).y + 2.0, 3, fp])
+		var fpp = _node_pos(fp)
+		add.call(fpp, fpp.y + 2.0, 3, fp)
 	for r in roads:
-		items.append([_path_point(r.path, r.t).y + 3.0, 4, r])
+		var rp2 = _path_point(r.path, r.t)
+		add.call(rp2, rp2.y + 3.0, 4, r)
 	for pp in posts:
-		items.append([pp.y, 7, pp])
-	# The sort isn't stable, so break ties by kind and then left to right: things with equal
-	# keys would otherwise swap places from one frame to the next and flicker.
-	items.sort_custom(func(a, b):
-		if a[0] != b[0]:
-			return a[0] < b[0]
-		if a[1] != b[1]:
-			return a[1] < b[1]
-		return _item_x(a) < _item_x(b))
+		add.call(pp, pp.y, 7, pp)
+	keys.sort()
+	var order = []
+	for k in keys:
+		order.append(items[int(fmod(k, 8192.0))])
+	items = order
 	for it in items:
 		match it[1]:
 			0:
@@ -3176,14 +3209,12 @@ func _draw() -> void:
 			_label(b.status, _node_pos(b.pos) + Vector2(0, -38), Color("ffb0a0"))
 
 
-func _item_x(it: Array) -> float:
-	match it[1]:
-		2:
-			return float(it[2].pos.x)
-		4:
-			return _path_point(it[2].path, it[2].t).x
-		_:
-			return float(it[2].x)
+# The part of the world on screen: where the camera is now, and what was last shown (the
+# camera catches up a frame later), so nothing pops in at the edges while panning.
+func _view_rect() -> Rect2:
+	var now = Rect2(_screen_to_world(Vector2.ZERO), _view_size() / cam.zoom)
+	var shown = get_viewport().get_canvas_transform().affine_inverse() * Rect2(Vector2.ZERO, _view_size())
+	return now.merge(shown)
 
 
 func _draw_building(b: Dictionary) -> void:
@@ -3308,6 +3339,9 @@ func _lean(p: Vector2i) -> int:
 
 
 func _update_wind(dt: float) -> void:
+	ground_tick += 1
+	if ground_tick % 2 == 0 and ground_vp != null:   # the wind moves slowly: half the frames is plenty
+		ground_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	wind_t += dt
 	if ground_mat != null:
 		ground_mat.set_shader_parameter("wind_t", wind_t)
@@ -3584,13 +3618,25 @@ func _update_territory() -> void:
 			arr.append(Vector4(src[0].x, src[0].y, src[1], 0.0))
 		fog_mat.set_shader_parameter("count", arr.size())
 		fog_mat.set_shader_parameter("land", arr)
+		fog_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 # A dark cover over the whole map, lit where you own the land and dithered at its edge, in
 # whole art pixels so it matches the sprites.
 func _make_fog() -> void:
 	var map_rect = Rect2(ORIGIN - Vector2(CELL, CELL) / 2.0, Vector2(GW, GH) * CELL)
-	var fog = ColorRect.new()
+	fog_vp = SubViewport.new()   # drawn at one pixel per art pixel, only when the land changes
+	fog_vp.size = Vector2i(GW * Art.TILE, GH * Art.TILE)
+	fog_vp.transparent_bg = true
+	fog_vp.disable_3d = true
+	fog_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var src = ColorRect.new()
+	src.size = Vector2(fog_vp.size)
+	fog_vp.add_child(src)
+	add_child(fog_vp)
+	var fog = TextureRect.new()
+	fog.texture = fog_vp.get_texture()
+	fog.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	fog.position = map_rect.position
 	fog.size = map_rect.size
 	fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3622,7 +3668,7 @@ void fragment() {
 	}
 }
 """ % [GW * Art.TILE, GH * Art.TILE, FOG_FADE]
-	fog.material = fog_mat
+	src.material = fog_mat
 	add_child(fog)
 
 
