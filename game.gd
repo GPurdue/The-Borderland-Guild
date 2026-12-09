@@ -2171,6 +2171,7 @@ func _move(r: Dictionary, goal: float, dt: float) -> bool:
 		r.t = goal
 		return true
 	r.t += step * signf(d)
+	r.dir = signf(d)   # which way along the road he's walking, for facing
 	return false
 
 
@@ -2478,12 +2479,18 @@ func _draw_carrier(r: Dictionary) -> void:
 	var moving = r.state != "idle"
 	var frame = int(r.t * 4.0) % 2 if moving else 1
 	var foot = p + Vector2(0, 3)   # feet just below the road's centre line, like the flags
+	if moving:   # he faces the way he walks; going straight up or down he keeps his last facing
+		var dir: float = r.get("dir", 1.0)
+		var dx = (_path_point(r.path, r.t + 0.05 * dir).x - _path_point(r.path, r.t - 0.05 * dir).x)
+		if absf(dx) > 0.5:
+			r.left = dx < 0.0
+	var left: bool = r.get("left", false)
 	_spr("shadow_xs", foot + Vector2(0, 1))
 	if r.hand != null:
-		_spr("carry%d" % frame, foot)
+		_spr("carry%d" % frame, foot, left)
 		_spr(r.hand.type, foot + Vector2(0, -22))
 	elif moving:
-		_spr("carrier%d" % frame, foot)
+		_spr("carrier%d" % frame, foot, left)
 	else:
 		_draw_resting(r, foot)
 
@@ -2494,9 +2501,9 @@ func _draw_resting(r: Dictionary, foot: Vector2) -> void:
 	var t: float = r.get("idle_t", 0.0)
 	var phase = r.id * 1.7
 	if t < 2.5:
-		_spr("rest_breath" if fmod(anim_t + phase, 1.6) < 0.8 else "carrier1", foot)
+		_spr("rest_breath" if fmod(anim_t + phase, 1.6) < 0.8 else "carrier1", foot, r.get("left", false))
 	elif t < 3.3:
-		_spr("rest_stretch", foot)
+		_spr("rest_stretch", foot, r.get("left", false))
 	else:
 		var look = fmod(t + phase, 7.0)
 		if look > 5.0 and look < 6.4:   # glances one way, then the other

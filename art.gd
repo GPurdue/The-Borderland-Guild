@@ -531,8 +531,12 @@ func _worker(rows: Array) -> Image:
 		for x in rows[y].length():
 			var ch = rows[y][x]
 			if ch != ".":
-				img.set_pixel(x + 1, y + 1, WORKER_PAL[ch])
-	soft_outline(img)
+				img.set_pixel(x + 1, y + 1, WORKER_PAL[ch] if ch != "e" else WORKER_PAL["c"])
+	soft_outline(img)   # with the eyes skin-coloured, so the edge beside an eye isn't blue
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] == "e":
+				img.set_pixel(x + 1, y + 1, WORKER_PAL["e"])
 	return img
 
 
