@@ -482,6 +482,7 @@ func build() -> void:
 	_add("cursor_red", _cursor("f"))
 	_add("remove_icon", _remove_icon())
 	_add("road_icon", _road_icon())
+	_ui_parts()
 
 
 func _add(name: String, img: Image) -> void:
@@ -2999,3 +3000,194 @@ func _mark(set: Dictionary, x0: int, y0: int, x1: int, y1: int) -> void:
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
 			set[Vector2i(x, y)] = true
+
+
+# ---------------------------------------------------------------- interface
+
+const UI_C = {
+	"k": Color("2e1e14"),   # the dark between boards
+	"H": Color("b07c48"),   # wood catching the light
+	"W": Color("8a5c35"),   # wood
+	"w": Color("6a4428"),   # wood in shade
+	"b": Color("4b301c"),   # wood in deep shade
+	"P": Color("46301f"),   # the panel's planks
+	"p": Color("3d2919"),   # plank grain
+	"q": Color("33221a"),   # the gaps between planks
+	"F": Color("6e4a2d"),   # a card's face
+	"f": Color("5c3d25"),   # a card's sunken middle
+	"I": Color("c9c6bb"),   # iron in the light
+	"i": Color("8f8c84"),   # iron
+	"j": Color("63605b"),   # iron in shade
+	"y": Color("f2c94c"),   # gold
+	"Y": Color("c99a2e"),   # gold in shade
+}
+
+
+func _ui_px(img: Image, x: int, y: int, ch: String) -> void:
+	if ch != "." and x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+		img.set_pixel(x, y, UI_C[ch])
+
+
+# A ring `d` pixels in from the edge: `tl` along the top and left, `br` along the bottom and right.
+func _ui_ring(img: Image, d: int, tl: String, br: String) -> void:
+	var w = img.get_width()
+	var h = img.get_height()
+	for x in range(d, w - d):
+		_ui_px(img, x, d, tl)
+		_ui_px(img, x, h - 1 - d, br)
+	for y in range(d + 1, h - 1 - d):
+		_ui_px(img, d, y, tl)
+		_ui_px(img, w - 1 - d, y, br)
+
+
+# Iron corner brackets: an L of strap iron in each corner, lit from the top left, with rivets.
+func _ui_brackets(img: Image) -> void:
+	var w = img.get_width()
+	var h = img.get_height()
+	var n = 13   # arm length
+	var t = 5    # arm width
+	var on = func(x: int, y: int) -> bool:
+		var lx = x if x < w / 2 else w - 1 - x
+		var ly = y if y < h / 2 else h - 1 - y
+		return lx >= 0 and ly >= 0 and lx < n and ly < n and (lx < t or ly < t)
+	for y in h:
+		for x in w:
+			if not on.call(x, y):
+				continue
+			var ch = "i"
+			if not on.call(x, y - 1) or not on.call(x - 1, y) or y == 0 or x == 0:
+				ch = "I"
+			if not on.call(x, y + 1) or not on.call(x + 1, y) or y == h - 1 or x == w - 1:
+				ch = "j"
+			_ui_px(img, x, y, ch)
+	for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		for r in [Vector2i(2, 2), Vector2i(9, 2), Vector2i(2, 9)]:
+			var x = r.x if c.x == 0 else w - 2 - r.x
+			var y = r.y if c.y == 0 else h - 2 - r.y
+			_ui_px(img, x, y, "I")
+			_ui_px(img, x + 1, y, "i")
+			_ui_px(img, x, y + 1, "i")
+			_ui_px(img, x + 1, y + 1, "j")
+
+
+# The build menu's frame: a bevelled wooden border with iron corners round a floor of
+# dark planks. 46x46, cut 15 from each edge; the middle tiles every 16.
+func _ui_panel() -> Image:
+	var img = Image.create(46, 46, false, Image.FORMAT_RGBA8)
+	for y in 46:
+		for x in 46:
+			var r = (y + 1) % 8
+			var ch = "q" if r == 7 else ("p" if (x * 7 + y * 3) % 11 == 0 and r > 0 else "P")
+			_ui_px(img, x, y, ch)
+	_ui_ring(img, 0, "k", "k")
+	_ui_ring(img, 1, "H", "w")
+	_ui_ring(img, 2, "W", "w")
+	_ui_ring(img, 3, "W", "b")
+	_ui_ring(img, 4, "W", "b")
+	_ui_ring(img, 5, "w", "b")
+	_ui_ring(img, 6, "k", "k")
+	_ui_ring(img, 7, "q", "w")
+	_ui_brackets(img)
+	return img
+
+
+# A building card: a raised wooden board with a grain running across it, a sunken middle,
+# and a nail in each top corner. 52x52, cut 10 from each edge; the middle tiles every 32.
+func _ui_card(rim: String, rim_dark: String, face: String, middle: String, nails := true, seed_n := 5) -> Image:
+	var img = Image.create(52, 52, false, Image.FORMAT_RGBA8)
+	var base: Color = UI_C[middle]
+	img.fill(base)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = seed_n
+	for y in 52:   # just a hint of grain: a few faint streaks, wrapping so the tiles meet
+		if rng.randf() > 0.22:
+			continue
+		var x = rng.randi_range(0, 31)
+		var n = rng.randi_range(3, 8)
+		var c = base.darkened(0.07)
+		for i in n:
+			var xx = (x + i) % 32
+			img.set_pixel(xx, y, c)
+			if xx + 32 < 52:
+				img.set_pixel(xx + 32, y, c)
+	_ui_ring(img, 0, "k", "k")
+	_ui_ring(img, 1, rim, rim_dark)
+	_ui_ring(img, 2, face, face)
+	for c in ([Vector2i(4, 4), Vector2i(44, 4), Vector2i(4, 44), Vector2i(44, 44)] if nails else []):
+		_ui_nail(img, c.x, c.y)
+	return img
+
+
+# A round nail head lit from the top left, with its shadow down and to the right.
+const UI_NAIL = [
+	".kk.",
+	"kIjk",
+	"kjjk",
+	".kk.",
+]
+
+
+func _ui_nail(img: Image, x: int, y: int) -> void:
+	for r in UI_NAIL.size():
+		for c in UI_NAIL[r].length():
+			_ui_px(img, x + c, y + r, UI_NAIL[r][c])
+
+
+# The name plate over the menu: a board with iron caps at either end. 24x18, cut 8.
+func _ui_plaque() -> Image:
+	var img = Image.create(24, 18, false, Image.FORMAT_RGBA8)
+	img.fill(UI_C["w"])
+	for x in 24:
+		_ui_px(img, x, 2, "W")
+		_ui_px(img, x, 3, "W")
+		_ui_px(img, x, 14, "b")
+	_ui_ring(img, 0, "k", "k")
+	_ui_ring(img, 1, "H", "b")
+	for y in range(2, 16):
+		for x in [2, 3, 4, 5, 18, 19, 20, 21]:
+			_ui_px(img, x, y, "I" if x in [2, 18] else "i")
+		_ui_px(img, 6, y, "j")
+		_ui_px(img, 22, y, "j")
+	for y in [4, 13]:
+		_ui_px(img, 4, y, "I")
+		_ui_px(img, 4, y + 1, "j")
+		_ui_px(img, 20, y, "I")
+		_ui_px(img, 20, y + 1, "j")
+	return img
+
+
+# A little shield for the defence tab: iron rim, red field, a gold boss.
+func _shield_icon() -> Image:
+	var rows = [
+		".jIIIIIj.",
+		"jIffffFIj",
+		"jIffffFij",
+		"jIffyfFij",
+		"jIffffFij",
+		".jIfffFj.",
+		".jIffFij.",
+		"..jIFij..",
+		"...jij...",
+	]
+	var img = Image.create(9, 9, false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in 9:
+			var ch = rows[y][x]
+			if ch == "f":
+				img.set_pixel(x, y, PAL["f"])
+			elif ch == "F":
+				img.set_pixel(x, y, PAL["F"])
+			else:
+				_ui_px(img, x, y, ch)
+	return img
+
+
+func _ui_parts() -> void:
+	_add("ui_panel", _ui_panel())
+	_add("ui_card", _ui_card("H", "b", "F", "F"))
+	_add("ui_card_hover", _ui_card("y", "Y", "W", "F"))
+	_add("ui_card_down", _ui_card("b", "H", "w", "b"))
+	_add("ui_tab", _ui_card("W", "b", "w", "w", false))
+	_add("ui_tab_on", _ui_card("y", "Y", "W", "F", false))
+	_add("ui_plaque", _ui_plaque())
+	_add("shield_icon", _shield_icon())

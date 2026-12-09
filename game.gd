@@ -156,6 +156,14 @@ const SOW_TIME = 5.0
 const FIELD_TIME = 40.0
 const HARVEST_TIME = 4.0
 const STATUS_SHOWN = ["store full", "no trees", "no room", "no rocks", "needs food", "no water", "no forest", "no ore", "needs tools"]
+# The build menu's tabs: id, name, icon, and the buildings in each.
+const BUILD_TABS = [
+	["all", "All", "", []],
+	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry"]],
+	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "smokehouse"]],
+	["metal", "Mining & Metal", "tools", ["coalmine", "ironmine", "smelter", "toolmaker"]],
+	["def", "Defence", "shield_icon", ["watchtower"]],
+]
 const UI_DARK = Color("2a1d1a")
 const UI_WOOD = Color("5b3a22")
 const UI_WOOD_LIGHT = Color("7a5233")
@@ -306,6 +314,8 @@ var audio_unlocked = not OS.has_feature("web")
 var build_grid: GridContainer
 var build_btn: Button
 var build_buttons = {}
+var build_tab = "all"
+var tab_buttons = {}
 var msg_label: Label
 var style_selected: StyleBoxFlat
 
@@ -418,6 +428,11 @@ func _make_theme() -> Theme:
 		th.set_color(c, "Button", UI_TEXT)
 	th.set_font_size("font_size", "Button", 16)
 	th.set_color("font_color", "Label", UI_TEXT)
+	var tip = _box(Color(UI_DARK, 0.97), UI_WOOD_LIGHT, 2)
+	tip.set_content_margin_all(8)
+	th.set_stylebox("panel", "TooltipPanel", tip)
+	th.set_color("font_color", "TooltipLabel", UI_TEXT)
+	th.set_font_size("font_size", "TooltipLabel", 16)
 	style_selected = _box(UI_WOOD_LIGHT, UI_GOLD, 3)
 	return th
 
@@ -517,11 +532,10 @@ func _build_ui() -> void:
 			_:
 				buttons[d[0]] = btn
 
-	# The build menu: a panel of buildings above the bar.
+	# The build menu: a framed panel of building cards above the bar, under a name plate,
+	# with tabs to show one kind of building at a time.
 	build_panel = PanelContainer.new()
-	var panel_style = _box(Color(UI_DARK, 0.96), UI_WOOD, 3)
-	panel_style.set_content_margin_all(6)
-	build_panel.add_theme_stylebox_override("panel", panel_style)
+	build_panel.add_theme_stylebox_override("panel", _tex_box("ui_panel", 15, 16))
 	build_panel.anchor_right = 1.0
 	build_panel.anchor_top = 1.0
 	build_panel.anchor_bottom = 1.0
@@ -530,10 +544,68 @@ func _build_ui() -> void:
 	build_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # extra height goes up, not over the bar
 	build_panel.visible = false
 	ui.add_child(build_panel)
+	var col = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	build_panel.add_child(col)
+	var head = Control.new()   # room for the name plate, which sits over the top of the frame
+	head.custom_minimum_size = Vector2(0, 8)
+	col.add_child(head)
+	var plate = PanelContainer.new()
+	var plate_box = _tex_box("ui_plaque", 8, 0)
+	plate_box.content_margin_left = 28
+	plate_box.content_margin_right = 28
+	plate_box.content_margin_top = 10
+	plate_box.content_margin_bottom = 6
+	plate.add_theme_stylebox_override("panel", plate_box)
+	plate.anchor_left = 0.5
+	plate.anchor_right = 0.5
+	plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	plate.offset_top = -40
+	var title = _small_label("Construction", 16, UI_GOLD)
+	title.add_theme_font_override("font", font_bold)
+	_shadowed(title)
+	plate.add_child(title)
+	head.add_child(plate)
+	var tabs = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	col.add_child(tabs)
+	for d in BUILD_TABS:
+		var tb = _icon_button("", null)
+		tb.custom_minimum_size = Vector2(0, 40)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var inner = HBoxContainer.new()   # the icon beside the name, centred together
+		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		inner.alignment = BoxContainer.ALIGNMENT_CENTER
+		inner.add_theme_constant_override("separation", 8)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tb.add_child(inner)
+		if d[2] != "":
+			var ic = TextureRect.new()
+			ic.texture = art.scaled(d[2], 2)
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			ic.custom_minimum_size = Vector2(18, 0)
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			inner.add_child(ic)
+			tb.set_meta("icon", ic)
+			tb.set_meta("icon_small", ic.texture)
+			tb.set_meta("icon_big", art.scaled(d[2], 3))
+		var tl = _small_label(d[1], 16, UI_TEXT)
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_shadowed(tl)
+		inner.add_child(tl)
+		tb.set_meta("label", tl)
+		tb.size_flags_stretch_ratio = 0.6 if d[0] == "all" else 1.0
+		tb.tooltip_text = d[1]
+		tb.set_meta("name", d[1])
+		tb.pressed.connect(_choose_tab.bind(d[0]))
+		tabs.add_child(tb)
+		tab_buttons[d[0]] = tb
 	# It scrolls when there are more rows than fit (a phone held sideways).
 	build_scroll = ScrollContainer.new()
 	build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	build_panel.add_child(build_scroll)
+	build_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	build_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER   # drag or wheel; no bar
+	col.add_child(build_scroll)
 	var grid = GridContainer.new()
 	build_grid = grid
 	grid.columns = 4
@@ -543,23 +615,71 @@ func _build_ui() -> void:
 	build_scroll.add_child(grid)
 	var pic_h = 0
 	for t in BUILDING_TYPES:
-		pic_h = mini(maxi(pic_h, art.imgs[t].get_height() * 2), 70)   # the tall mill is shrunk to fit
+		pic_h = mini(maxi(pic_h, art.imgs[t].get_height() * 2), 66)   # the tall mill is shrunk to fit
 	for t in BUILDING_TYPES:
 		var btn = _build_button(t, pic_h)
 		btn.pressed.connect(_choose_building.bind(t))
 		grid.add_child(btn)
 		build_buttons[t] = btn
+	_choose_tab(build_tab)
+
+
+# A 9-slice style from one of the interface textures, drawn at 2x: `cut` art pixels from
+# each edge stay as they are, `pad` keeps the content clear of the border.
+func _tex_box(name: String, cut: int, pad: int) -> StyleBoxTexture:
+	var sb = StyleBoxTexture.new()
+	sb.texture = art.scaled(name, 2)
+	sb.set_texture_margin_all(cut * 2)
+	sb.set_content_margin_all(pad)
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	return sb
+
+
+func _shadowed(l: Control) -> void:
+	l.add_theme_color_override("font_shadow_color", Color(UI_DARK, 0.8))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+
+
+# Shows only the buildings of one kind, and lights that tab.
+func _choose_tab(id: String) -> void:
+	build_tab = id
+	var shown = []
+	for d in BUILD_TABS:
+		if d[0] == id:
+			shown = d[3]
+	for t in build_buttons:
+		build_buttons[t].visible = id == "all" or t in shown
+	for k in tab_buttons:
+		var tb: Button = tab_buttons[k]
+		var on = k == id
+		for st in ["normal", "hover", "pressed"]:
+			tb.add_theme_stylebox_override(st, _tex_box("ui_tab_on" if on or st == "hover" else "ui_tab", 10, 6))
+		tb.get_meta("label").add_theme_color_override("font_color", UI_GOLD if on else UI_TEXT)
+	if build_scroll != null:
+		build_scroll.scroll_vertical = 0
+	_layout.call_deferred()
 
 
 # A build menu button: the building, its name, what goes in and comes out, and its cost.
 func _build_button(t: String, pic_h: int) -> Button:
 	var btn = _icon_button("", null)
-	btn.custom_minimum_size = Vector2(0, 152)
+	btn.custom_minimum_size = Vector2(0, 160)
+	# Its own wooden card styles, which _set_mode puts back after a gold "chosen" spell.
+	var looks = {"normal": _tex_box("ui_card", 10, 0), "hover": _tex_box("ui_card_hover", 10, 0),
+			"pressed": _tex_box("ui_card_down", 10, 0), "chosen": _tex_box("ui_card_hover", 10, 0)}
+	btn.set_meta("looks", looks)
+	for st in ["normal", "hover", "pressed"]:
+		btn.add_theme_stylebox_override(st, looks[st])
+	btn.tooltip_text = "%s\n%s." % [TITLES[t], BLURBS[t].capitalize()]
 	var box = VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.offset_top = 4
-	box.offset_bottom = -4
-	box.add_theme_constant_override("separation", 3)
+	box.offset_top = 8
+	box.offset_bottom = -6
+	box.offset_left = 6
+	box.offset_right = -6
+	box.add_theme_constant_override("separation", 2)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(box)
 	var pic = TextureRect.new()
@@ -571,7 +691,9 @@ func _build_button(t: String, pic_h: int) -> Button:
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.custom_minimum_size = Vector2(0, pic_h)   # same height for all, so the rows line up
 	box.add_child(pic)
-	box.add_child(_small_label(TITLES[t], 16, UI_GOLD))
+	var name_l = _small_label(TITLES[t], 16, UI_GOLD)
+	_shadowed(name_l)
+	box.add_child(name_l)
 	var chain = HBoxContainer.new()
 	chain.alignment = BoxContainer.ALIGNMENT_CENTER
 	chain.add_theme_constant_override("separation", 2)
@@ -582,13 +704,27 @@ func _build_button(t: String, pic_h: int) -> Button:
 	for n in CHAINS[t][1]:
 		chain.add_child(_chain_icon(n))
 	box.add_child(chain)
+	var spacer = Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(spacer)
+	# The cost on a dark strip along the foot of the card.
+	var strip = PanelContainer.new()
+	var strip_box = StyleBoxFlat.new()
+	strip_box.bg_color = Color(0.1, 0.05, 0.02, 0.4)   # see-through, so the nails show
+	strip_box.border_color = Color(0.1, 0.05, 0.02, 0.25)
+	strip_box.border_width_top = 2
+	strip_box.content_margin_top = 4
+	strip_box.content_margin_bottom = 2
+	strip.add_theme_stylebox_override("panel", strip_box)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(strip)
 	var cost = HBoxContainer.new()
 	cost.alignment = BoxContainer.ALIGNMENT_CENTER
 	cost.add_theme_constant_override("separation", 2)
 	for g in COSTS[t]:
 		cost.add_child(_small_label(" %d" % COSTS[t][g], 16, UI_TEXT))
 		cost.add_child(_chain_icon(g))
-	box.add_child(cost)
+	strip.add_child(cost)
 	for row in [box, chain, cost]:
 		for c in row.get_children():
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -867,8 +1003,11 @@ func _set_mode(key: String) -> void:
 		selected[build_buttons[t]] = t == key
 	for btn in selected:
 		for state in ["normal", "hover", "pressed"]:
+			var looks = btn.get_meta("looks", {})
 			if selected[btn]:
-				btn.add_theme_stylebox_override(state, style_selected)
+				btn.add_theme_stylebox_override(state, looks.get("chosen", style_selected))
+			elif looks.has(state):
+				btn.add_theme_stylebox_override(state, looks[state])
 			else:
 				btn.remove_theme_stylebox_override(state)
 	if key in BUILDING_TYPES:
@@ -1346,17 +1485,27 @@ func _layout() -> void:
 	bottom_bar.offset_left = -bar_w / 2.0
 	bottom_bar.offset_right = bar_w / 2.0
 	# Build menu: as many columns as fit (balanced across rows), centred above the bar.
-	var n = BUILDING_TYPES.size()
-	var max_cols = clampi(int((vs.x - 16.0) / 128.0), 4, n)
-	var rows = ceili(float(n) / max_cols)
-	var cols = ceili(float(n) / rows)
+	var n = 0
+	for t in build_buttons:
+		n += 1 if build_buttons[t].visible else 0
+	# As many columns as fit, balanced so every row of the full set is the same length; a tab
+	# keeps those columns (the cards stay one size) and only needs fewer rows.
+	var fit = clampi(int((vs.x - 32.0) / 126.0), 4, BUILDING_TYPES.size())
+	var cols = ceili(float(BUILDING_TYPES.size()) / ceili(float(BUILDING_TYPES.size()) / fit))
+	var rows = maxi(1, ceili(float(n) / cols))
 	build_grid.columns = cols
-	var panel_w = minf(vs.x, cols * 150.0 + 20.0)
+	var panel_w = minf(vs.x, cols * 150.0 + 32.0)
+	for k in tab_buttons:   # tab names only where there is room for them
+		var named = panel_w >= 700.0 or k == "all"
+		var tb = tab_buttons[k]
+		tb.get_meta("label").visible = named
+		if tb.has_meta("icon"):
+			tb.get_meta("icon").texture = tb.get_meta("icon_small" if named else "icon_big")
 	build_panel.anchor_left = 0.5
 	build_panel.anchor_right = 0.5
 	build_panel.offset_left = -panel_w / 2.0
 	build_panel.offset_right = panel_w / 2.0
-	build_panel.offset_top = -BOTTOM_BAR - minf(rows * 156.0 + 14.0, vs.y - top_bar_h - BOTTOM_BAR - 8.0)
+	build_panel.offset_top = -BOTTOM_BAR - minf(rows * 164.0 + 32.0 + 16.0 + 48.0, vs.y - top_bar_h - BOTTOM_BAR - 30.0)
 	_clamp_cam()
 
 
