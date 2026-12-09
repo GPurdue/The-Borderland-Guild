@@ -1831,6 +1831,12 @@ func _mill_base() -> Image:
 	px(img, cx - 1, bottom - 5, "b")
 	px(img, cx - 1, bottom - 4, "b")
 	px(img, cx + 1, bottom - 2, "y")
+	# Shade the frame: lit lintel, the left jamb fading down, the right jamb in shadow.
+	for y in range(bottom - 5, bottom + 1):
+		var t = float(y - (bottom - 5)) / 5.0
+		img.set_pixel(cx - 3, y, PAL["i"].lerp(PAL["I"], 0.25 + 0.5 * t))
+		img.set_pixel(cx + 2, y, PAL["I"].lerp(_shade(PAL["I"]), 0.25 + 0.35 * t))
+	px(img, cx + 2, bottom - 6, "I")
 	var tall = Image.create(MILL_W, MILL_H, false, Image.FORMAT_RGBA8)
 	tall.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(0, MILL_TOP))
 	return tall
