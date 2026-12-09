@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -454,36 +454,7 @@ func build() -> void:
 		".yy.......yy.",
 	])))
 	_add("post", grid(["kkkk", "kffk", "kFFk", "kWwk", "kWwk", "kWwk", "kWwk", "kkkk"]))
-	_add("watchtower", grid([
-		"........kk........",
-		"........kffk......",
-		"........kfffk.....",
-		"........kFFk......",
-		"........kk........",
-		"......kkkkkk......",
-		"....kkRRRRRRkk....",
-		"..kkRRRRRRRRRRkk..",
-		".kqqqqqqqqqqqqqqk.",
-		"..kWkWWWWWWWWkWk..",
-		"..kWkxxxxxxxxkWk..",
-		"..kWkxxxxxxxxkWk..",
-		".kWWWWWWWWWWWWWWk.",
-		".kwwwwwwwwwwwwwwk.",
-		"..kWkk......kkWk..",
-		"..kWk.kk..kk.kWk..",
-		"..kWk...kk...kWk..",
-		"..kWk.kk..kk.kWk..",
-		"..kWkk......kkWk..",
-		"..kWk.kk..kk.kWk..",
-		"..kWk...kk...kWk..",
-		"..kWk.kk..kk.kWk..",
-		".kkSSSSSSSSSSSSkk.",
-		".kSSsSSdSSSsSSdSk.",
-		".kSdSSSSsSSSSSSSk.",
-		".kSSSsSSSSdSSsSSk.",
-		".kSSSSSSSSSSSSSSk.",
-		".kkkkkkkkkkkkkkkk.",
-	]))
+	_add("watchtower", _watchtower())
 	# The "makes" arrow on build buttons.
 	_add("arrow", grid(["....y..", "....yy.", "yyyyyyy", "....yy.", "....y.."]))
 	_add("hq", _hq())
@@ -501,7 +472,7 @@ func build() -> void:
 	_add("toolmaker", _toolmaker())
 	_add("scaffold", _scaffold())
 	# Buildings stand square on the ground with grass at their feet.
-	for n in ["hq", "woodcutter", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker"]:
+	for n in ["hq", "woodcutter", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker", "watchtower"]:
 		_ground_building(imgs[n], n in SOFT_EDGED)
 		tex[n] = ImageTexture.create_from_image(imgs[n])
 	_add("shadow_s", _shadow(14, 5))
@@ -1166,6 +1137,94 @@ func _sawmill(frame: int) -> Image:
 		px(img, x + frame % 2, 25, "i")
 	soft_outline(img)
 	return img
+
+
+const WATCH_FLAG_AT = Vector2(10.0, -1.0)   # foot of the flagpole on the tower's peak, as HQ_FLAG_AT
+
+
+# A timber lookout on a stone footing: a slate roof over an open lookout with a lantern,
+# braced legs with a ladder up the middle, and grass round the stones.
+func _watchtower() -> Image:
+	var img = Image.create(21, 31, false, Image.FORMAT_RGBA8)
+	# Braced legs, splaying out towards the ground, with a ladder between them.
+	for y in range(14, 24):
+		var lx = 5 if y < 19 else 4
+		fill(img, lx, y, lx, y, "W")
+		fill(img, lx + 1, y, lx + 1, y, "w")
+		fill(img, 20 - lx - 1, y, 20 - lx - 1, y, "W")
+		fill(img, 20 - lx, y, 20 - lx, y, "w")
+	for panel in [14, 19]:
+		for t in 5:
+			px(img, 7 + t + (1 if t > 2 else 0), panel + t, "w")
+			px(img, 13 - t - (1 if t > 2 else 0), panel + t, "w")
+	for y in range(14, 24):
+		px(img, 9, y, "W")
+		px(img, 11, y, "w")
+		if y % 2 == 0:
+			px(img, 10, y, "W")
+	# The platform.
+	fill(img, 2, 13, 18, 13, "w")
+	px(img, 2, 13, "W")
+	# The lookout: dark inside, a lantern hung from the roof, a plank rail in front.
+	fill(img, 5, 8, 15, 10, "T")
+	for x in range(5, 16):
+		img.set_pixel(x, 8, _shade(PAL["T"]))
+	px(img, 10, 8, "M")
+	px(img, 10, 9, "o")
+	for x0 in [4, 15]:
+		fill(img, x0, 8, x0, 12, "W")
+		fill(img, x0 + 1, 8, x0 + 1, 12, "w")
+	for x in range(3, 18):
+		px(img, x, 11, "p" if x < 10 else "P")
+		px(img, x, 12, "W" if x % 4 else "w")
+	# A pointed roof of slate, the left face in sun.
+	var tile = PAL["u"].lerp(PAL["s"], 0.45)
+	var lit = tile.lerp(PAL["S"], 0.35)
+	var dark = _shade(tile)
+	var halves = [1, 2, 3, 5, 6, 7, 9]
+	for y in range(1, 8):
+		var half = halves[y - 1]
+		for x in range(10 - half, 11 + half):
+			var c = lit if x < 10 else (tile if x == 10 else tile.lerp(dark, 0.45))
+			if y == 7:
+				c = dark
+			elif y % 2 == 0 and (x + y) % 3 == 0:
+				c = c.lerp(dark, 0.5)
+			img.set_pixel(x, y, c)
+	# The stone footing.
+	var brick = PAL["S"]
+	var mortar = PAL["s"]
+	for x in range(2, 19):
+		img.set_pixel(x, 24, PAL["m"] if x % 4 != 1 else brick)
+		img.set_pixel(x, 25, mortar)
+	for y in range(26, 30):
+		var row = (y - 26) / 3
+		for x in range(3, 18):
+			var c = brick
+			if (y - 26) % 3 == 2:
+				c = mortar
+			elif (x + row * 3) % 5 == 0:
+				c = mortar
+			elif (y - 26) % 3 == 0:
+				c = brick.lerp(PAL["m"], 0.5)
+			if x >= 15:
+				c = c.lerp(_shade(c), 0.3)
+			elif x == 3:
+				c = c.lerp(PAL["m"], 0.3)
+			img.set_pixel(x, y, c)
+	soft_outline(img, [Rect2i(7, 14, 7, 10)])   # see between the legs
+	for t in [[4, true], [12, false], [16, true]]:
+		var x = t[0]
+		px(img, x - 1, 29, "G")
+		px(img, x, 29, "l")
+		px(img, x, 28, "l")
+		px(img, x + 1, 29, "G")
+		if t[1]:
+			px(img, x + 1, 28, "l")
+			px(img, x - 1, 28, "G")
+			px(img, x, 27, "L")
+	return img
+
 
 # The HQ: a quiet grey castle, two corner towers and a gatehouse in front of a taller
 # keep. Weathered stone with no hard outlines; its flag is drawn by the game so it flaps.
