@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower", "bakery", "smelter"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower", "bakery", "smelter", "toolmaker"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -1613,21 +1613,94 @@ func _smelter() -> Image:
 	return img
 
 
-# A toolmaker's workshop: a slate-roofed house with an anvil standing outside.
+# A toolmaker's workshop: a stone smithy under a red tiled roof, its wide doorway lit by
+# the forge inside, tools hung on the wall, and an anvil on a stump out front.
 func _toolmaker() -> Image:
-	var img = _house("A", "D", "H", true, func(_img): pass)
-	# The window on the right gives way to an anvil on a stump, outside the wall.
-	var anvil = Image.create(9, 8, false, Image.FORMAT_RGBA8)
-	fill(anvil, 1, 1, 7, 1, "m")
-	fill(anvil, 1, 2, 7, 2, "M")
-	fill(anvil, 3, 3, 5, 3, "M")
-	fill(anvil, 2, 4, 6, 6, "w")
-	fill(anvil, 2, 4, 2, 6, "W")
-	outline(anvil)
-	fill(img, 15, 13, 19, 17, "W")
-	for x in range(15, 20):
-		px(img, x, 14, "w")
-	blit(img, anvil, 16, 15)
+	var img = Image.create(35, 28, false, Image.FORMAT_RGBA8)
+	# Stone walls, lit on the left.
+	_stones(img, 3, 14, 25, 26, 0.0)
+	for y in range(14, 27):
+		img.set_pixel(3, y, img.get_pixel(3, y).lerp(PAL["S"], 0.4))
+		for x in [24, 25]:
+			img.set_pixel(x, y, img.get_pixel(x, y).lerp(_shade(img.get_pixel(x, y)), 0.35))
+	# The wide doorway: dark inside, the forge glowing at the back.
+	for y in range(17, 27):
+		var c = _shade(PAL["T"]) if y < 20 else PAL["T"].lerp(_shade(PAL["T"]), float(26 - y) / 8.0)
+		for x in range(6, 15):
+			img.set_pixel(x, y, c)
+	_stones(img, 7, 23, 10, 26, 0.3)   # the hearth
+	for q in [[7, 22, "N"], [8, 22, "K"], [9, 22, "o"], [10, 22, "K"], [8, 21, "K"], [9, 21, "K"], [9, 20, "f"]]:
+		px(img, q[0], q[1], q[2])
+	for y in range(17, 23):   # firelight on the inside of the door frame
+		for x in [6, 14]:
+			img.set_pixel(x, y, img.get_pixel(x, y).lerp(PAL["K"], 0.12))
+	fill(img, 5, 16, 15, 16, "W")   # lintel and posts
+	fill(img, 5, 17, 5, 26, "W")
+	fill(img, 15, 17, 15, 26, "w")
+	# Tools hung on a plank board.
+	for x in range(17, 24):
+		fill(img, x, 17, x, 23, "W" if x % 2 else "w")
+	fill(img, 17, 17, 23, 17, "b")
+	fill(img, 17, 18, 19, 18, "M")   # hammer
+	px(img, 17, 18, "m")
+	fill(img, 18, 19, 18, 22, "W")
+	fill(img, 21, 18, 23, 18, "M")   # pick
+	px(img, 21, 19, "M"); px(img, 23, 19, "M")
+	px(img, 21, 18, "m")
+	fill(img, 22, 19, 22, 22, "W")
+	# A red tiled roof in courses, darker under the eave.
+	for y in range(7, 14):
+		var x0 = [6, 5, 5, 4, 3, 2, 2][y - 7]
+		var x1 = 28 - x0
+		for x in range(x0, x1 + 1):
+			var ch = "r"
+			if y == 7:
+				ch = "R"
+			elif y == 13:
+				ch = "q"
+			elif y % 2 == 0:
+				ch = "R" if (x + y) % 4 != 0 else "r"
+			elif (x + y / 2 * 2) % 4 == 0:
+				ch = "q"
+			var c = PAL[ch]
+			if x == x0:
+				c = c.lerp(PAL["R"], 0.4)
+			elif x >= x1 - 1:
+				c = c.lerp(_shade(c), 0.35)
+			img.set_pixel(x, y, c)
+	# Stone chimney over the forge end.
+	_stones(img, 8, 2, 10, 8, 0.0)
+	fill(img, 7, 2, 11, 2, "S")
+	for y in range(3, 9):
+		img.set_pixel(10, y, img.get_pixel(10, y).lerp(_shade(img.get_pixel(10, y)), 0.35))
+	# The anvil on its stump, with a glowing bar on it.
+	fill(img, 28, 24, 32, 26, "W")
+	fill(img, 31, 24, 32, 26, "w")
+	fill(img, 28, 23, 32, 23, "p")
+	fill(img, 29, 22, 31, 22, "M")
+	fill(img, 27, 20, 33, 20, "m")
+	fill(img, 28, 21, 33, 21, "M")
+	px(img, 27, 21, "M")
+	fill(img, 29, 19, 31, 19, "K")
+	px(img, 30, 19, "o")
+	soft_outline(img)
+	# A puff of smoke drifting off the chimney.
+	var out = Image.create(35, 31, false, Image.FORMAT_RGBA8)
+	blit(out, img, 0, 3)
+	img = out
+	for q in [[9, 3, "S"], [10, 3, "m"], [11, 1, "S"], [12, 1, "m"], [13, 1, "S"], [12, 0, "m"], [13, 0, "m"]]:
+		px(img, q[0], q[1], q[2])
+	# Grass at the foot.
+	for t in [[3, true], [17, false], [24, true], [34 - 1, false]]:
+		var x = t[0]
+		px(img, x - 1, 29, "G")
+		px(img, x, 29, "l")
+		px(img, x, 28, "l")
+		if x + 1 < 35:
+			px(img, x + 1, 29, "G")
+		if t[1]:
+			px(img, x + 1, 28, "l")
+			px(img, x - 1, 28, "G")
 	return img
 
 
