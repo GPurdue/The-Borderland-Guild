@@ -360,8 +360,8 @@ var imgs = {}     # name -> Image at 1x
 
 
 func build() -> void:
-	_add("tree_round", grid(TREE_ROUND))
-	_add("tree_pine", grid(TREE_PINE))
+	_add("tree_round", _soften(grid(TREE_ROUND)))
+	_add("tree_pine", _soften(grid(TREE_PINE)))
 	# More trees for variety: tall ones (tree_pine1-4) and round ones (tree_round1-4).
 	_add("tree_pine1", _conifer(11, 23, 5, FOLIAGE.fir, 3))
 	_add("tree_pine2", _conifer(13, 20, 4, FOLIAGE.spruce, 3))
@@ -372,7 +372,7 @@ func build() -> void:
 	_add("tree_round3", _broadleaf(14, 16, [[7, 6, 5.5], [3.8, 8.5, 3.5], [10.2, 8.5, 3.5]], FOLIAGE.beech, false))
 	_add("tree_round4", _broadleaf(15, 16, [[5, 5, 4.0], [10, 6, 4.5], [7.5, 9, 5.0]], FOLIAGE.lime, false))
 	for i in SAPLING.size():
-		_add("sapling%d" % i, grid(SAPLING[i]))
+		_add("sapling%d" % i, _soften(grid(SAPLING[i])))
 	for i in WORKER_WALK.size():
 		_add("carrier%d" % i, _worker(WORKER_HEAD + WORKER_WALK[i]))
 	for i in WORKER_CARRY.size():
@@ -951,6 +951,28 @@ func _soft_log() -> Image:
 # A colour a good step darker and a little cooler: shading in place of a black outline.
 func _shade(c: Color) -> Color:
 	return Color(c.r * 0.62, c.g * 0.6, c.b * 0.68, c.a)
+
+
+# Swaps a hand-drawn sprite's black outline pixels for a darker shade of the colour beside
+# them, so it matches the soft-edged art.
+func _soften(img: Image) -> Image:
+	var w = img.get_width()
+	var h = img.get_height()
+	var swap = {}
+	for y in h:
+		for x in w:
+			if img.get_pixel(x, y) != PAL["k"]:
+				continue
+			for d in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+				var n = Vector2i(x, y) + d
+				if n.x >= 0 and n.y >= 0 and n.x < w and n.y < h:
+					var c = img.get_pixel(n.x, n.y)
+					if c.a > 0.0 and c != PAL["k"]:
+						swap[Vector2i(x, y)] = _shade(c)
+						break
+	for p in swap:
+		img.set_pixel(p.x, p.y, swap[p])
+	return img
 
 
 # Like outline(), but each edge pixel is a darker shade of the colour beside it.
@@ -1911,7 +1933,7 @@ func _rock(w: int, h: int, seed_n: int, style := "plain") -> Image:
 		for t in 3:
 			if img.get_pixel(x + t, h / 2 + t - 1).a > 0.0:
 				px(img, x + t, h / 2 + t - 1, "d")
-	outline(img)
+	soft_outline(img)
 	# Grass over the foot of the stone, so it sits in the ground rather than on it.
 	var foot = []
 	for x in range(0, w + 2):
@@ -1973,7 +1995,7 @@ func _ore_rock(w: int, h: int, seed_n: int, kind: String, style: String) -> Imag
 		var y = rng.randi_range(base - h + 2, base - 2)
 		if img.get_pixel(x, y).a > 0.0 and img.get_pixel(x, y - 1).a > 0.0:
 			px(img, x, y, lit if i == 0 else main)
-	outline(img)
+	soft_outline(img)
 	# It juts out of the ground: no outline along the foot, which fades into the ground's
 	# browns, with a little rubble against it at either end.
 	for x in img.get_width():
@@ -2049,7 +2071,7 @@ func _conifer(w: int, h: int, tiers: int, pal: Array, trunk_h: int, outlined := 
 				var c = 0 if (t > 0.86 or s > 0.45) else (1 if s > -0.15 else (2 if s > -0.6 else 3))
 				img.set_pixel(x, y, pal[c])
 	if outlined:
-		outline(img)
+		soft_outline(img)
 	return img
 
 
@@ -2069,7 +2091,7 @@ func _column(w: int, h: int, pal: Array, trunk_h: int) -> Image:
 			var s = dx / maxf(half, 1.0) * 0.9 + (rel - 0.5) * 0.5 + (_hash(x * 7, y * 3) % 7 - 3) * 0.07
 			var c = 0 if s > 0.45 else (1 if s > -0.1 else (2 if s > -0.55 else 3))
 			img.set_pixel(x, y, pal[c])
-	outline(img)
+	soft_outline(img)
 	return img
 
 
@@ -2105,7 +2127,7 @@ func _broadleaf(w: int, h: int, blobs: Array, pal: Array, birch: bool) -> Image:
 			if Vector2(lx, ly).length() > bl[2] - 1.3 and lx + ly > 0.5:
 				c = maxi(c - 1, 0)
 			img.set_pixel(x, y, pal[c])
-	outline(img)
+	soft_outline(img)
 	return img
 
 
