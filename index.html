@@ -49,7 +49,7 @@ h1 img{display:block;width:100%;height:auto;image-rendering:pixelated;
   // from those files, decoded (and for the engine, unzipped) in the browser.
   const FILES = {
     'index.wasm': { src: 'index.wasm.gz.txt', size: 10663500, type: 'application/wasm', main: true },
-    'index.pck': { src: 'index.pck.txt', size: 662168, hash: '72e3f3b95a', type: 'application/octet-stream' }
+    'index.pck': { src: 'index.pck.txt', size: 669208, hash: '98c1c635a7', type: 'application/octet-stream' }
   };
   const fill = document.getElementById('fill');
   const note = document.getElementById('note');
@@ -112,7 +112,7 @@ h1 img{display:block;width:100%;height:auto;image-rendering:pixelated;
     const config = {
       args: [], canvasResizePolicy: 2, ensureCrossOriginIsolationHeaders: false,
       executable: 'index', experimentalVK: false,
-      fileSizes: { 'index.pck': 496624, 'index.wasm': 35376909 },
+      fileSizes: { 'index.pck': 501904, 'index.wasm': 35376909 },
       focusCanvas: true, gdextensionLibs: []
     };
     const missing = Engine.getMissingFeatures({ threads: false });
