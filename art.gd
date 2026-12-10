@@ -487,10 +487,22 @@ func build() -> void:
 	_add("smelter", _smelter())
 	_add("toolmaker", _toolmaker())
 	_add("scaffold", _scaffold())
+	_add("storehouse", _storehouse())
 	# Buildings stand square on the ground with grass at their feet.
 	for n in ["hq", "woodcutter", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker", "watchtower"]:
 		_ground_building(imgs[n], n in SOFT_EDGED)
 		tex[n] = ImageTexture.create_from_image(imgs[n])
+		tex[n] = ImageTexture.create_from_image(imgs[n])
+	# The grass tufts at every building's foot in the meadow's own greens, not the brighter leaf
+	# greens, so they blend into the ground around them.
+	for n in ["hq", "woodcutter", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker", "watchtower", "coalmine", "ironmine", "scaffold", "storehouse"]:
+		if imgs.has(n):
+			_meadow_tufts(imgs[n])
+			tex[n] = ImageTexture.create_from_image(imgs[n])
+	for n in imgs.keys():   # and round the boulders and ore rocks
+		if n.begins_with("rock_") or n.begins_with("ore_"):
+			_meadow_tufts(imgs[n])
+			tex[n] = ImageTexture.create_from_image(imgs[n])
 	_add("shadow_s", _shadow(14, 5))
 	_add("shadow_xs", _shadow(9, 3))
 	_add("shadow_l", _shadow(24, 7))
@@ -1857,6 +1869,99 @@ func _toolmaker() -> Image:
 		if t[1]:
 			px(img, x + 1, 28, "l")
 			px(img, x - 1, 28, "G")
+	return img
+
+
+# A small wooden crate, lit on the left, with a cross brace.
+func _crate(img: Image, x: int, y: int) -> void:
+	fill(img, x, y, x + 4, y + 4, "w")          # the frame
+	fill(img, x + 1, y + 1, x + 3, y + 1, "p")  # slats, the top one catching the light
+	fill(img, x + 1, y + 3, x + 3, y + 3, "P")
+	fill(img, x, y, x + 4, y, "W")
+
+
+# The storehouse: a big timber barn on a stone footing with a red tiled gable, its wide doors
+# open on crates and sacks, a hoist over the loft door lifting a crate, and more goods
+# stacked outside.
+func _storehouse() -> Image:
+	var img = Image.create(36, 31, false, Image.FORMAT_RGBA8)
+	var apex = 14
+	# Board walls, the right-hand end in shade.
+	for y in range(15, 28):
+		for x in range(3, 27):
+			var ch = "W" if (x / 2) % 2 == 0 else "w"
+			if x == 3:
+				ch = "p"
+			img.set_pixel(x, y, PAL[ch] if x < 23 else _shade(PAL[ch]).lerp(PAL[ch], 0.4))
+	for x in range(3, 27):   # stone footing
+		px(img, x, 27, ["s", "S", "s", "d"][x % 4])
+	# Gable boards, up to the roof.
+	for y in range(5, 15):
+		var half = (y - 4)
+		for x in range(apex - half, apex + half + 2):
+			if x >= 3 and x <= 26:
+				img.set_pixel(x, y, PAL["W"] if (x / 2) % 2 == 0 else PAL["w"])
+	# The loft door, open and dark, with a beam and rope over it lifting a crate.
+	fill(img, apex - 2, 9, apex + 3, 13, "x")
+	fill(img, apex - 3, 8, apex + 4, 8, "b")
+	fill(img, apex - 3, 14, apex + 4, 14, "b")
+	fill(img, apex, 6, apex + 1, 7, "N")   # the hoist beam's end
+	px(img, apex + 1, 8, "i")
+	for y in range(9, 12):
+		px(img, apex + 1, y, "I")   # rope
+	_crate(img, apex - 1, 12)
+	# Red tiled roof: two thick slopes meeting at the ridge, overhanging the walls.
+	for i in 13:
+		var y = 3 + i
+		for t in 3:
+			var xl = apex - i - t + 1
+			var xr = apex + 1 + i + t
+			var light = ["R", "r", "q"][t]
+			if xl >= 0:
+				px(img, xl, y, light if (i + t) % 3 else "q")
+			if xr < 30:
+				px(img, xr, y, ["r", "q", "q"][t] if (i + t) % 3 else "q")
+	px(img, apex, 2, "R"); px(img, apex + 1, 2, "r")
+	# The big double doors, swung open on a dark store of goods.
+	for y in range(18, 27):
+		for x in range(8, 20):
+			img.set_pixel(x, y, _shade(PAL["T"]) if y > 19 else _shade(_shade(PAL["T"])))
+	fill(img, 7, 17, 20, 17, "b")   # lintel
+	for x in [6, 7]:
+		fill(img, x, 18, x, 26, "p" if x == 6 else "P")   # left door, catching the light
+	for x in [20, 21]:
+		fill(img, x, 18, x, 26, "w" if x == 20 else "b")
+	_crate(img, 9, 22)
+	for sx in [14, 17]:   # two sacks, tied at the neck
+		fill(img, sx, 23, sx + 2, 26, "i")
+		fill(img, sx + 2, 24, sx + 2, 26, "I")
+		px(img, sx + 1, 22, "i")
+		px(img, sx + 1, 21, "I")
+	# Goods stacked outside: crates and a barrel.
+	_crate(img, 27, 22)
+	_crate(img, 30, 22)
+	_crate(img, 27, 17)
+	fill(img, 33, 16, 34, 21, "W")   # a barrel with two iron hoops, on the crates
+	fill(img, 32, 17, 32, 20, "W")
+	fill(img, 35, 17, 35, 20, "w")
+	fill(img, 32, 17, 35, 17, "M")
+	fill(img, 32, 20, 35, 20, "M")
+	px(img, 33, 16, "p")
+	soft_outline(img)
+	# Grass along the foot, tufts of different heights so it sits in the meadow.
+	for x in range(1, 36):   # a ragged fringe of grass along the bottom row
+		var h = _hash(x * 5 + 2, 41) % 7
+		if h < 5:
+			px(img, x, 28, ["G", "l", "G", "g", "l"][h])
+	for t in [[2, 2], [5, 1], [8, 1], [11, 2], [20, 1], [23, 2], [26, 1], [29, 2], [33, 2]]:
+		var x = t[0]
+		px(img, x, 27, "l")
+		px(img, x - 1, 28, "G")
+		px(img, x + 1, 28, "l")
+		if t[1] == 2:   # a taller tuft: two blades leaning apart
+			px(img, x - 1, 26, "l")
+			px(img, x + 1, 27, "G")
+			px(img, x + 1, 26, "L")
 	return img
 
 
@@ -3393,3 +3498,13 @@ func _ui_parts() -> void:
 	_add("ui_btn_hover", _ui_card("H", "b", "W", "F", false))
 
 
+# Recolours the leaf greens in a sprite's bottom rows to the map's grass greens.
+func _meadow_tufts(img: Image) -> void:
+	var swap = {PAL["g"]: GRASS_DEEP, PAL["G"]: GRASS_DARK, PAL["l"]: GRASS_LIGHT, PAL["L"]: GRASS_LIGHT,
+		_shade(PAL["G"]): _shade(GRASS_DARK), _shade(PAL["l"]): _shade(GRASS_LIGHT), _shade(PAL["g"]): _shade(GRASS_DEEP)}
+	var h = img.get_height()
+	for y in range(maxi(h - 5, 0), h):
+		for x in img.get_width():
+			var c = img.get_pixel(x, y)
+			if swap.has(c):
+				img.set_pixel(x, y, swap[c])

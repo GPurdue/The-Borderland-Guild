@@ -83,6 +83,9 @@ func tap_button(key: String) -> void:
 		if not game.build_panel.visible:
 			await tap_at(game.build_btn.get_global_rect().get_center())
 		btn = game.build_buttons[key]
+		game.build_scroll.ensure_control_visible(btn)   # scrolled into view, as a player would
+		await process_frame
+		await process_frame
 	else:
 		btn = game.buttons[key]
 	await tap_at(btn.get_global_rect().get_center())

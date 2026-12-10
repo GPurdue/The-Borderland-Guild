@@ -17,7 +17,7 @@ quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for 
 6. You start with the land within 8 tiles of the HQ; beyond it the map is dark. Build a **Watchtower**
    inside your land and the land within 6 tiles of it becomes yours. You can only build, and your
    workers only gather, on your own land. Removing a watchtower gives its land back.
-   Large buildings (sawmill, farm, mill, bakery, smokehouse, smelter, toolmaker) also need the
+   Large buildings (sawmill, farm, mill, bakery, smokehouse, smelter, toolmaker, storehouse) also need the
    tiles either side and the one behind clear; if anything is in the way those tiles flash red.
 7. Tap a building to see the area it works. **Remove** takes away buildings, flags and roads (tap twice).
 8. **Speed** cycles x1 / x3 / x6 / x0.5. Drag to look around; pinch, scroll or use the + / - buttons to zoom.
@@ -28,7 +28,7 @@ quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for 
    The star button opens a demo town with every building up and working (tap it twice). Nothing
    there is saved; tap the star again to go back to your own game.
 11. The board at the top left shows your current goal. Reach it and its reward is added to the HQ;
-   17 goals take you through every production chain.
+   18 goals take you through every production chain.
 
 ## Production chains
 - Wood: woodcutter → sawmill (planks), forester replants
@@ -36,14 +36,16 @@ quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for 
 - Food: fisher (near ponds) and hunter (in forests) → smokehouse (rations)
 - Stone: quarry, fed with bread or rations
 - Land: watchtower (planks and stone) claims the land around it
+- Storage: storehouse (planks and stone) keeps spare goods out where they are made and needed
 - Metal: coal mine and iron mine on the rocky wastes (fed with bread or rations) → smelter (iron) → toolmaker (tools, with a plank)
 
 Goods go straight to the building that needs them: one that has none comes first, otherwise
 the shortest walk by road, though a building with fewer in hand can win from a little further
-away. Workshops hold up to 4 of each input. Goods nobody needs go to the HQ.
+away. Workshops hold up to 4 of each input. Goods nobody needs go to the nearest store by road
+(the HQ or a storehouse), and a building that asks for a good gets it from the nearest store
+that has one. The bar at the top shows the total in all stores.
 
 ## Future updates
-- Storehouses: spare goods go to the nearest storehouse instead of all the way back to the HQ.
 - Distribution settings: choose where each good goes first, e.g. coal to the smelter.
 
 ### End game

@@ -43,7 +43,7 @@ const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fis
 # In the order they are needed: wood first, then the food chain, then the quarry (its workers
 # eat bread), then the metal chain that makes the tools every new worker needs.
 const BUILDING_TYPES = ["woodcutter", "sawmill", "forester", "farm", "well", "mill", "bakery", "fisher", "hunter",
-		"smokehouse", "quarry", "watchtower", "coalmine", "ironmine", "smelter", "toolmaker"]
+		"smokehouse", "quarry", "watchtower", "storehouse", "coalmine", "ironmine", "smelter", "toolmaker"]
 # What each building takes in and gives out, shown as icons on its build button.
 const CHAINS = {
 	"woodcutter": [["tree_round"], ["log"]], "sawmill": [["log"], ["plank"]],
@@ -57,6 +57,7 @@ const CHAINS = {
 	"smelter": [["coal", "ironore"], ["iron"]],
 	"toolmaker": [["iron", "plank"], ["tools"]],
 	"watchtower": [[], ["post"]],
+	"storehouse": [["plank", "bread"], ["plank", "bread"]],
 }
 const COSTS = {
 	"woodcutter": {"plank": 2},
@@ -75,13 +76,14 @@ const COSTS = {
 	"smelter": {"plank": 2, "stone": 3},
 	"toolmaker": {"plank": 2, "stone": 2},
 	"watchtower": {"plank": 3, "stone": 2},
+	"storehouse": {"plank": 3, "stone": 2},
 }
 const TITLES = {
 	"woodcutter": "Woodcutter", "forester": "Forester", "sawmill": "Sawmill", "quarry": "Quarry",
 	"well": "Well", "farm": "Farm", "mill": "Mill", "bakery": "Bakery",
 	"fisher": "Fisher", "hunter": "Hunter", "smokehouse": "Smokehouse",
 	"coalmine": "Coal mine", "ironmine": "Iron mine", "smelter": "Smelter", "toolmaker": "Toolmaker",
-	"watchtower": "Watchtower",
+	"watchtower": "Watchtower", "storehouse": "Storehouse",
 }
 # Buildings that work the land around them: how far they reach (in tiles) and what they do there.
 const AREAS = {
@@ -103,6 +105,7 @@ const BLURBS = {
 	"coalmine": "on rock by coal, eats bread", "ironmine": "on rock by iron, eats bread",
 	"smelter": "coal and iron ore into iron", "toolmaker": "iron and a plank into tools",
 	"watchtower": "claims the land around it",
+	"storehouse": "keeps spare goods near where they are made and needed",
 }
 # Workshops: goods used for each one made, and seconds to make it.
 const RECIPES = {
@@ -118,7 +121,7 @@ const RECIPES = {
 const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"]}
 # Large buildings also take the tiles either side and the one behind (their yard), so
 # nothing else can be built, planted or routed there.
-const LARGE = ["hq", "sawmill", "farm", "mill", "bakery", "smokehouse", "smelter", "toolmaker"]
+const LARGE = ["hq", "sawmill", "farm", "mill", "bakery", "smokehouse", "smelter", "toolmaker", "storehouse"]
 const YARD = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]
 const NO_ROOM = "Not enough room for a large building"
 const MINE_RADIUS = 2
@@ -132,7 +135,7 @@ const MINE_STOCK = 8       # a mine rests while the HQ holds this many of what i
 # workers who make tools (miners, smelter and toolmaker) bring their own, so making more
 # tools can never be held up for want of one.
 const START_TOOLS = 10
-const OWN_TOOLS = ["coalmine", "ironmine", "smelter", "toolmaker", "watchtower"]
+const OWN_TOOLS = ["coalmine", "ironmine", "smelter", "toolmaker", "watchtower", "storehouse"]
 # Your land: tiles within this many of the HQ or a finished watchtower. Only there can you
 # build and work; past it the map is dark, fading out over FOG_FADE tiles in a dither.
 const LAND_HQ = 8.0
@@ -159,7 +162,7 @@ const STATUS_SHOWN = ["store full", "no trees", "no room", "no rocks", "needs fo
 # The build menu's tabs: id, name, icon, and the buildings in each.
 const BUILD_TABS = [
 	["all", "All", "", []],
-	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry"]],
+	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry", "storehouse"]],
 	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "smokehouse"]],
 	["metal", "Mining & Metal", "tools", ["coalmine", "ironmine", "smelter", "toolmaker"]],
 	["def", "Defence", "shield_icon", ["watchtower"]],
@@ -277,6 +280,7 @@ const GOALS = [
 	["make", "stone", 10, "Cut 10 stone", {"plank": 6, "tools": 2}, "Keep bread coming to the quarry"],
 	["build", "watchtower", 1, "Build a watchtower", {"plank": 4}, "Build it near your border: your\nland grows around it"],
 	["wastes", "ore_coal", 1, "Reach the rocky wastes", {"stone": 4, "bread": 4}, "Keep building watchtowers out\ntowards the dry, rocky corner"],
+	["build", "storehouse", 1, "Build a storehouse", {"plank": 6}, "Out near the far buildings:\ngoods walk less far"],
 	["make", "coal", 10, "Mine 10 coal", {"bread": 6}, "A coal mine beside dark-veined\nboulders in the rocky wastes"],
 	["make", "iron", 5, "Smelt 5 iron", {"plank": 8}, "An iron mine by rust-veined\nboulders, then a smelter"],
 	["make", "tools", 5, "Make 5 tools", {"stone": 8}, "A toolmaker turns iron and\nplanks into tools"],
@@ -298,6 +302,7 @@ const KING_GOALS = [
 	"Keep bread flowing to the quarry, my lord, and the stone will come.",
 	"Our land is small. A watchtower near the border will push it outwards.",
 	"There is coal and iron in the rocky wastes. Build towers out towards the dry corner.",
+	"The castle is a long walk from out here. A storehouse keeps goods close to where they are made and needed.",
 	"Dig for coal, my lord! A coal mine beside the dark-veined boulders.",
 	"Iron next: an iron mine by the rusty boulders, then a smelter to work the ore.",
 	"New workers need tools. A toolmaker turns iron and planks into tools.",
@@ -966,7 +971,7 @@ func _update_info() -> void:
 	var bad = false
 	if not b.built:
 		state = "Being built" if b.constructing else "Waiting for materials"
-	elif b.hq:
+	elif _is_store(b):
 		var n = 0
 		for g in b.stock:
 			n += b.stock[g]
@@ -1004,7 +1009,12 @@ func _update_info() -> void:
 			_info_good(g, "%d/%d" % [b.stock.get(g, 0), INPUT_KEEP])
 		_info_arrow()
 		_info_good(r.out, "")
-	elif not b.hq:
+	elif _is_store(b):   # the goods it holds most of
+		var held = b.stock.keys().filter(func(g): return b.stock[g] > 0)
+		held.sort_custom(func(x, y): return b.stock[x] > b.stock[y])
+		for g in held.slice(0, 5):
+			_info_good(g, str(b.stock[g]))
+	else:
 		for g in CHAINS[b.type][0]:
 			_info_good(g, "")
 		if not CHAINS[b.type][0].is_empty():
@@ -1871,7 +1881,7 @@ func _lose_good(g: Dictionary) -> void:
 	if not buildings.has(g.dest):
 		return
 	var b = buildings[g.dest]
-	if b.hq:
+	if b.hq or g.get("store", false):
 		return
 	b.incoming[g.type] = b.incoming.get(g.type, 0) - 1
 	if not b.built:
@@ -1879,14 +1889,18 @@ func _lose_good(g: Dictionary) -> void:
 
 
 func _remove_building(b: Dictionary, refund: bool) -> void:
-	# Goods on their way here go to the HQ instead.
+	buildings.erase(b.id)
+	var home = _nearest_store(b.flag)   # where its goods go now
+	# Goods on their way here go into store instead.
 	for fp in flags:
 		for g in flags[fp].goods:
 			if g.dest == b.id:
-				g.dest = hq_id
+				g.dest = home.id
+				g.store = true
 	for r in roads:
 		if r.hand != null and r.hand.dest == b.id:
-			r.hand.dest = hq_id
+			r.hand.dest = home.id
+			r.hand.store = true
 	for f in fields.keys():
 		if fields[f].farm == b.id:
 			fields.erase(f)
@@ -1895,16 +1909,15 @@ func _remove_building(b: Dictionary, refund: bool) -> void:
 	for t in b.get("yard", []):
 		if occ.get(t) == "yard":
 			occ.erase(t)
-	buildings.erase(b.id)
 	if b.type == "watchtower" and b.built:
 		_update_territory()
-	if refund:   # delivered building materials and stock are carried back to the HQ
+	if refund:   # delivered building materials and stock are carried back into store
 		for src in [b.have, b.stock]:
 			for t in src:
 				for i in src[t]:
-					_spawn_good(t, hq_id, b.flag)
+					_spawn_good(t, home.id, b.flag, false, true)
 		if b.get("has_tool", false):   # the worker takes their tool back too
-			_spawn_good("tools", hq_id, b.flag)
+			_spawn_good("tools", home.id, b.flag, false, true)
 
 
 func _remove_road(r: Dictionary) -> void:
@@ -2511,9 +2524,9 @@ func _process(delta: float) -> void:
 
 func _update_hud() -> void:
 	zoom_box.visible = not build_panel.visible   # out of the way of the build menu
-	var hq = buildings[hq_id]
+	var total = _store_totals()
 	for g in GOODS:
-		stock_labels[g].text = str(hq.stock.get(g, 0))
+		stock_labels[g].text = str(total.get(g, 0))
 	msg_label.text = msg if msg_time > 0.0 else ""
 	_update_goal()
 
@@ -2563,7 +2576,7 @@ func _update_buildings(dt: float) -> void:
 				b.worker = true
 				b.has_tool = true
 			else:
-				if b.status != "needs tools" and buildings[hq_id].stock.get("tools", 0) == 0:
+				if b.status != "needs tools" and _store_total("tools") == 0:
 					_toast("No tools left for a worker: build a toolmaker")
 				b.status = "needs tools"
 				_request(b, "tools", 1)
@@ -2583,6 +2596,8 @@ func _update_buildings(dt: float) -> void:
 				_tick_farm(b, dt)
 			"watchtower":
 				b.status = "guarding"
+			"storehouse":
+				b.status = "storing"
 			"fisher":
 				var wet = false
 				for w in water:
@@ -2737,7 +2752,7 @@ func _tick_quarry(b: Dictionary, dt: float) -> void:
 		return
 	# Plenty in store: leave the bread for the miners, unless the goal asks for stone.
 	var stone_goal = demo or (goal_idx < GOALS.size() and GOALS[goal_idx][1] == "stone")
-	if buildings[hq_id].stock.get("stone", 0) >= STONE_STOCK and not stone_goal:
+	if _store_total("stone") >= STONE_STOCK and not stone_goal:
 		b.status = "store full"
 		return
 	if not _fed(b, STONE_PER_BREAD):
@@ -2783,7 +2798,7 @@ func _tick_mine(b: Dictionary, dt: float) -> void:
 	if seam == null:
 		b.status = "no ore"
 		return
-	if buildings[hq_id].stock.get(MINES[b.type][1], 0) >= MINE_STOCK:
+	if _store_total(MINES[b.type][1]) >= MINE_STOCK:
 		b.status = "resting"   # plenty in store: leave the food for the other mine
 		return
 	if not _fed(b, ORE_PER_MEAL):
@@ -2849,31 +2864,84 @@ func _assign(b: Dictionary, t: String) -> void:
 
 
 func _dispatch_from_hq() -> void:
-	var hq = buildings[hq_id]
-	var f = flags[hq.flag]
-	var held = {}   # goods kept back for earlier buildings whose road is busy
+	var stores = _stores()
+	var held = {}   # store id -> goods kept back for earlier buildings whose road is busy
+	for s in stores:
+		held[s.id] = {}
 	for id in buildings:
 		var b = buildings[id]
-		if b.hq:
+		if _is_store(b) or b.req.values().all(func(n): return n <= 0):
 			continue
-		if b.req.values().all(func(n): return n <= 0) or not _reachable(hq.flag, b.flag):
-			continue
-		# The HQ keeps goods in until there is room on the road they leave by, so one busy
+		# The stores it can reach, nearest by road first.
+		var near = []
+		if stores.size() == 1:
+			if _reachable(stores[0].flag, b.flag):
+				near = stores
+		else:
+			var dist = _road_dists(b.flag)
+			near = stores.filter(func(s): return dist.has(s.flag))
+			near.sort_custom(func(x, y): return dist[x.flag] < dist[y.flag])
+		# A store keeps goods in until there is room on the road they leave by, so one busy
 		# road never holds up the others; scarce goods still go out in the order asked.
-		var r = _first_road(hq.flag, b.flag)
 		for t in b.req.keys():
-			while b.req[t] > 0 and hq.stock.get(t, 0) > held.get(t, 0) \
-					and f.goods.filter(func(g): return g.road == r and g.has("hq")).size() < HQ_QUEUE:
-				hq.stock[t] -= 1
-				_assign(b, t)
-				_spawn_good(t, b.id, hq.flag, true)
+			for s in near:
+				var f = flags[s.flag]
+				var r = _first_road(s.flag, b.flag)
+				while b.req[t] > 0 and s.stock.get(t, 0) > held[s.id].get(t, 0) \
+						and f.goods.filter(func(g): return g.road == r and g.has("hq")).size() < HQ_QUEUE:
+					s.stock[t] -= 1
+					_assign(b, t)
+					_spawn_good(t, b.id, s.flag, true)
 			if b.req[t] > 0:
-				held[t] = held.get(t, 0) + b.req[t]
+				for s in near:
+					if s.stock.get(t, 0) > held[s.id].get(t, 0):
+						held[s.id][t] = held[s.id].get(t, 0) + b.req[t]
+						break
+
+
+# The HQ and every finished storehouse: where spare goods are kept and sent out from.
+func _stores() -> Array:
+	var out = [buildings[hq_id]]
+	for id in buildings:
+		var b = buildings[id]
+		if b.type == "storehouse" and b.built:
+			out.append(b)
+	return out
+
+
+func _is_store(b: Dictionary) -> bool:
+	return b.hq or (b.type == "storehouse" and b.built)
+
+
+func _store_totals() -> Dictionary:
+	var total = {}
+	for s in _stores():
+		for t in s.stock:
+			total[t] = total.get(t, 0) + s.stock[t]
+	return total
+
+
+func _store_total(t: String) -> int:
+	var n = 0
+	for s in _stores():
+		n += s.stock.get(t, 0)
+	return n
+
+
+# The store nearest by road to a flag, or the HQ if none can be reached.
+func _nearest_store(from_flag: Vector2i) -> Dictionary:
+	var dist = _road_dists(from_flag)
+	var best = buildings[hq_id]
+	for s in _stores():
+		if dist.has(s.flag) and (not dist.has(best.flag) or dist[s.flag] < dist[best.flag]):
+			best = s
+	return best
 
 
 # Where a good should go: first to a building that asked for it and has none at all, the
 # nearest by road (so a far-off building is never starved); failing that, the shortest walk
-# by road, going up to STOCK_DETOUR tiles further for each one fewer it has; otherwise the HQ.
+# by road, going up to STOCK_DETOUR tiles further for each one fewer it has; otherwise the
+# nearest store (the HQ or a storehouse).
 func _pick_consumer(type: String, from_flag: Vector2i) -> Variant:
 	var dist = _road_dists(from_flag)
 	var best = null
@@ -2889,10 +2957,10 @@ func _pick_consumer(type: String, from_flag: Vector2i) -> Variant:
 			best_d = d
 	if best != null:
 		return best
-	var hq = buildings[hq_id]
-	if dist.has(hq.flag):
-		return hq
-	return null
+	for s in _stores():
+		if dist.has(s.flag) and (best == null or dist[s.flag] < dist[best.flag]):
+			best = s
+	return best
 
 
 func _flush_outputs() -> void:
@@ -2905,15 +2973,17 @@ func _flush_outputs() -> void:
 			if dest == null:
 				break
 			b.out.pop_front()
-			if not dest.hq:
+			if not _is_store(dest):
 				_assign(dest, t)
-			_spawn_good(t, dest.id, b.flag)
+			_spawn_good(t, dest.id, b.flag, false, _is_store(dest))
 
 
-func _spawn_good(type: String, dest_id: int, fpos: Vector2i, from_hq := false) -> void:
+func _spawn_good(type: String, dest_id: int, fpos: Vector2i, from_hq := false, to_store := false) -> void:
 	var g = {"type": type, "dest": dest_id, "road": -1}
 	if from_hq:
-		g.hq = true   # waiting at the HQ flag; counted against HQ_QUEUE until picked up
+		g.hq = true   # waiting at a store's flag; counted against HQ_QUEUE until picked up
+	if to_store:
+		g.store = true   # spare, going into store rather than to a building that asked
 	_arrive(g, fpos)
 
 
@@ -2928,7 +2998,7 @@ func _arrive(g: Dictionary, fpos: Vector2i) -> void:
 
 func _deliver(g: Dictionary, b: Dictionary) -> void:
 	var t = g.type
-	if b.hq:
+	if b.hq or g.get("store", false):
 		b.stock[t] = b.stock.get(t, 0) + 1
 		return
 	b.incoming[t] = b.incoming.get(t, 0) - 1
