@@ -38,18 +38,19 @@ const SPEEDS = [[0.75, "x1", "speed1"], [3.0, "x3", "speed2"], [6.0, "x6", "spee
 const ZOOM_STEP = 1.1     # each scroll notch or zoom button press
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
-const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations",
+const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "pig", "meat", "rations",
 		"coal", "ironore", "iron", "tools"]
 # In the order they are needed: wood first, then the food chain, then the quarry (its workers
 # eat bread), then the metal chain that makes the tools every new worker needs.
 const BUILDING_TYPES = ["woodcutter", "sawmill", "forester", "farm", "well", "mill", "bakery", "fisher", "hunter",
-		"smokehouse", "quarry", "watchtower", "storehouse", "coalmine", "ironmine", "smelter", "toolmaker"]
+		"pigfarm", "butcher", "smokehouse", "quarry", "watchtower", "storehouse", "coalmine", "ironmine", "smelter", "toolmaker", "marketplace"]
 # What each building takes in and gives out, shown as icons on its build button.
 const CHAINS = {
 	"woodcutter": [["tree_round"], ["log"]], "sawmill": [["log"], ["plank"]],
 	"forester": [[], ["sapling2"]], "farm": [[], ["wheat"]], "well": [[], ["water"]],
 	"mill": [["wheat"], ["flour"]], "bakery": [["flour", "water"], ["bread"]],
 	"fisher": [["pond"], ["fish"]], "hunter": [["tree_pine"], ["meat"]],
+	"pigfarm": [["wheat", "water"], ["pig"]], "butcher": [["pig"], ["meat", "meat"]],
 	"smokehouse": [["fish", "meat", "log"], ["rations"]],
 	"quarry": [["rock_small", "bread", "rations"], ["stone"]],
 	"coalmine": [["ore_coal", "bread", "rations"], ["coal"]],
@@ -58,6 +59,7 @@ const CHAINS = {
 	"toolmaker": [["iron", "plank"], ["tools"]],
 	"watchtower": [[], ["post"]],
 	"storehouse": [["plank", "bread"], ["plank", "bread"]],
+	"marketplace": [["plank", "stone"], ["iron", "tools"]],
 }
 const COSTS = {
 	"woodcutter": {"plank": 2},
@@ -70,6 +72,8 @@ const COSTS = {
 	"bakery": {"plank": 2, "stone": 2},
 	"fisher": {"plank": 2},
 	"hunter": {"plank": 2},
+	"pigfarm": {"plank": 3, "stone": 1},
+	"butcher": {"plank": 2, "stone": 1},
 	"smokehouse": {"plank": 2, "stone": 1},
 	"coalmine": {"plank": 3},
 	"ironmine": {"plank": 3},
@@ -77,13 +81,15 @@ const COSTS = {
 	"toolmaker": {"plank": 2, "stone": 2},
 	"watchtower": {"plank": 3, "stone": 2},
 	"storehouse": {"plank": 3, "stone": 2},
+	"marketplace": {"plank": 3, "stone": 2},
 }
 const TITLES = {
 	"woodcutter": "Woodcutter", "forester": "Forester", "sawmill": "Sawmill", "quarry": "Quarry",
 	"well": "Well", "farm": "Farm", "mill": "Mill", "bakery": "Bakery",
 	"fisher": "Fisher", "hunter": "Hunter", "smokehouse": "Smokehouse",
+	"pigfarm": "Pig farm", "butcher": "Butcher",
 	"coalmine": "Coal mine", "ironmine": "Iron mine", "smelter": "Smelter", "toolmaker": "Toolmaker",
-	"watchtower": "Watchtower", "storehouse": "Storehouse",
+	"watchtower": "Watchtower", "storehouse": "Storehouse", "marketplace": "Market",
 }
 # Buildings that work the land around them: how far they reach (in tiles) and what they do there.
 const AREAS = {
@@ -100,18 +106,23 @@ const BLURBS = {
 	"woodcutter": "build near trees", "forester": "plants trees around it",
 	"sawmill": "logs into planks", "quarry": "cuts stone, eats bread or rations",
 	"fisher": "build by water", "hunter": "build by a forest", "smokehouse": "fish or meat and a log into rations",
+	"pigfarm": "raises pigs on wheat and water", "butcher": "a pig into two meat",
 	"well": "draws water", "farm": "sows and harvests wheat",
 	"mill": "wheat into flour", "bakery": "flour and water into bread",
 	"coalmine": "on rock by coal, eats bread", "ironmine": "on rock by iron, eats bread",
 	"smelter": "coal and iron ore into iron", "toolmaker": "iron and a plank into tools",
 	"watchtower": "claims the land around it",
 	"storehouse": "keeps spare goods near where they are made and needed",
+	"marketplace": "a merchant calls to swap spare goods for ones you lack",
 }
 # Workshops: goods used for each one made, and seconds to make it.
 const RECIPES = {
 	"sawmill": {"in": {"log": 1}, "out": "plank", "time": 5.0},
 	"mill": {"in": {"wheat": 1}, "out": "flour", "time": 6.0},
 	"bakery": {"in": {"flour": 1, "water": 1}, "out": "bread", "time": 8.0},
+	"pigfarm": {"in": {"wheat": 1, "water": 1}, "out": "pig", "time": 12.0},
+	# "n": how many it makes at a time (a pig gives two meat).
+	"butcher": {"in": {"pig": 1}, "out": "meat", "n": 2, "time": 9.0},
 	# "any": one of these as well (fish or meat).
 	"smokehouse": {"in": {"log": 1}, "any": ["fish", "meat"], "out": "rations", "time": 8.0},
 	"smelter": {"in": {"coal": 1, "ironore": 1}, "out": "iron", "time": 8.0},
@@ -119,9 +130,21 @@ const RECIPES = {
 }
 # Mines: the seam they dig and the good it gives. They go on the wastes and dig seams nearby.
 const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"]}
+# Workers who eat as they go, and what they eat.
+const EATERS = ["quarry", "coalmine", "ironmine"]
+const FOODS = ["bread", "rations"]
+# Distribution: for each good that more than one kind of building wants, who is served
+# first. "build" is any building site waiting for materials. Goods not listed here (added
+# later to RECIPES or COSTS) start with the building sites, then in build menu order.
+const DIST_DEFAULT = {
+	"log": ["build", "sawmill", "smokehouse"],
+	"plank": ["build", "toolmaker"],
+	"bread": ["quarry", "coalmine", "ironmine"],
+	"rations": ["coalmine", "ironmine", "quarry"],
+}
 # Large buildings also take the tiles either side and the one behind (their yard), so
 # nothing else can be built, planted or routed there.
-const LARGE = ["hq", "sawmill", "farm", "mill", "bakery", "smokehouse", "smelter", "toolmaker", "storehouse"]
+const LARGE = ["hq", "sawmill", "farm", "mill", "bakery", "pigfarm", "smokehouse", "smelter", "toolmaker", "storehouse"]
 const YARD = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]
 const NO_ROOM = "Not enough room for a large building"
 const MINE_RADIUS = 2
@@ -135,7 +158,7 @@ const MINE_STOCK = 8       # a mine rests while the HQ holds this many of what i
 # workers who make tools (miners, smelter and toolmaker) bring their own, so making more
 # tools can never be held up for want of one.
 const START_TOOLS = 10
-const OWN_TOOLS = ["coalmine", "ironmine", "smelter", "toolmaker", "watchtower", "storehouse"]
+const OWN_TOOLS = ["coalmine", "ironmine", "smelter", "toolmaker", "watchtower", "storehouse", "marketplace"]
 # Your land: tiles within this many of the HQ or a finished watchtower. Only there can you
 # build and work; past it the map is dark, fading out over FOG_FADE tiles in a dither.
 const LAND_HQ = 8.0
@@ -158,12 +181,26 @@ const FARM_FIELDS = 6
 const SOW_TIME = 5.0
 const FIELD_TIME = 40.0
 const HARVEST_TIME = 4.0
+# The merchant: once a market is built he calls every few minutes of game time, walking in
+# from the map's edge, stays a while with two or three deals, then goes.
+const MERCHANT_FIRST = 40.0    # game seconds from the first market to his first visit
+const MERCHANT_EVERY = 180.0   # and between visits
+const MERCHANT_STAY = 100.0    # how long he waits at the market
+const MERCHANT_SPEED = 1.6     # tiles a second
+# What each good is worth to him. He sells a lot worth about TRADE_LOT and asks a quarter
+# more than it is worth in return, so trading is fair but a little dear.
+const TRADE_VALUE = {"log": 1, "plank": 2, "stone": 2, "wheat": 1, "water": 1, "flour": 2, "fish": 2,
+		"meat": 2, "pig": 3, "bread": 3, "rations": 4, "coal": 2, "ironore": 2, "iron": 6, "tools": 10}
+const TRADE_LOT = 10.0
+const TRADE_MARKUP = 1.25
+const TRADE_KEEP = 3   # he never takes the last few of anything
+const TRADE_LOW = 4    # a good counts as short below this many in store
 const STATUS_SHOWN = ["store full", "no trees", "no room", "no rocks", "needs food", "no water", "no forest", "no ore", "needs tools"]
 # The build menu's tabs: id, name, icon, and the buildings in each.
 const BUILD_TABS = [
 	["all", "All", "", []],
-	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry", "storehouse"]],
-	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "smokehouse"]],
+	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry", "storehouse", "marketplace"]],
+	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "pigfarm", "butcher", "smokehouse"]],
 	["metal", "Mining & Metal", "tools", ["coalmine", "ironmine", "smelter", "toolmaker"]],
 	["def", "Defence", "shield_icon", ["watchtower"]],
 ]
@@ -194,6 +231,8 @@ var land_src = []   # [centre tile, radius] for the HQ and each finished watchto
 var posts = []      # world positions of the fence posts along the border
 var fog_mat: ShaderMaterial
 var produced = {}   # good -> how many have been made
+var merchant = _merchant_new()   # the travelling merchant: where he is and what he offers
+var trades = 0      # deals taken with merchants
 var saplings = {}   # Vector2i -> age in seconds
 var flags = {}      # Vector2i -> {pos, goods:[], roads:[road ids]}
 var roads = []      # Array of road dictionaries (index == road id)
@@ -266,9 +305,11 @@ const WORK_SOUNDS = {
 	"ironmine": ["working", "mine", 1.1],
 	"smelter": ["working", "furnace", 2.6],
 	"toolmaker": ["working", "anvil", 1.2],
+	"butcher": ["working", "chop", 2.2],
 }
 # Goals, in order: [kind, what, how many, text, reward, hint]. "build" counts finished buildings of
-# a type, "make" counts goods made since the start, "count" counts every finished building.
+# a type, "make" counts goods made since the start, "butcher" counts the meat butchers have
+# made, "count" counts every finished building.
 const GOALS = [
 	["build", "woodcutter", 1, "Build a woodcutter", {"log": 4}, "Put it near trees, then build a\nroad from its flag to the castle"],
 	["build", "sawmill", 1, "Build a sawmill", {"plank": 4}, "Anywhere on your roads:\nit turns logs into planks"],
@@ -288,6 +329,9 @@ const GOALS = [
 	["count", "", 20, "Have 20 buildings", {"tools": 3}, "Grow every chain: more of each\nbuilding makes more goods"],
 	["make", "plank", 100, "Make 100 planks", {"stone": 10}, "Add more woodcutters, foresters\nand sawmills"],
 	["make", "bread", 50, "Bake 50 bread", {"tools": 4}, "More farms, and a second mill\nand bakery"],
+	["make", "pig", 5, "Raise 5 pigs", {"plank": 6, "stone": 4}, "A pig farm feeds its pigs\nwheat and water"],
+	["butcher", "meat", 10, "Butcher 10 meat", {"tools": 3}, "A butcher makes two meat\nfrom every pig"],
+	["trade", "marketplace", 1, "Trade with a merchant", {"tools": 3}, "Build a market. When a merchant\ncalls, tap him and take a deal"],
 ]
 var goal_idx = 0
 # What the King says as each goal starts, in the same order as GOALS.
@@ -310,6 +354,9 @@ const KING_GOALS = [
 	"A fine realm is growing. Twenty buildings, my lord!",
 	"We will need far more planks. More woodcutters, foresters and sawmills.",
 	"And more bread for a growing people: more farms, mills and bakeries.",
+	"The hunters can only take what the forests give. A pig farm raises pigs on wheat and water, year in, year out.",
+	"Now a butcher, my lord, to turn those pigs into meat: two from every pig, and the smokehouse makes rations of it.",
+	"Merchants travel the borderland. Build a market, my lord, and swap our spare goods for what we lack.",
 ]
 # What the King says as he hands over a goal's reward, in turn.
 const KING_PRAISE = [
@@ -328,6 +375,8 @@ const KING_TIPS = {
 	"needs tools": "A new worker needs a tool before starting. A toolmaker can make more.",
 	"no trees": "The woodcutter has felled every tree nearby. A forester will plant more.",
 	"no room": "There's no room left around that building. Give it some open ground.",
+	"share": "Two kinds of building want the same goods. Tap the castle, then Distribution, to choose who is served first.",
+	"merchant": "A merchant has come to the market! Tap him or the market to see his deals: our spare goods for what we lack.",
 }
 var tutorial_on = true    # the King's hints and glowing buttons (kept with the settings)
 var king_told = {}        # tips he has already given
@@ -354,8 +403,16 @@ var info_bar: Panel             # building progress
 var info_fill: ColorRect
 var info_goods: HBoxContainer
 var info_text: Label
+var info_deals: VBoxContainer   # the merchant's deals, on the market's card
 var info_for = -2                # which building the card was last filled for
 var info_sig = ""                # what its goods row last showed
+var info_dist: Button            # opens the distribution screen (on a store's card)
+# Distribution: good -> [[consumer, on], ...], first served first. Saved with the game.
+var dist_order = {}
+var dist_panel: PanelContainer
+var dist_scroll: ScrollContainer
+var dist_rows: VBoxContainer
+var dist_cells = {}              # good -> [[building button, on/off button], ...] in order
 var goal_panel: PanelContainer
 var goal_icon: TextureRect
 var goal_text: Label
@@ -430,6 +487,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	_load_settings()
+	_dist_setup({})
 	_build_ui()
 	_setup_audio()
 	_make_ponds()
@@ -719,6 +777,7 @@ func _build_ui() -> void:
 		grid.add_child(btn)
 		build_buttons[t] = btn
 	_choose_tab(build_tab)
+	_build_dist(ui)
 
 
 # A button for the bar along the bottom: a wooden board with its picture and its name
@@ -922,11 +981,248 @@ func _build_info(ui: Control) -> void:
 	info_goods = HBoxContainer.new()
 	info_goods.add_theme_constant_override("separation", 6)
 	col.add_child(info_goods)
+	info_deals = VBoxContainer.new()
+	info_deals.add_theme_constant_override("separation", 4)
+	col.add_child(info_deals)
 	info_text = _small_label("", 16, Color("cdb994"))
 	info_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	info_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shadowed(info_text)
 	col.add_child(info_text)
+	# On a store's card: the way to the distribution screen.
+	info_dist = _wood_button("Distribution", "dist_icon")
+	info_dist.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	info_dist.custom_minimum_size.y = 44
+	info_dist.pressed.connect(_open_dist)
+	col.add_child(info_dist)
+
+
+# The distribution screen: a framed panel like the build menu, one board per good that
+# several kinds of building want, with those buildings in the order they are served.
+func _build_dist(ui: Control) -> void:
+	dist_panel = PanelContainer.new()
+	dist_panel.add_theme_stylebox_override("panel", _tex_box("ui_panel", 15, 16))
+	dist_panel.anchor_left = 0.5
+	dist_panel.anchor_right = 0.5
+	dist_panel.anchor_top = 1.0
+	dist_panel.anchor_bottom = 1.0
+	dist_panel.offset_bottom = -BOTTOM_BAR
+	dist_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	dist_panel.visible = false
+	ui.add_child(dist_panel)
+	var col = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	dist_panel.add_child(col)
+	var head = Control.new()   # room for the name plate, which sits over the top of the frame
+	head.custom_minimum_size = Vector2(0, 8)
+	col.add_child(head)
+	var plate = PanelContainer.new()
+	var plate_box = _tex_box("ui_plaque", 8, 0)
+	plate_box.content_margin_left = 28
+	plate_box.content_margin_right = 28
+	plate_box.content_margin_top = 10
+	plate_box.content_margin_bottom = 6
+	plate.add_theme_stylebox_override("panel", plate_box)
+	plate.anchor_left = 0.5
+	plate.anchor_right = 0.5
+	plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	plate.offset_top = -40
+	var title = _small_label("Distribution", 16, UI_GOLD)
+	title.add_theme_font_override("font", font_bold)
+	_shadowed(title)
+	plate.add_child(title)
+	head.add_child(plate)
+	var shut = Button.new()
+	shut.icon = art.scaled("remove_icon", 1)
+	shut.flat = true
+	shut.focus_mode = Control.FOCUS_NONE
+	shut.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for st in ["normal", "hover", "pressed"]:
+		shut.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	shut.anchor_left = 1.0
+	shut.anchor_right = 1.0
+	shut.offset_left = -36
+	shut.offset_top = -12
+	shut.offset_bottom = 24
+	shut.pressed.connect(func(): _sfx("click"); dist_panel.visible = false)
+	head.add_child(shut)
+	var hint = _small_label("Number 1 gets the goods first.\nTap a building to move it up.", 16, Color("cdb994"))
+	_shadowed(hint)
+	col.add_child(hint)
+	dist_scroll = ScrollContainer.new()
+	dist_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dist_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER   # drag or wheel; no bar
+	dist_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(dist_scroll)
+	dist_rows = VBoxContainer.new()
+	dist_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dist_rows.add_theme_constant_override("separation", 6)
+	dist_scroll.add_child(dist_rows)
+
+
+func _open_dist() -> void:
+	sel_building = -1
+	build_panel.visible = false
+	_king_hide()
+	dist_panel.visible = true
+	_dist_refresh()
+	dist_scroll.scroll_vertical = 0
+
+
+# Fills the distribution screen from the current settings.
+func _dist_refresh() -> void:
+	if dist_rows == null:
+		return
+	for c in dist_rows.get_children():
+		dist_rows.remove_child(c)
+		c.queue_free()
+	dist_cells = {}
+	var panel_w = minf(_view_size().x, 620.0)
+	var most = 3
+	for g in dist_order:
+		most = maxi(most, dist_order[g].size())
+	# Every building one width, so the boards line up whether they hold two or three.
+	var cell_w = floorf((panel_w - 32.0 - 20.0 - 84.0 - 8.0 - 6.0 * (most - 1)) / most)
+	for g in dist_order:
+		var row = PanelContainer.new()
+		var look = _tex_box("ui_card", 10, 0)
+		look.content_margin_left = 10
+		look.content_margin_right = 10
+		look.content_margin_top = 8
+		look.content_margin_bottom = 8
+		row.add_theme_stylebox_override("panel", look)
+		dist_rows.add_child(row)
+		var hb = HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		row.add_child(hb)
+		var good = VBoxContainer.new()   # the good: its icon over its name
+		good.custom_minimum_size = Vector2(84, 0)
+		good.alignment = BoxContainer.ALIGNMENT_CENTER
+		good.add_theme_constant_override("separation", 6)
+		hb.add_child(good)
+		var ic = TextureRect.new()
+		ic.texture = art.scaled(g, 4 if art.tex[g].get_width() <= 10 else 3)
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		ic.custom_minimum_size = Vector2(0, 40)
+		good.add_child(ic)
+		var gl = _small_label(g.capitalize(), 16, UI_GOLD)
+		gl.clip_text = true
+		gl.custom_minimum_size = Vector2(84, 0)
+		_shadowed(gl)
+		good.add_child(gl)
+		var cells = HBoxContainer.new()
+		cells.add_theme_constant_override("separation", 6)
+		hb.add_child(cells)
+		dist_cells[g] = []
+		var order: Array = dist_order[g]
+		for i in order.size():
+			var key: String = order[i][0]
+			var on: bool = order[i][1]
+			var cell = VBoxContainer.new()
+			cell.add_theme_constant_override("separation", 4)
+			cell.custom_minimum_size = Vector2(cell_w, 0)
+			cells.add_child(cell)
+			var main = _dist_board(92)
+			main.tooltip_text = "%s: tap to serve sooner" % _dist_name(key)
+			main.pressed.connect(_dist_raise.bind(g, key))
+			cell.add_child(main)
+			var box = VBoxContainer.new()
+			box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			box.offset_top = 6
+			box.offset_bottom = -6
+			box.add_theme_constant_override("separation", 0)
+			box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			main.add_child(box)
+			var pic = TextureRect.new()
+			var pic_name = "scaffold" if key == "build" else ("mill_icon" if key == "mill" else key)
+			pic.texture = art.scaled(pic_name, 2 if art.imgs[pic_name].get_height() <= 34 else 1)
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			pic.custom_minimum_size = Vector2(0, 62)
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			box.add_child(pic)
+			var nl = _small_label(_dist_name(key), 16, UI_TEXT if on else Color("9a8a70"))
+			nl.clip_text = true
+			nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_shadowed(nl)
+			box.add_child(nl)
+			# Its place in the queue in the top left corner, or a red cross when it is off.
+			if on:
+				var rank = _small_label(str(i + 1), 16, UI_GOLD)
+				rank.add_theme_font_override("font", font_bold)
+				_shadowed(rank)
+				rank.position = Vector2(9, 6)
+				rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				main.add_child(rank)
+			else:
+				pic.modulate = Color(0.55, 0.55, 0.55, 0.75)
+				var cross = TextureRect.new()
+				cross.texture = art.scaled("remove_icon", 1)
+				cross.position = Vector2(8, 8)
+				cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				main.add_child(cross)
+			var tog = _dist_board(34)
+			tog.tooltip_text = "Send %s here or not" % g
+			tog.pressed.connect(_dist_toggle.bind(g, key))
+			cell.add_child(tog)
+			var tl = _small_label("On" if on else "Off", 16, Color("b8e08a") if on else Color("ff9a7a"))
+			tl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_shadowed(tl)
+			tog.add_child(tl)
+			dist_cells[g].append([main, tog])
+	_dist_fit()
+
+
+# A wooden board to press, `h` tall, for the distribution screen.
+func _dist_board(h: int) -> Button:
+	var btn = _icon_button("", null)
+	btn.add_theme_stylebox_override("normal", _tex_box("ui_tab", 10, 0))
+	btn.add_theme_stylebox_override("hover", _tex_box("ui_btn_hover", 10, 0))
+	btn.add_theme_stylebox_override("pressed", _tex_box("ui_card_down", 10, 0))
+	btn.custom_minimum_size = Vector2(0, h)
+	btn.size_flags_vertical = Control.SIZE_FILL
+	return btn
+
+
+# Sizes the distribution screen to its boards, no taller than the room between the bars.
+func _dist_fit() -> void:
+	var vs = _view_size()
+	var panel_w = minf(vs.x, 620.0)
+	dist_panel.offset_left = -panel_w / 2.0
+	dist_panel.offset_right = panel_w / 2.0
+	var rows_h = dist_rows.get_combined_minimum_size().y
+	var want = 32.0 + 8.0 + 8.0 + 40.0 + 8.0 + rows_h
+	dist_panel.offset_top = -BOTTOM_BAR - minf(want, vs.y - top_bar_h - BOTTOM_BAR - 16.0)
+
+
+# A small wooden board button with an icon beside its name.
+func _wood_button(text: String, icon: String) -> Button:
+	var btn = _icon_button("", null)
+	var looks = {"normal": _tex_box("ui_tab", 10, 0), "hover": _tex_box("ui_btn_hover", 10, 0),
+			"pressed": _tex_box("ui_card_down", 10, 0)}
+	for st in looks:
+		btn.add_theme_stylebox_override(st, looks[st])
+	var inner = HBoxContainer.new()
+	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inner.offset_left = 12
+	inner.offset_right = -14
+	inner.alignment = BoxContainer.ALIGNMENT_CENTER
+	inner.add_theme_constant_override("separation", 8)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(inner)
+	var ic = TextureRect.new()
+	ic.texture = art.scaled(icon, 2)
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_child(ic)
+	var tl = _small_label(text, 16, UI_TEXT)
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shadowed(tl)
+	inner.add_child(tl)
+	# Wide enough for the icon and name: a Button doesn't size itself to its children.
+	btn.custom_minimum_size.x = 12 + ic.texture.get_width() + 8 + font_regular.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 14
+	return btn
 
 
 # One good on the card: its icon, with "have/want" under it when there's a count to show.
@@ -958,7 +1254,7 @@ func _update_info() -> void:
 	if info_panel == null:
 		return
 	var b = buildings.get(sel_building)
-	info_panel.visible = b != null and not build_panel.visible
+	info_panel.visible = b != null and not build_panel.visible and not dist_panel.visible
 	if b == null:
 		info_for = -2
 		info_sig = ""
@@ -976,12 +1272,15 @@ func _update_info() -> void:
 		for g in b.stock:
 			n += b.stock[g]
 		state = "Storing %d goods" % n
+	elif b.type == "marketplace":
+		state = _market_state(b)
 	elif b.status in STATUS_SHOWN:
 		state = b.status.capitalize()
 		bad = true
 	info_state.text = state
 	info_state.add_theme_color_override("font_color", Color("ff9a7a") if bad else Color("b8e08a"))
 	info_bar.visible = not b.built
+	info_dist.visible = _is_store(b)
 	if not b.built:
 		var need = 0
 		var got = 0
@@ -990,14 +1289,25 @@ func _update_info() -> void:
 			got += mini(b.have.get(g, 0), COSTS[b.type][g])
 		var done = (float(got) + (b.timer / BUILD_TIME if b.constructing else 0.0)) / float(need + 1)
 		info_fill.size = Vector2(maxf(0.0, (info_bar.size.x - 2.0) * clampf(done, 0.0, 1.0)), info_bar.size.y - 2.0)
+	# The merchant's deals on the market's card, with whether the stores can pay for each.
+	var deals = []
+	if b.type == "marketplace" and merchant.state == "here" and merchant.market == b.id:
+		deals = merchant.offers
+	var can_pay = deals.map(func(d): return _store_total(d.pay) >= d.n)
 	# Rebuild the goods row only when what it shows has changed.
-	var sig = "%d %s %s %s" % [b.id, b.built, b.have, b.stock]
+	var sig = "%d %s %s %s %s %s" % [b.id, b.built, b.have, b.stock, deals, can_pay]
 	if sig == info_sig:
 		return
 	info_sig = sig
 	for c in info_goods.get_children():
 		info_goods.remove_child(c)
 		c.queue_free()
+	for c in info_deals.get_children():
+		info_deals.remove_child(c)
+		c.queue_free()
+	for i in deals.size():
+		_deal_row(i, deals[i], can_pay[i])
+	info_deals.visible = not deals.is_empty()
 	if not b.built:
 		for g in COSTS[b.type]:
 			_info_good(g, "%d/%d" % [mini(b.have.get(g, 0), COSTS[b.type][g]), COSTS[b.type][g]])
@@ -1008,7 +1318,9 @@ func _update_info() -> void:
 		for g in r["in"]:
 			_info_good(g, "%d/%d" % [b.stock.get(g, 0), INPUT_KEEP])
 		_info_arrow()
-		_info_good(r.out, "")
+		_info_good(r.out, "x%d" % r.n if r.has("n") else "")
+	elif b.type == "marketplace":
+		pass   # the deals, when a merchant is here
 	elif _is_store(b):   # the goods it holds most of
 		var held = b.stock.keys().filter(func(g): return b.stock[g] > 0)
 		held.sort_custom(func(x, y): return b.stock[x] > b.stock[y])
@@ -1030,6 +1342,9 @@ func _update_info() -> void:
 		var what: String = "holds the guild's goods and sends them out along the roads" if b.hq \
 				else AREA_TEXT.get(b.type, BLURBS[b.type])
 		info_text.text = what.left(1).to_upper() + what.substr(1) + "."
+	if b.type == "marketplace":
+		info_text.text = "Pick one deal. You pay from your stores and he moves on." if not deals.is_empty() \
+				else BLURBS[b.type].left(1).to_upper() + BLURBS[b.type].substr(1) + "."
 
 
 # Queues something for the King to say.
@@ -1135,7 +1450,7 @@ func _king_hide() -> void:
 	tw.tween_property(king_board, "modulate:a", 0.0, 0.15)
 	tw.parallel().tween_property(king_board, "offset_left", 40.0, 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(king_pic, "scale", Vector2.ZERO, 0.25).set_delay(0.05).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func(): king_holder.visible = king_up and not build_panel.visible and not info_panel.visible)
+	tw.tween_callback(func(): king_holder.visible = king_up and not build_panel.visible and not info_panel.visible and not dist_panel.visible)
 
 
 func _king_input(e: InputEvent) -> void:
@@ -1162,7 +1477,7 @@ func _skip_tutorial() -> void:
 func _update_king(dt: float) -> void:
 	if king_holder == null:
 		return
-	var busy = build_panel.visible or info_panel.visible   # out of the way of the menu and card
+	var busy = build_panel.visible or info_panel.visible or dist_panel.visible   # out of the way of the menu and card
 	if busy:
 		king_holder.visible = false
 	elif king_up:
@@ -1202,6 +1517,16 @@ func _king_tips() -> void:
 		if r.state == "carry":
 			_king_tip("carry")
 			break
+	if not king_told.has("share"):   # two kinds of building waiting for the same good
+		for g in dist_order:
+			var kinds = {}
+			for id in buildings:
+				var b = buildings[id]
+				if not _is_store(b) and b.req.get(g, 0) > 0:
+					kinds[b.type if b.built else "build"] = true
+			if kinds.size() >= 2:
+				_king_tip("share")
+				break
 
 
 # Where the gold ring should go: the button, card or map flag the player needs next.
@@ -1613,8 +1938,10 @@ func _on_btn(key: String) -> void:
 		_bar_look(speed_btn, art.scaled(SPEEDS[speed_idx][2], 2), SPEEDS[speed_idx][1])
 	elif key == "build":
 		build_panel.visible = not build_panel.visible
+		dist_panel.visible = false
 	else:
 		build_panel.visible = false
+		dist_panel.visible = false
 		_set_mode(key)
 
 
@@ -2143,6 +2470,7 @@ func _layout() -> void:
 	build_panel.offset_left = -panel_w / 2.0
 	build_panel.offset_right = panel_w / 2.0
 	build_panel.offset_top = -BOTTOM_BAR - minf(rows * 154.0 + 32.0 + 16.0 + 48.0, vs.y - top_bar_h - BOTTOM_BAR - 16.0)
+	_dist_refresh()
 	_clamp_cam()
 
 
@@ -2207,6 +2535,8 @@ func _clamp_cam() -> void:
 
 func _over_ui(sp: Vector2) -> bool:
 	if build_panel.visible and build_panel.get_global_rect().has_point(sp):
+		return true
+	if dist_panel.visible and dist_panel.get_global_rect().has_point(sp):
 		return true
 	if zoom_box.visible and zoom_box.get_global_rect().has_point(sp):
 		return true
@@ -2299,6 +2629,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_zoom_at(1.0 / 1.25, _view_size() / 2.0)
 			KEY_ESCAPE:
 				build_panel.visible = false
+				dist_panel.visible = false
 				sel_flag = null
 				sel_building = -1
 				remove_pending = null
@@ -2312,6 +2643,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _tap_screen(sp: Vector2) -> void:
 	if _over_ui(sp):
+		return
+	if mode != "remove" and _merchant_hit(_screen_to_world(sp)):
+		sel_building = merchant.market   # tapping him opens the market's card with his deals
+		_sfx("click")
 		return
 	var p = _to_node(_screen_to_world(sp))
 	if _in_bounds(p):
@@ -2495,6 +2830,7 @@ func _process(delta: float) -> void:
 	for f in fields:
 		fields[f].age = minf(fields[f].age + delta, FIELD_TIME)
 	_update_buildings(delta)
+	_tick_merchant(delta)
 	for r in roads:
 		_tick_carrier(r, delta)
 	dispatch_timer -= delta
@@ -2523,7 +2859,7 @@ func _process(delta: float) -> void:
 
 
 func _update_hud() -> void:
-	zoom_box.visible = not build_panel.visible   # out of the way of the build menu
+	zoom_box.visible = not build_panel.visible and not dist_panel.visible   # out of the way of the menus
 	var total = _store_totals()
 	for g in GOODS:
 		stock_labels[g].text = str(total.get(g, 0))
@@ -2678,6 +3014,8 @@ func _next_to_structure(q: Vector2i) -> bool:
 func _produce(b: Dictionary, good: String) -> void:
 	b.out.append(good)
 	produced[good] = produced.get(good, 0) + 1
+	if b.type == "butcher":   # counted apart too, for the butcher's goal
+		produced["butchered"] = produced.get("butchered", 0) + 1
 
 
 # Asks for deliveries so that `keep` of a good are in stock or on their way.
@@ -2711,7 +3049,8 @@ func _tick_workshop(b: Dictionary, dt: float) -> void:
 			b.stock[g] -= rec.in[g]
 		if alt != "":
 			b.stock[alt] -= 1
-		_produce(b, rec.out)
+		for i in rec.get("n", 1):
+			_produce(b, rec.out)
 
 
 # Fisher and hunter: one good every `period` seconds while their surroundings allow it.
@@ -2868,35 +3207,51 @@ func _dispatch_from_hq() -> void:
 	var held = {}   # store id -> goods kept back for earlier buildings whose road is busy
 	for s in stores:
 		held[s.id] = {}
+	# Every open request: a building with none in hand first (so no kind is starved), then
+	# the kinds the player puts first, then the order they were built. One turned off gets none.
+	var asks = []
 	for id in buildings:
 		var b = buildings[id]
-		if _is_store(b) or b.req.values().all(func(n): return n <= 0):
+		if _is_store(b):
 			continue
-		# The stores it can reach, nearest by road first.
-		var near = []
-		if stores.size() == 1:
-			if _reachable(stores[0].flag, b.flag):
-				near = stores
-		else:
-			var dist = _road_dists(b.flag)
-			near = stores.filter(func(s): return dist.has(s.flag))
-			near.sort_custom(func(x, y): return dist[x.flag] < dist[y.flag])
+		for t in b.req:
+			if b.req[t] > 0:
+				var rank = _dist_rank(t, b)
+				if rank >= 0:
+					# Building sites go in the order they were placed, so scarce stone finishes
+					# one before starting the next rather than being spread over them all.
+					var none = not b.built or b.stock.get(t, 0) + b.incoming.get(t, 0) == 0
+					asks.append([0 if none else 1, rank, id, t])
+	asks.sort_custom(func(x, y): return x[0] < y[0] or (x[0] == y[0] and (x[1] < y[1] or (x[1] == y[1] and x[2] < y[2]))))
+	var nears = {}   # building id -> the stores it can reach, nearest by road first
+	for a in asks:
+		var b = buildings[a[2]]
+		var t: String = a[3]
+		if not nears.has(b.id):
+			var near = []
+			if stores.size() == 1:
+				if _reachable(stores[0].flag, b.flag):
+					near = stores
+			else:
+				var dist_to = _road_dists(b.flag)
+				near = stores.filter(func(s): return dist_to.has(s.flag))
+				near.sort_custom(func(x, y): return dist_to[x.flag] < dist_to[y.flag])
+			nears[b.id] = near
 		# A store keeps goods in until there is room on the road they leave by, so one busy
 		# road never holds up the others; scarce goods still go out in the order asked.
-		for t in b.req.keys():
-			for s in near:
-				var f = flags[s.flag]
-				var r = _first_road(s.flag, b.flag)
-				while b.req[t] > 0 and s.stock.get(t, 0) > held[s.id].get(t, 0) \
-						and f.goods.filter(func(g): return g.road == r and g.has("hq")).size() < HQ_QUEUE:
-					s.stock[t] -= 1
-					_assign(b, t)
-					_spawn_good(t, b.id, s.flag, true)
-			if b.req[t] > 0:
-				for s in near:
-					if s.stock.get(t, 0) > held[s.id].get(t, 0):
-						held[s.id][t] = held[s.id].get(t, 0) + b.req[t]
-						break
+		for s in nears[b.id]:
+			var f = flags[s.flag]
+			var r = _first_road(s.flag, b.flag)
+			while b.req[t] > 0 and s.stock.get(t, 0) > held[s.id].get(t, 0) \
+					and f.goods.filter(func(g): return g.road == r and g.has("hq")).size() < HQ_QUEUE:
+				s.stock[t] -= 1
+				_assign(b, t)
+				_spawn_good(t, b.id, s.flag, true)
+		if b.req[t] > 0:
+			for s in nears[b.id]:
+				if s.stock.get(t, 0) > held[s.id].get(t, 0):
+					held[s.id][t] = held[s.id].get(t, 0) + b.req[t]
+					break
 
 
 # The HQ and every finished storehouse: where spare goods are kept and sent out from.
@@ -2938,29 +3293,128 @@ func _nearest_store(from_flag: Vector2i) -> Dictionary:
 	return best
 
 
-# Where a good should go: first to a building that asked for it and has none at all, the
-# nearest by road (so a far-off building is never starved); failing that, the shortest walk
-# by road, going up to STOCK_DETOUR tiles further for each one fewer it has; otherwise the
-# nearest store (the HQ or a storehouse).
+# Where a good should go: first to a building that asked for it and has none at all, then to
+# one that has some; within each, the kinds the player's distribution puts first, then the
+# nearest by road (going up to STOCK_DETOUR tiles further for each one fewer it has);
+# otherwise the nearest store (the HQ or a storehouse).
 func _pick_consumer(type: String, from_flag: Vector2i) -> Variant:
-	var dist = _road_dists(from_flag)
+	var dist_to = _road_dists(from_flag)
 	var best = null
 	var best_d = INF
 	for id in buildings:
 		var b = buildings[id]
-		if b.hq or b.req.get(type, 0) <= 0 or not dist.has(b.flag):
+		if b.hq or b.req.get(type, 0) <= 0 or not dist_to.has(b.flag):
+			continue
+		var rank = _dist_rank(type, b)
+		if rank < 0:   # the player turned this kind of building off for this good
 			continue
 		var have = b.stock.get(type, 0) + b.incoming.get(type, 0)
-		var d = dist[b.flag] + (have * STOCK_DETOUR + 100000 if have > 0 else 0)
+		# One with none in hand comes first whatever its rank, so no kind is starved; among
+		# equals the player's order decides, then the walk.
+		var d = (100000000.0 if have > 0 else 0.0) + rank * 1000000.0 + dist_to[b.flag] + have * STOCK_DETOUR
 		if d < best_d:
 			best = b
 			best_d = d
 	if best != null:
 		return best
 	for s in _stores():
-		if dist.has(s.flag) and (best == null or dist[s.flag] < dist[best.flag]):
+		if dist_to.has(s.flag) and (best == null or dist_to[s.flag] < dist_to[best.flag]):
 			best = s
 	return best
+
+
+# ---------------------------------------------------------------- distribution
+
+# Who wants each good: "build" for building sites, then each kind of building that uses it
+# (workshops' inputs and the workers who eat). Only goods more than one kind wants.
+func _dist_consumers() -> Dictionary:
+	var who = {}
+	for t in COSTS:
+		for g in COSTS[t]:
+			who[g] = ["build"]
+	for t in BUILDING_TYPES:
+		var wants = []
+		if RECIPES.has(t):
+			wants.append_array(RECIPES[t]["in"].keys())
+			wants.append_array(RECIPES[t].get("any", []))
+		if t in EATERS:
+			wants.append_array(FOODS)
+		for g in wants:
+			if not who.has(g):
+				who[g] = []
+			if not t in who[g]:
+				who[g].append(t)
+	var out = {}
+	for g in GOODS:   # in the stock bar's order
+		if who.get(g, []).size() >= 2:
+			out[g] = who[g]
+	return out
+
+
+# Sets the distribution from a save (or the defaults), keeping only consumers that still
+# exist and adding any new ones at the end, turned on.
+func _dist_setup(saved: Dictionary) -> void:
+	dist_order = {}
+	var who = _dist_consumers()
+	for g in who:
+		var order = []
+		for k in DIST_DEFAULT.get(g, []):
+			if k in who[g]:
+				order.append([k, true])
+		for k in who[g]:
+			if not order.any(func(e): return e[0] == k):
+				order.append([k, true])
+		if saved.has(g):
+			var kept = []
+			for e in saved[g]:
+				if e is Array and e.size() == 2 and e[0] in who[g] and not kept.any(func(x): return x[0] == e[0]):
+					kept.append([e[0], bool(e[1])])
+			for e in order:
+				if not kept.any(func(x): return x[0] == e[0]):
+					kept.append(e)
+			order = kept
+		dist_order[g] = order
+
+
+# Where a building stands in the queue for a good: 0 is served first, -1 means none is sent.
+func _dist_rank(good: String, b: Dictionary) -> int:
+	if not dist_order.has(good):
+		return 0
+	var key = b.type if b.built else "build"
+	var order: Array = dist_order[good]
+	for i in order.size():
+		if order[i][0] == key:
+			return i if order[i][1] else -1
+	return order.size()
+
+
+# Moves a consumer one place up the queue for a good.
+func _dist_raise(good: String, key: String) -> void:
+	var order: Array = dist_order[good]
+	if order[0][0] == key:
+		_toast("%s: %s first already" % [good.capitalize(), _dist_name(key).to_lower()])
+		return
+	for i in range(1, order.size()):
+		if order[i][0] == key:
+			var e = order[i]
+			order[i] = order[i - 1]
+			order[i - 1] = e
+			_toast("%s: %s before %s" % [good.capitalize(), _dist_name(key).to_lower(), _dist_name(order[i][0]).to_lower()])
+			break
+	_dist_refresh()
+
+
+# Turns sending a good to a kind of building on or off.
+func _dist_toggle(good: String, key: String) -> void:
+	for e in dist_order[good]:
+		if e[0] == key:
+			e[1] = not e[1]
+			_toast(("%s: sending to %s again" if e[1] else "%s: none sent to %s") % [good.capitalize(), _dist_name(key).to_lower()])
+	_dist_refresh()
+
+
+func _dist_name(key: String) -> String:
+	return "Builders" if key == "build" else TITLES[key]
 
 
 func _flush_outputs() -> void:
@@ -3215,6 +3669,9 @@ func _draw() -> void:
 		add.call(rp2, rp2.y + 3.0, 4, r)
 	for pp in posts:
 		add.call(pp, pp.y, 7, pp)
+	if merchant.state != "away":
+		var mf = _merchant_foot()
+		add.call(mf, mf.y, 4, merchant)   # drawn like a carrier, in among the buildings
 	keys.sort()
 	var order = []
 	for k in keys:
@@ -3237,7 +3694,10 @@ func _draw() -> void:
 			3:
 				_draw_flag(it[2])
 			4:
-				_draw_carrier(it[2])
+				if is_same(it[2], merchant):
+					_draw_merchant()
+				else:
+					_draw_carrier(it[2])
 			5:
 				var p = _node_pos(it[2])
 				_spr("shadow_s", p + Vector2(0, 11))
@@ -3305,6 +3765,8 @@ func _draw_building(b: Dictionary) -> void:
 		if b.type == "mill":
 			var frame = int(anim_t * 6.0) % 4 if b.status == "working" else 0
 			_spr("mill_sails%d" % frame, foot)
+		if b.type == "pigfarm":
+			_draw_pen(b, foot)
 		return
 	# Under construction: the building rises out of its scaffold.
 	var t: Texture2D = art.tex[b.type]
@@ -3323,6 +3785,40 @@ func _draw_building(b: Dictionary) -> void:
 		got += mini(b.have.get(k, 0), COSTS[b.type][k])
 		need += COSTS[b.type][k]
 	_bar(p + Vector2(0, -40), (0.5 + 0.5 * frac) if b.constructing else 0.5 * float(got) / float(need))
+
+
+# The pigs in the pig farm's pen: a sow, plus one more for each lot of wheat and water in
+# stock (the pigs being fattened), up to three. Each keeps to its own part of the mud,
+# ambling from spot to spot and stopping a while to root about; one leaves the pen as each
+# pig is sent off.
+func _draw_pen(b: Dictionary, foot: Vector2) -> void:
+	var t: Texture2D = art.tex["pigfarm"]
+	var top_left = ((foot - Vector2(t.get_width() * PIX / 2.0, t.get_height() * PIX)) / PIX).round() * PIX
+	var pen: Rect2i = art.PEN
+	var n = clampi(1 + mini(b.stock.get("wheat", 0), b.stock.get("water", 0)), 1, 3)
+	var pigs = []
+	for i in n:
+		var k = b.id * 31 + i * 7
+		# The sow at the back on the left, the next pig at the front on the right, the piglet
+		# anywhere in between: [first x, how far it roams, y].
+		var strip = [[0, 6, 1], [pen.size.x - 6, 6, 8], [0, pen.size.x, 4]][i]
+		var at = anim_t / (4.0 + i * 1.3) + i * 0.37 + b.id * 0.13   # one leg of its amble per unit
+		var leg = int(floorf(at))
+		var spot = func(j: int) -> Vector2:
+			return Vector2(pen.position.x + strip[0] + art._hash(k, j) % (strip[1] + 1), pen.position.y + strip[2] - art._hash(k + 1, j) % 2)
+		var a: Vector2 = spot.call(leg)
+		var c: Vector2 = spot.call(leg + 1)
+		var walk = clampf((at - leg - 0.5) / 0.5, 0.0, 1.0)   # rests for the first half of each leg
+		var p = a.lerp(c, walk * walk * (3.0 - 2.0 * walk)).round()
+		var moving = walk > 0.0 and walk < 1.0 and a != c
+		var name = ("pig_walk%d" if i < 2 else "piglet_walk%d") % (int(anim_t * 5.0) % 2 if moving else 0)
+		# Faces the way it is going; standing still, it turns round now and then.
+		var left = c.x < a.x if a.x != c.x else art._hash(k + 2, leg) % 2 == 0
+		pigs.append([p.y, name, left, top_left + (p + Vector2(0.5, 1.0)) * PIX])
+	pigs.sort_custom(func(x, y): return x[0] < y[0])
+	for pg in pigs:
+		_spr(pg[1], pg[3], pg[2])
+	_spr("pigfarm_fence", foot)
 
 
 func _draw_flag(fp: Vector2i) -> void:
@@ -3742,6 +4238,319 @@ void fragment() {
 	add_child(fog)
 
 
+# ---------------------------------------------------------------- the merchant
+
+# The merchant as he starts: away, due a little while after the first market is built.
+# state: "away", "coming" (walking in along `path`), "here" (at the market with `offers`)
+# or "leaving" (walking back out). `t` is how far along the path he is, in tiles.
+static func _merchant_new() -> Dictionary:
+	return {"state": "away", "timer": MERCHANT_FIRST, "market": -1, "path": [], "t": 0.0,
+		"stay": 0.0, "offers": []}
+
+
+# The market he calls at: the first one built, or {} if there is none.
+func _market() -> Dictionary:
+	var best = {}
+	for id in buildings:
+		var b = buildings[id]
+		if b.type == "marketplace" and b.built and (best.is_empty() or id < best.id):
+			best = b
+	return best
+
+
+func _tick_merchant(dt: float) -> void:
+	var m = merchant
+	var market = buildings.get(m.market, {})
+	var gone = market.is_empty() or market.type != "marketplace"
+	match m.state:
+		"away":   # the clock only runs while there is a market for him to come to
+			if not _market().is_empty():
+				m.timer -= dt
+				if m.timer <= 0.0:
+					_merchant_arrive()
+		"coming":
+			if gone:
+				_merchant_leave()
+				return
+			m.t += MERCHANT_SPEED * dt
+			if m.t >= m.path.size() - 1:
+				_merchant_here()
+		"here":
+			m.stay -= dt
+			if gone or m.stay <= 0.0:
+				_merchant_leave()
+		"leaving":
+			m.t += MERCHANT_SPEED * dt
+			if m.t >= m.path.size() - 1:
+				m.state = "away"
+				m.timer = MERCHANT_EVERY
+				m.path = []
+
+
+# Sends the merchant to the market, walking in from the nearest edge of the map. With
+# `now` (a test hook) he is there at once.
+func _merchant_arrive(now := false) -> void:
+	var market = _market()
+	if market.is_empty():
+		return
+	merchant.market = market.id
+	merchant.path = _merchant_path(market)
+	merchant.t = 0.0
+	merchant.state = "coming"
+	if now or merchant.path.size() < 2:
+		_merchant_here()
+
+
+func _merchant_here() -> void:
+	var m = merchant
+	m.state = "here"
+	m.t = maxf(0.0, m.path.size() - 1.0)
+	m.stay = MERCHANT_STAY
+	m.offers = _make_offers()
+	if m.offers.is_empty():
+		_toast("A merchant called, but there was nothing spare to trade")
+		_merchant_leave()
+		return
+	_toast("A merchant is at the market: tap him to trade")
+	_sfx("built", _merchant_foot())
+	if tutorial_on:
+		_king_tip("merchant")
+
+
+# He turns round and walks back out the way he came.
+func _merchant_leave() -> void:
+	var m = merchant
+	m.offers = []
+	if m.path.size() < 2:
+		m.state = "away"
+		m.timer = MERCHANT_EVERY
+		m.path = []
+		return
+	var back = m.path.duplicate()
+	back.reverse()
+	m.path = back
+	m.t = maxf(0.0, back.size() - 1.0 - m.t)   # from where he stands now
+	m.state = "leaving"
+
+
+# Where he stands at the market: beside the stall if there's room, else by its door flag.
+func _merchant_stand(market: Dictionary) -> Vector2i:
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(1, 1), Vector2i(-1, 1)]:
+		var q = market.pos + d
+		if _merchant_walkable(q):
+			return q
+	return market.flag
+
+
+func _merchant_walkable(q: Vector2i) -> bool:
+	return _in_bounds(q) and not water.has(q) and occ.get(q, "") in ["", "road", "flag", "sapling", "field"]
+
+
+# A walk from the nearest edge of the map to his place at the market, round trees, rocks,
+# water and buildings. Empty if there is no way in (he then just appears).
+func _merchant_path(market: Dictionary) -> Array:
+	var start = _merchant_stand(market)
+	var prev = {start: start}
+	var queue = [start]
+	var qi = 0
+	while qi < queue.size():
+		var cur: Vector2i = queue[qi]
+		qi += 1
+		if cur.x == 0 or cur.y == 0 or cur.x == GW - 1 or cur.y == GH - 1:
+			var path = [cur]
+			while cur != start:
+				cur = prev[cur]
+				path.append(cur)
+			return path   # from the edge to the market
+		for d in DIRS:
+			var n: Vector2i = cur + d
+			if not prev.has(n) and _merchant_walkable(n):
+				prev[n] = cur
+				queue.append(n)
+	return [start]
+
+
+# His feet on the map. Over the last tile in he steps up in front of the stall's corner.
+func _merchant_foot() -> Vector2:
+	var market = buildings.get(merchant.market, {})
+	if merchant.path.is_empty():
+		return _node_pos(market.pos) if not market.is_empty() else Vector2.ZERO
+	var foot = _path_point(merchant.path, merchant.t) + Vector2(0, 10)
+	var at_stall = merchant.path[0] if merchant.state == "leaving" else merchant.path[-1]
+	var near = 1.0 - absf((0.0 if merchant.state == "leaving" else merchant.path.size() - 1.0) - merchant.t)
+	if near > 0.0 and not market.is_empty():
+		var side = -1.0 if at_stall.x < market.pos.x else 1.0
+		foot += Vector2(12.0 * side, 6.0) * near
+	return foot
+
+
+func _draw_merchant() -> void:
+	var m = merchant
+	var foot = _merchant_foot()
+	var walking = m.state != "here"
+	if walking and m.path.size() >= 2:   # he faces the way he walks
+		var dx = _path_point(m.path, m.t + 0.1).x - _path_point(m.path, m.t - 0.1).x
+		if absf(dx) > 0.5:
+			m.left = dx < 0.0
+	elif not walking:   # at the market he faces the stall
+		var market = buildings.get(m.market, {})
+		if not market.is_empty():
+			m.left = _node_pos(market.pos).x < foot.x - 1.0
+	var left: bool = m.get("left", false)
+	_spr("shadow_l", foot + Vector2(0, 2))
+	_spr("merchant%d" % (int(m.t * 4.0) % 2 if walking else 2), foot, left)
+	if not walking:   # a speech bubble with a coin bobs over his head
+		var bob = 2.0 * (int(anim_t * 2.0) % 2)
+		_spr("trade_bubble", foot + Vector2(-14.0 if left else 14.0, -36.0 - bob))
+
+
+# Whether a tap at world point `wp` lands on the merchant while he waits at the market
+# (not while he walks, so he never gets in the way of building roads).
+func _merchant_hit(wp: Vector2) -> bool:
+	if merchant.state != "here" or not buildings.has(merchant.market):
+		return false
+	var foot = _merchant_foot()
+	return Rect2(foot - Vector2(32, 44), Vector2(64, 48)).has_point(wp)
+
+
+# Two or three deals: goods the stores have plenty of for goods they are short of. Short
+# means buildings are asking for more than the stores hold, or fewer than TRADE_LOW are left;
+# if too few are short, he makes up two deals with whatever the stores hold least of.
+func _make_offers() -> Array:
+	var total = _store_totals()
+	var want = {}
+	for id in buildings:
+		var b = buildings[id]
+		if not _is_store(b):
+			for g in b.req:
+				if b.req[g] > 0:
+					want[g] = want.get(g, 0) + b.req[g]
+	var short = []   # [how badly, good]
+	for g in GOODS:
+		var have = total.get(g, 0)
+		if want.get(g, 0) > have:
+			short.append([100 + (want[g] - have) * TRADE_VALUE[g], g])
+		elif have < TRADE_LOW:
+			short.append([(TRADE_LOW - have) * TRADE_VALUE[g], g])
+		else:
+			short.append([-have * TRADE_VALUE[g], g])
+	short.sort_custom(func(a, b): return a[0] > b[0])
+	var spare = []   # [how many can go, good], most first
+	for g in total:
+		var n = total[g] - TRADE_KEEP - want.get(g, 0)
+		if n > 0 and TRADE_VALUE.has(g):
+			spare.append([n, g])
+	spare.sort_custom(func(a, b): return a[0] > b[0])
+	var offers = []
+	var used = {}
+	for s in short:
+		if offers.size() >= (3 if s[0] > 0 else 2):
+			break
+		# Each deal asks for a different good if it can, the one there is most of first.
+		var deal = {}
+		for again in [false, true]:
+			for sp in spare:
+				if deal.is_empty() and sp[1] != s[1] and used.has(sp[1]) == again:
+					deal = _price(sp[1], sp[0], s[1])
+		if not deal.is_empty():
+			used[deal.pay] = true
+			offers.append(deal)
+	return offers
+
+
+# A deal for `get`, paid in `give` (no more than `can` of it), or {} if it can't be paid.
+func _price(give: String, can: int, get: String) -> Dictionary:
+	var m = clampi(roundi(TRADE_LOT / TRADE_VALUE[get]), 1, 5)
+	while m >= 1:
+		var n = ceili(TRADE_VALUE[get] * m * TRADE_MARKUP / TRADE_VALUE[give])
+		if n <= can:
+			return {"pay": give, "n": n, "buy": get, "m": m}
+		m -= 1
+	return {}
+
+
+# Takes deal i: its price comes out of the stores (the HQ first), the goods go into the HQ,
+# and the merchant goes on his way.
+func _take_deal(i: int) -> void:
+	if merchant.state != "here" or i >= merchant.offers.size():
+		return
+	var d = merchant.offers[i]
+	if _store_total(d.pay) < d.n:
+		_toast("Not enough %s in store" % ("iron ore" if d.pay == "ironore" else d.pay))
+		return
+	var left = d.n
+	for s in _stores():
+		var n = mini(left, s.stock.get(d.pay, 0))
+		if n > 0:
+			s.stock[d.pay] -= n
+			left -= n
+	var hq = buildings[hq_id]
+	hq.stock[d.buy] = hq.stock.get(d.buy, 0) + d.m
+	trades += 1
+	_toast("Traded %s for %s" % [_goods_name(d.pay, d.n), _goods_name(d.buy, d.m)])
+	_sfx("built")
+	_merchant_leave()
+	save_game()
+
+
+# "7 planks", "1 iron ore".
+func _goods_name(g: String, n: int) -> String:
+	return "%d %s%s" % [n, "iron ore" if g == "ironore" else g, "s" if n > 1 and g in ["log", "plank"] else ""]
+
+
+# The market card's state line: where the merchant is.
+func _market_state(b: Dictionary) -> String:
+	if merchant.market == b.id:
+		match merchant.state:
+			"coming":
+				return "A merchant is on his way"
+			"here":
+				return "Merchant here for %ds" % ceili(merchant.stay)
+			"leaving":
+				return "The merchant has moved on"
+	if _market().get("id", -1) != b.id:
+		return "Merchants call at your first market"
+	return "Next merchant in about %d min" % maxi(1, ceili(merchant.timer / 60.0))
+
+
+# One deal on the market's card: what he wants, what he gives, and a button to take it.
+func _deal_row(i: int, d: Dictionary, ok: bool) -> void:
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	info_deals.add_child(row)
+	for side in [[d.pay, d.n], [d.buy, d.m]]:
+		var n = _small_label("%d" % side[1], 20, UI_TEXT if ok or side[0] == d.buy else Color("ff9a7a"))
+		n.custom_minimum_size = Vector2(24, 0)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_shadowed(n)
+		row.add_child(n)
+		var tr = TextureRect.new()
+		tr.texture = art.scaled(side[0], 3 if art.tex[side[0]].get_width() <= 12 else 2)
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		tr.custom_minimum_size = Vector2(38, 36)
+		row.add_child(tr)
+		if side[0] == d.pay:
+			var a = _small_label(">", 20, Color("cdb994"))
+			a.custom_minimum_size = Vector2(18, 0)
+			row.add_child(a)
+	var gap = Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(gap)
+	var btn = Button.new()
+	btn.text = "Trade"
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size = Vector2(92, 40)
+	btn.add_theme_stylebox_override("normal", _tex_box("ui_tab", 10, 6))
+	btn.add_theme_stylebox_override("hover", _tex_box("ui_btn_hover", 10, 6))
+	btn.add_theme_stylebox_override("pressed", _tex_box("ui_card_down", 10, 6))
+	btn.add_theme_stylebox_override("disabled", _tex_box("ui_card_down", 10, 6))
+	btn.add_theme_color_override("font_color", UI_GOLD)
+	btn.add_theme_color_override("font_disabled_color", Color(UI_TEXT, 0.45))
+	btn.disabled = not ok
+	btn.pressed.connect(func(): _take_deal(i))
+	row.add_child(btn)
+
+
 # ---------------------------------------------------------------- goals
 
 # A small board under the top bar: the goal's picture, what to do, how far along, and the
@@ -3845,6 +4654,10 @@ func _goal_progress(g: Array) -> int:
 			return n
 		"make":
 			return produced.get(g[1], 0)
+		"trade":
+			return trades
+		"butcher":
+			return produced.get("butchered", 0)
 		"wastes":
 			for t in wastes:
 				if owned.has(t):
@@ -3867,7 +4680,7 @@ func _update_goal() -> void:
 	if have >= g[2]:
 		_complete_goal(g)
 		return
-	goal_panel.visible = not build_panel.visible and not demo
+	goal_panel.visible = not build_panel.visible and not dist_panel.visible and not demo
 	if king_goal != goal_idx and not demo and fixed_seed < 0:   # the King announces each new goal once
 		king_goal = goal_idx
 		_save_settings()
@@ -3880,8 +4693,9 @@ func _update_goal() -> void:
 		var pic = g[1] if g[1] != "" else "hq"
 		if g[1] == "mill":
 			pic = "mill_icon"
-		goal_icon.set_meta("small", art.scaled(pic, 1 if g[0] != "make" else 2))
-		goal_icon.set_meta("big", art.scaled(pic, (1 if pic in ["mill_icon", "hq"] else 2) if g[0] != "make" else 4))
+		var good = g[0] in ["make", "butcher"]   # a good's small icon, shown bigger
+		goal_icon.set_meta("small", art.scaled(pic, 2 if good else 1))
+		goal_icon.set_meta("big", art.scaled(pic, 4 if good else (1 if pic in ["mill_icon", "hq"] else 2)))
 		_apply_goal_fold()
 		for c in goal_reward.get_children():
 			c.queue_free()
@@ -3928,7 +4742,8 @@ func _save_data() -> Dictionary:
 		"water": water, "wastes": wastes, "occ": occ, "trees": trees, "rocks": rocks,
 		"ores": ores, "fields": fields, "produced": produced, "saplings": saplings,
 		"flags": flags, "roads": roads, "buildings": buildings, "next_id": next_id,
-		"hq_id": hq_id, "cam": cam.position, "zoom": cam.zoom, "goal": goal_idx,
+		"hq_id": hq_id, "cam": cam.position, "zoom": cam.zoom, "goal": goal_idx, "dist": dist_order,
+		"merchant": merchant, "trades": trades,
 	}
 
 
@@ -3973,6 +4788,10 @@ func _apply_save(d: Dictionary) -> void:
 	next_id = d.next_id
 	hq_id = d.hq_id
 	goal_idx = d.get("goal", 0)
+	_dist_setup(d.get("dist", {}))   # saves from before distribution get the defaults
+	_dist_refresh()
+	merchant = d.get("merchant", _merchant_new())
+	trades = d.get("trades", 0)
 	for id in buildings:   # saves from before yards: claim what room there is
 		if not buildings[id].has("yard"):
 			_take_yard(buildings[id])
@@ -4015,8 +4834,8 @@ func _demo_tapped() -> void:
 # where it can work, each finished, staffed and joined to the roads, and a full HQ.
 func _build_demo() -> void:
 	var hq = buildings[hq_id]
-	hq.stock = {"log": 20, "plank": 80, "stone": 40, "bread": 20, "rations": 10, "fish": 4, "meat": 4,
-		"water": 10, "wheat": 10, "flour": 10, "coal": 10, "ironore": 10, "iron": 6, "tools": 30}
+	hq.stock = {"log": 20, "plank": 80, "stone": 40, "bread": 20, "rations": 10, "fish": 4, "meat": 4, "pig": 2,
+		"water": 16, "wheat": 20, "flour": 10, "coal": 10, "ironore": 10, "iron": 6, "tools": 30}
 	var joined = {hq.flag: true}
 	for kind in ["coal", "iron"]:
 		var seam = Vector2i(-1, -1)
@@ -4054,6 +4873,11 @@ func _build_demo() -> void:
 				need = func(p): return water.keys().any(func(w): return owned.has(w) and _dist(w, p) < FISH_RADIUS)
 			"farm":
 				need = func(p): return _demo_room(p) >= 9
+			"pigfarm", "butcher":   # nothing just past the pen's fence, and the butcher near the pigs
+				var pf = buildings.values().filter(func(o): return o.type == "pigfarm")
+				if t == "butcher" and not pf.is_empty():
+					anchor = pf[0].pos
+				need = func(p): return [Vector2i(-2, 0), Vector2i(2, 0)].all(func(d): return occ.get(p + d, "") != "building")
 			"coalmine", "ironmine":
 				var kind = "coal" if t == "coalmine" else "iron"
 				var list = ores.keys().filter(func(o): return ores[o].type == kind)
@@ -4070,6 +4894,7 @@ func _build_demo() -> void:
 	_update_territory()
 	_after_network_change()
 	goal_panel.visible = false
+	merchant.timer = 4.0   # a merchant walks in to the demo's market straight away
 	cam.zoom = Vector2(1.2, 1.2)
 	cam.position = _node_pos(HQ_POS + Vector2i(2, 2))
 	_toast("Demo town: every building at work. Tap the star to go back to your game")
@@ -4123,6 +4948,9 @@ func _demo_site(type: String, anchor: Vector2i, need: Callable, check_only: bool
 			for dx in range(-1, 2):
 				if occ.get(p + Vector2i(dx, dy), "") in ["building", "flag", "field"] and Vector2i(dx, dy) != Vector2i(0, 1):
 					crowded = true
+		for dx in [-1, 1]:   # nor right beside a large building's yard, over its sprite
+			if occ.get(p + Vector2i(dx, 0), "") == "yard":
+				crowded = true
 		if crowded:
 			continue
 		if check_only:

@@ -91,6 +91,14 @@ func tap_button(key: String) -> void:
 	await tap_at(btn.get_global_rect().get_center())
 
 
+# Taps a button on the distribution screen, scrolled into view first as a player would.
+func tap_dist(btn: Control) -> void:
+	game.dist_scroll.ensure_control_visible(btn)
+	await process_frame
+	await process_frame
+	await tap_at(btn.get_global_rect().get_center())
+
+
 func tap_node(p: Vector2i) -> void:
 	var sp = game._world_to_screen(game._node_pos(p))
 	if game._over_ui(sp) or not Rect2(Vector2.ZERO, game._view_size()).has_point(sp):
@@ -445,6 +453,9 @@ func _run() -> void:
 		["smelter", hq_tile + Vector2i(-3, 4), 5, func(q): return clear_of_farm(q)],
 		["toolmaker", hq_tile + Vector2i(3, -4), 5, func(q): return clear_of_farm(q)],
 		["smokehouse", hq_tile + Vector2i(-4, 3), 9, func(q): return clear_of_farm(q)],
+		# Pigs for steady meat: a pig farm on wheat and water, and a butcher.
+		["pigfarm", hq_tile + Vector2i(5, 5), 9, func(q): return clear_of_farm(q)],
+		["butcher", hq_tile + Vector2i(1, 6), 9, func(q): return clear_of_farm(q)],
 	]
 	for c in chain:
 		await place_joined(c[0], c[1], c[2], c[3])
@@ -577,8 +588,10 @@ func _run() -> void:
 			regrowing += 1
 	check(wc_b.status != "no trees" or regrowing > 0, "woodcutter has trees, or saplings growing, after 345s (%s, %d saplings)" % [wc_b.status, regrowing])
 	print("produced: ", game.produced)
-	for g in ["water", "wheat", "flour", "bread", "stone", "fish", "meat", "rations", "coal", "ironore", "iron", "tools"]:
+	for g in ["water", "wheat", "flour", "bread", "stone", "fish", "meat", "rations", "coal", "ironore", "iron", "tools", "pig"]:
 		check(game.produced.get(g, 0) > 0, "%s was produced (%d)" % [g, game.produced.get(g, 0)])
+	var butchered = game.produced.get("butchered", 0)
+	check(butchered > 0 and butchered % 2 == 0, "the butcher made two meat from each pig (%d meat)" % butchered)
 	var idle = []
 	for id in game.buildings:
 		if not game.buildings[id].hq and not game.buildings[id].get("worker", false):
@@ -593,6 +606,95 @@ func _run() -> void:
 	game.cam.position = game._node_pos(building("forester").pos)
 	game._clamp_cam()
 	await shot("05_forest")
+
+	# 6b. Distribution: the HQ's card opens it. Tapping a building moves it up the queue for a
+	#     good and goods follow the new order; one can be turned off; the order is saved.
+	await tap_button("road")
+	game.cam.position = game._node_pos(hq.pos)
+	game._clamp_cam()
+	await process_frame
+	await tap_node(hq.pos)
+	await process_frame
+	check(game.info_panel.visible and game.info_title.text == "Headquarters" and game.info_dist.is_visible_in_tree(),
+		"the HQ's card has a Distribution button")
+	await tap_at(game.info_dist.get_global_rect().get_center())
+	await process_frame
+	check(game.dist_panel.visible and not game.info_panel.visible, "the Distribution button opens the distribution screen")
+	check(game.dist_order.has("bread") and game.dist_order.has("log") and game.dist_order.has("plank")
+		and game.dist_order.bread.map(func(e): return e[0]) == ["quarry", "coalmine", "ironmine"],
+		"bread, logs and planks are shared out; bread goes to the quarry first by default (%s)" % [game.dist_order.get("bread")])
+	var eaters = ["quarry", "coalmine", "ironmine"].map(func(t): return building(t))
+	if eaters.any(func(b): return b.is_empty()):
+		check(false, "found a quarry and both mines to share bread between")
+	else:
+		# Tap the iron mine's board until it is first in the queue for bread.
+		for i in 3:
+			var at = game.dist_order.bread.map(func(e): return e[0]).find("ironmine")
+			if at > 0:
+				await tap_dist(game.dist_cells.bread[at][0])
+		check(game.dist_order.bread[0][0] == "ironmine" and game.dist_cells.bread.size() == 3,
+			"tapping the iron mine moves it to the front for bread (%s)" % [game.dist_order.bread])
+		await shot("06b_distribution")
+		# All three want bread and have none: new bread goes to the iron mine, wherever it is.
+		var saved_req = eaters.map(func(b): return b.req.get("bread", 0))
+		var saved_stock = eaters.map(func(b): return b.stock.get("bread", 0))
+		var saved_in = eaters.map(func(b): return b.incoming.get("bread", 0))
+		for b in eaters:
+			b.req.bread = maxi(b.req.get("bread", 0), 1)
+			b.stock.bread = 0
+			b.incoming.bread = 0
+		var dest = game._pick_consumer("bread", hq_flag)
+		check(dest != null and dest.get("type") == "ironmine", "new bread goes to the iron mine first (to %s)" % (dest.get("type") if dest else "nowhere"))
+		# Stores send their last loaf to the iron mine too (or keep it for it while its road is busy).
+		var stores = game._stores()
+		var held_bread = stores.map(func(st): return st.stock.get("bread", 0))
+		for st in stores:
+			st.stock.bread = 0
+		hq.stock.bread = 1
+		game._dispatch_from_hq()
+		var sent = 1 - hq.stock.bread
+		check(eaters[0].incoming.bread == 0 and eaters[1].incoming.bread == 0 and eaters[2].incoming.bread == sent,
+			"the HQ sends bread to the iron mine before the quarry and coal mine (sent %d)" % sent)
+		for i in stores.size():
+			stores[i].stock.bread = held_bread[i] - (sent if stores[i].hq else 0)
+		for i in 3:
+			eaters[i].req.bread = saved_req[i]
+			eaters[i].stock.bread = saved_stock[i]
+			eaters[i].incoming.bread += saved_in[i]   # plus any just sent
+		# Turned off: none goes to the iron mine; the quarry is next.
+		await tap_dist(game.dist_cells.bread[0][1])
+		check(game.dist_order.bread[0] == ["ironmine", false], "the On button turns the iron mine off for bread")
+		saved_stock = eaters.map(func(b): return b.stock.get("bread", 0))
+		saved_in = eaters.map(func(b): return b.incoming.get("bread", 0))
+		for b in eaters:
+			b.req.bread = maxi(b.req.get("bread", 0), 1)
+			b.stock.bread = 0
+			b.incoming.bread = 0
+		dest = game._pick_consumer("bread", hq_flag)
+		check(dest != null and dest.get("type") == "quarry", "with the iron mine off, bread goes to the quarry (to %s)" % (dest.get("type") if dest else "nowhere"))
+		for i in 3:
+			eaters[i].req.bread = saved_req[i]
+			eaters[i].stock.bread = saved_stock[i]
+			eaters[i].incoming.bread = saved_in[i]
+		await shot("06c_distribution_off")
+		await tap_dist(game.dist_cells.bread[0][1])
+		# Saved and loaded: the order and the off switches come back; an old save gets the defaults.
+		game._dist_toggle("log", "smokehouse")
+		var want = str(game.dist_order)
+		var d = bytes_to_var(var_to_bytes(game._save_data()))   # as written to and read from the file
+		game._dist_setup({})
+		check(game.dist_order.bread[0][0] == "quarry" and game.dist_order.log.all(func(e): return e[1]),
+			"a save from before distribution loads with the default order")
+		game._dist_setup(d.get("dist", {}))
+		check(str(game.dist_order) == want and game.dist_order.bread[0] == ["ironmine", true]
+			and not game.dist_order.log.filter(func(e): return e[0] == "smokehouse")[0][1],
+			"the distribution order and off switches are saved and loaded (%s)" % [game.dist_order])
+		game._dist_toggle("log", "smokehouse")
+	await tap_button("road")
+	check(not game.dist_panel.visible, "a bar button closes the distribution screen")
+	# 6c. Trading: a market, a merchant made to call at once (a test hook), and a deal taken
+	#     by tapping him and then a Trade button on the card.
+	await trade_with_merchant(hq)
 
 	# 7. Removing things: two taps each. A building (its flag stays), a road, a flag with its
 	#    building, a flag between two roads (they join up), and the HQ (refused). Then the economy keeps running without errors.
@@ -640,6 +742,63 @@ func _run() -> void:
 	print("t=385s ", status())
 	await shot("06_after_removal")
 	finish()
+
+
+# Builds a market by the HQ, makes a merchant call, opens his deals by tapping him, takes the
+# first one the stores can pay for, and checks the goods moved and the merchant left.
+func trade_with_merchant(hq: Dictionary) -> void:
+	await place_joined("marketplace", hq.pos + Vector2i(-2, -4), 6, func(q): return clear_of_farm(q))
+	var market = building("marketplace")
+	var waited = 0
+	while not market.is_empty() and not market.built and waited < 240:
+		await wait_game(5.0)
+		waited += 5
+	check(market.get("built", false), "the market is finished (%ds)" % waited)
+	if not market.get("built", false):
+		return
+	game._merchant_arrive(true)
+	var m = game.merchant
+	check(m.state == "here" and m.market == market.id and m.offers.size() >= 2 and m.offers.size() <= 3,
+		"a merchant calls at the market with 2 or 3 deals (%s)" % [m.offers])
+	if m.offers.is_empty():
+		return
+	# Freeze the economy, so only the deal moves goods in and out of the stores.
+	var speed = Engine.time_scale
+	Engine.time_scale = 0.0
+	await tap_button("road")
+	game.cam.position = game._merchant_foot()
+	game._clamp_cam()
+	await process_frame
+	await tap_at(game._world_to_screen(game._merchant_foot() + Vector2(0, -14)))
+	await process_frame
+	check(game.sel_building == market.id and game.info_panel.visible and game.info_deals.visible
+		and game.info_deals.get_child_count() == m.offers.size(), "tapping the merchant opens the market's card with his deals")
+	await shot("06a_merchant_deals")
+	var pick = -1
+	for i in m.offers.size():
+		if pick < 0 and game._store_total(m.offers[i].pay) >= m.offers[i].n:
+			pick = i
+	check(pick >= 0, "the stores can pay for one of the deals")
+	if pick >= 0:
+		var d = m.offers[pick]
+		var before = game._store_totals()
+		var hq_buy: int = hq.stock.get(d.buy, 0)
+		var btn: Button = game.info_deals.get_child(pick).get_child(game.info_deals.get_child(pick).get_child_count() - 1)
+		await tap_at(btn.get_global_rect().get_center())
+		var after = game._store_totals()
+		check(after.get(d.pay, 0) == before.get(d.pay, 0) - d.n and after.get(d.buy, 0) == before.get(d.buy, 0) + d.m,
+			"the deal took %d %s from the stores and gave %d %s (%d->%d, %d->%d)" % [d.n, d.pay, d.m, d.buy,
+			before.get(d.pay, 0), after.get(d.pay, 0), before.get(d.buy, 0), after.get(d.buy, 0)])
+		check(hq.stock.get(d.buy, 0) == hq_buy + d.m, "the goods bought went into the HQ")
+		check(game.trades == 1 and m.state == "leaving" and m.offers.is_empty() and not game.info_deals.visible,
+			"the merchant moves on after one deal (%s)" % m.state)
+		var saved = bytes_to_var(var_to_bytes(game._save_data()))
+		check(saved.merchant == m and saved.trades == 1, "the merchant and the trade count are saved")
+	await shot("06b_after_trade")
+	game.sel_building = -1
+	Engine.time_scale = speed
+	await wait_game(30.0)
+	check(m.state in ["leaving", "away"] and m.offers.is_empty(), "the merchant walks off (%s)" % m.state)
 
 
 # Looks at the area around `center`, finds a site there joined to the roads, taps the
