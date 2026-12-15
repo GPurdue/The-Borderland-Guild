@@ -3,7 +3,7 @@ extends RefCounted
 # nearest-neighbour filtering. Small sprites are text grids (one character per pixel, "."
 # is transparent); buildings and the ground are painted by functions below.
 
-const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower", "bakery", "smelter", "toolmaker", "mill", "marketplace", "pigfarm", "butcher"]   # drawn with shaded edges instead of black outlines
+const SOFT_EDGED = ["hq", "woodcutter", "farm", "forester", "fisher", "hunter", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "well", "quarry", "smokehouse", "watchtower", "bakery", "smelter", "toolmaker", "mill", "marketplace", "pigfarm", "butcher", "brewery", "inn", "mint", "sheepfarm", "weaver"]   # drawn with shaded edges instead of black outlines
 const PAL = {
 	"k": Color("2a1d1a"),  # outline
 	"x": Color("2b2b3a"),  # dark opening
@@ -434,10 +434,10 @@ func build() -> void:
 	_add("log_c", _soften(grid(LOG)))   # on the map: no dark edges
 	_add("plank_c", _soften(grid(PLANK)))
 	for name in ["stone", "wheat", "flour", "water", "bread", "fish", "meat", "rations", "pond",
-			"coal", "ironore", "iron", "tools"]:
+			"coal", "ironore", "iron", "tools", "beer"]:
 		var g = grid({"stone": STONE, "wheat": WHEAT, "flour": FLOUR, "water": WATER, "bread": BREAD,
 			"fish": FISH, "meat": MEAT, "rations": RATIONS, "pond": POND, "coal": COAL, "ironore": IRONORE,
-			"iron": IRON, "tools": TOOLS}[name])
+			"iron": IRON, "tools": TOOLS, "beer": BEER}[name])
 		var gap = WATER_GAP if name == "water" else []
 		_add(name + "_c", _carried(g, gap))
 		outline(g)
@@ -543,13 +543,46 @@ func build() -> void:
 	for step in 2:   # the pigs in the pen, walking
 		_add("pig_walk%d" % step, _pen_pig(PEN_PIG, "" if step == 0 else PEN_PIG_STEP))
 		_add("piglet_walk%d" % step, _pen_pig(PIGLET, "" if step == 0 else PIGLET_STEP))
+	# The highlands: mountains, granite and gold-veined boulders, sheep, their goods and buildings.
+	# Mountains are drawn over a footprint of whole tiles: 4 by 2, 3 by 2, 4 by 2 and 2 by 2.
+	_add("mountain0", _mountain(64, 32, [[23, 16, 40, 22], [44, 15, 32, 19]], 3))
+	_add("mountain1", _mountain(48, 32, [[24, 15, 44, 23]], 7))
+	_add("mountain2", _mountain(64, 32, [[15, 17, 26, 14], [33, 14, 33, 17], [50, 17, 23, 13]], 11))
+	_add("mountain3", _mountain(32, 32, [[16, 16, 24, 15]], 13))
+	_add("ore_granite0", _granite_rock(16, 12, 51, "plain"))
+	_add("ore_granite1", _granite_rock(16, 14, 52, "tor"))
+	_add("ore_granite_low0", _granite_rock(11, 8, 53, "plain"))
+	_add("ore_granite_low1", _granite_rock(11, 9, 54, "tor"))
+	_add("ore_gold0", _gold_rock(16, 12, 61, "plain"))
+	_add("ore_gold1", _gold_rock(14, 13, 62, "crag"))
+	_add("ore_gold_low0", _gold_rock(11, 8, 63, "plain"))
+	_add("ore_gold_low1", _gold_rock(10, 9, 64, "crag"))
+	for name in ["granite", "wool", "cloth", "goldore", "coins"]:
+		var hg = _hl_grid({"granite": GRANITE, "wool": WOOL, "cloth": CLOTH, "goldore": GOLDORE, "coins": COINS}[name])
+		_add(name + "_c", _carried(hg))
+		outline(hg)
+		_add(name, hg)
+	for step in 2:   # sheep on the hills: two steps of walking, and grazing
+		_add("sheep_walk%d" % step, _sheep(SHEEP, [] if step == 0 else SHEEP_STEP))
+	_add("sheep_graze", _sheep(SHEEP_GRAZE, []))
+	_add("granitequarry", _granitequarry())
+	_add("goldmine", _goldmine())
+	_add("mint", _mint())
+	_add("sheepfarm", _sheepfarm())
+	_add("weaver", _weaver())
+	_add("brewery", _brewery())
+	_add("inn", _inn())
+	for f in 4:   # the drinkers on the inn's bench: in their laps, drinking, a toast
+		_add("inn_drinkers%d" % f, _inn_drinkers(f))
+	_add("cheer_note", _cheer_note(false))   # drifting up over buildings the inn cheers on
+	_add("cheer_notes", _cheer_note(true))
 	# Buildings stand square on the ground with grass at their feet.
-	for n in ["hq", "woodcutter", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker", "watchtower", "marketplace", "pigfarm", "butcher"]:
+	for n in ["hq", "woodcutter", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker", "watchtower", "marketplace", "pigfarm", "butcher", "brewery", "inn", "mint", "sheepfarm", "weaver"]:
 		_ground_building(imgs[n], n in SOFT_EDGED)
 		tex[n] = ImageTexture.create_from_image(imgs[n])
 	# The grass tufts at every building's foot in the meadow's own greens, not the brighter leaf
 	# greens, so they blend into the ground around them.
-	for n in ["hq", "woodcutter", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker", "watchtower", "coalmine", "ironmine", "scaffold", "storehouse", "marketplace", "pigfarm", "butcher"]:
+	for n in ["hq", "woodcutter", "forester", "sawmill", "sawmill_turn0", "sawmill_turn1", "sawmill_turn2", "sawmill_turn3", "quarry", "well", "farm", "mill", "bakery", "fisher", "hunter", "smokehouse", "smelter", "toolmaker", "watchtower", "coalmine", "ironmine", "scaffold", "storehouse", "marketplace", "pigfarm", "butcher", "brewery", "inn", "granitequarry", "goldmine", "mint", "sheepfarm", "weaver"]:
 		if imgs.has(n):
 			_meadow_tufts(imgs[n])
 			tex[n] = ImageTexture.create_from_image(imgs[n])
@@ -557,6 +590,9 @@ func build() -> void:
 		if n.begins_with("rock_") or n.begins_with("ore_"):
 			_meadow_tufts(imgs[n])
 			tex[n] = ImageTexture.create_from_image(imgs[n])
+	var inn_icon: Image = imgs["inn"].duplicate()   # the inn with its drinkers, for its build button
+	blit(inn_icon, imgs["inn_drinkers0"], 0, 0)
+	_add("inn_icon", inn_icon)
 	_add("shadow_s", _shadow(14, 5))
 	_add("shadow_xs", _shadow(9, 3))
 	_add("shadow_l", _shadow(24, 7))
@@ -2439,6 +2475,407 @@ func _butcher() -> Image:
 	return img
 
 
+# ---------------------------------------------------------------- the brewery and the inn
+
+# Beer: a wooden tankard with brass hoops and a handle, its foam head spilling over the rim.
+const BEER = [
+	"..........",
+	"...iiI....",
+	"..iiiiiI..",
+	"..pIiIww..",
+	"..yyyYYww.",
+	"..pWWwwYw.",
+	"..pWWww.w.",
+	"..yyyYYww.",
+	"..PWWww...",
+	"..........",
+]
+
+# The inn's drinkers, seated side by side on the bench and facing out: two regulars, one in
+# a green jerkin and a ginger-bearded one in blue, each with a tankard (see _inn_drinkers).
+const DRINK_PAL = {
+	"a": Color("6a3f22"), "A": Color("8a5a32"),   # brown hair
+	"r": Color("b8622a"), "R": Color("d9873f"),   # ginger hair and beard
+	"h": Color("f0c39a"), "H": Color("d9a27a"),   # skin
+	"e": Color("2a1d1a"),                         # eyes
+	"g": Color("5b8a3c"), "G": Color("456d2e"),   # green jerkin
+	"b": Color("4f74b0"), "B": Color("3a5788"),   # blue jerkin
+	"t": Color("806246"), "T": Color("614a34"),   # breeches
+	"k": Color("3d2c20"),                         # boots
+	"w": Color("c08a4a"), "W": Color("8a5a32"),   # tankard
+	"i": Color("efe6d2"),                         # foam
+}
+# Where the drinkers sit on the bench (the top left of the left one), in the inn's pixels.
+const INN_BENCH = Vector2i(1, 26)
+
+
+# One drinker, 7 wide and 9 tall, sitting with the top left of his head at (ox, oy).
+# pose: "lap" (tankard held in his lap), "drink" (lifted to his mouth) or "toast" (raised
+# high towards his neighbour, on the side `toward`: 1 right, -1 left).
+func _drinker(img: Image, ox: int, oy: int, hair: String, coat: String, beard: bool, pose: String, toward: int) -> void:
+	var put = func(x: int, y: int, k: String) -> void:
+		if ox + x >= 0 and ox + x < img.get_width() and oy + y >= 0:
+			img.set_pixel(ox + x, oy + y, DRINK_PAL[k])
+	var lit = hair.to_upper()
+	var dark = coat.to_upper()
+	# Head: hair on top and at the sides, a round face, eyes; the ginger one has a beard.
+	for x in range(1, 6):
+		put.call(x, 0, lit if x > 1 and x < 5 else hair)
+	put.call(1, 1, hair)
+	for x in range(2, 5):
+		put.call(x, 1, "h")
+	put.call(5, 1, "H")
+	for y in [2, 3]:
+		for x in range(1, 5):
+			put.call(x, y, "h")
+		put.call(5, y, "H")
+	put.call(2, 2, "e")
+	put.call(4, 2, "e")
+	if beard:
+		for x in range(1, 6):
+			put.call(x, 3, lit if x < 5 else hair)
+	# Body, the right side in shade; breeches on the bench and boots hanging below it.
+	for y in [4, 5]:
+		for x in range(1, 6):
+			put.call(x, y, dark if x == 5 else coat)
+	if beard:
+		put.call(3, 4, hair)
+	for x in range(1, 6):
+		put.call(x, 6, "T" if x == 5 else "t")
+	for y in [7, 8]:
+		put.call(1, y, "k")
+		put.call(5, y, "k")
+	var mug = func(x: int, y: int, w: int) -> void:   # foam over a wooden tankard, 3 tall
+		for i in w:
+			put.call(x + i, y, "i")
+			put.call(x + i, y + 1, "w" if i < w - 1 else "W")
+			put.call(x + i, y + 2, "w" if i < w - 1 else "W")
+	match pose:
+		"lap":   # arms down, both hands round the tankard
+			put.call(0, 4, dark)
+			put.call(6, 4, dark)
+			put.call(1, 5, "h")
+			put.call(5, 5, "h")
+			mug.call(2, 4, 3)
+		"drink":   # elbows out, the tankard tipped up to his mouth
+			put.call(0, 4, dark)
+			put.call(6, 4, dark)
+			put.call(1, 4, "h")
+			put.call(5, 4, "h")
+			mug.call(2, 3, 3)
+		"toast":   # one arm up, tankard high; the other hand on his knee
+			var arm = 6 if toward > 0 else 0
+			var free = 0 if toward > 0 else 6
+			for y in [2, 3, 4]:
+				put.call(arm, y, dark)
+			put.call(arm, 1, "h")
+			mug.call(arm, -1, 2)
+			if toward > 0:   # a splash of foam where the tankards meet
+				put.call(arm + 1, -2, "i")
+				put.call(arm + 2, -2, "i")
+			put.call(free, 4, dark)
+			put.call(free, 5, "h")
+
+
+# The two drinkers on the inn's bench, over the inn's own canvas so they line up with it.
+# frame 0: tankards in their laps; 1: the left one drinks; 2: a toast; 3: the right one drinks.
+func _inn_drinkers(frame: int) -> Image:
+	var img = Image.create(INN_W, INN_H, false, Image.FORMAT_RGBA8)
+	var poses = [["lap", "lap"], ["drink", "lap"], ["toast", "toast"], ["lap", "drink"]][frame]
+	_drinker(img, INN_BENCH.x, INN_BENCH.y, "a", "g", false, poses[0], 1)
+	_drinker(img, INN_BENCH.x + 8, INN_BENCH.y, "r", "b", true, poses[1], -1)
+	soft_outline(img)
+	return img
+
+
+# A barrel standing on end: two iron hoops, lit on the left, its lid catching the light.
+func _barrel(img: Image, x: int, y: int) -> void:
+	fill(img, x, y + 1, x + 3, y + 5, "W")
+	fill(img, x + 2, y + 1, x + 3, y + 5, "w")
+	px(img, x, y + 2, "p")
+	fill(img, x, y + 2, x + 3, y + 2, "M")
+	fill(img, x, y + 4, x + 3, y + 4, "M")
+	fill(img, x, y, x + 3, y, "p")
+	px(img, x + 3, y, "P")
+
+
+# A barrel lying on its side, 9 long: rounded ends, two iron hoops and the bung on top.
+func _barrel_side(img: Image, x: int, y: int) -> void:
+	fill(img, x + 1, y, x + 7, y, "p")
+	fill(img, x, y + 1, x + 8, y + 2, "W")
+	fill(img, x + 1, y + 3, x + 7, y + 3, "w")
+	for xx in [x, x + 8]:   # the heads, in shade
+		fill(img, xx, y + 1, xx, y + 2, "w")
+	for xx in [x + 2, x + 6]:
+		fill(img, xx, y, xx, y + 3, "M")
+		px(img, xx, y, "m")
+	px(img, x + 4, y, "b")
+
+
+# The brewery: a stone brewhouse under a teal tiled roof, a louvred vent on the ridge
+# letting out the steam. Through the wide arch a copper kettle sits over a glowing fire;
+# barrels of beer are stacked on their sides by the wall and a sheaf of wheat leans by the door.
+func _brewery() -> Image:
+	var img = Image.create(36, 30, false, Image.FORMAT_RGBA8)
+	# Stone walls, the right-hand end in shade.
+	_stones(img, 3, 14, 26, 27, 0.0)
+	for y in range(14, 28):
+		for x in range(22, 27):
+			img.set_pixel(x, y, img.get_pixel(x, y).lerp(_shade(img.get_pixel(x, y)), 0.35))
+	# The wide arch: dark inside, a copper kettle on a brick hearth over its fire.
+	for y in range(18, 28):
+		for x in range(6, 18):
+			if y == 18 and (x == 6 or x == 17):
+				continue
+			if y == 18 and (x == 7 or x == 16):
+				continue
+			if y == 19 and (x == 6 or x == 17):
+				continue
+			img.set_pixel(x, y, _shade(PAL["T"]) if y < 21 else PAL["T"])
+	for x in range(7, 17):   # the arch's stones, lit along their top
+		var y = 17 if x > 7 and x < 16 else 18
+		img.set_pixel(x, y, PAL["S"].lerp(PAL["s"], 0.3))
+	px(img, 6, 19, "S"); px(img, 17, 19, "s"); px(img, 6, 18, "S"); px(img, 17, 18, "s")
+	# The kettle: a round copper belly with a lid and a pipe going up into the dark.
+	var belly = {20: [10, 13], 21: [9, 14], 22: [8, 15], 23: [8, 15], 24: [8, 15], 25: [9, 14]}
+	for y in belly:
+		for x in range(belly[y][0], belly[y][1] + 1):
+			var ch = "B"
+			if x <= belly[y][0] + 1 and y < 24:
+				ch = "O"
+			elif x >= belly[y][1] - 1 or y == 25:
+				ch = "N"
+			px(img, x, y, ch)
+	fill(img, 10, 19, 13, 19, "N")   # the lid
+	px(img, 11, 19, "O")
+	fill(img, 11, 18, 12, 18, "O")
+	fill(img, 14, 18, 14, 19, "M")   # the pipe off to the vent
+	px(img, 9, 22, "y")              # a glint on the copper
+	fill(img, 8, 26, 15, 27, "q")    # the brick hearth, the fire glowing in its mouth
+	fill(img, 10, 26, 13, 26, "x")
+	for q in [[10, 26, "K"], [11, 26, "o"], [12, 26, "K"], [13, 26, "N"], [11, 27, "r"], [9, 27, "R"]]:
+		px(img, q[0], q[1], q[2])
+	# The door, plank by plank, under a wooden lintel.
+	fill(img, 19, 19, 22, 27, "w")
+	for x in [20, 22]:
+		fill(img, x, 19, x, 27, "W")
+	fill(img, 18, 18, 23, 18, "b")
+	px(img, 21, 23, "y")
+	# Teal tiled roof: rows of tiles, each row overhanging a little more.
+	for y in range(4, 14):
+		var x0 = [8, 7, 7, 6, 5, 4, 4, 3, 2, 1][y - 4]
+		var x1 = 29 - x0
+		for x in range(x0, x1 + 1):
+			var ch = "e"
+			if y == 4:
+				ch = "E"
+			elif y == 13:
+				ch = "t"
+			elif y % 3 == 1:
+				ch = "t" if (x + y) % 4 else "e"
+			elif (x + y) % 5 == 0:
+				ch = "E"
+			var c = PAL[ch]
+			if x <= x0 + 1:
+				c = c.lerp(PAL["E"], 0.5)
+			elif x >= x1 - 1:
+				c = _shade(c).lerp(c, 0.5)
+			img.set_pixel(x, y, c)
+	for x in range(3, 27):   # the eave shades the top of the wall
+		img.set_pixel(x, 14, _shade(img.get_pixel(x, 14)))
+	# The vent on the ridge: a little louvred box with its own cap.
+	fill(img, 14, 1, 19, 3, "w")
+	for y in [1, 3]:
+		fill(img, 15, y, 18, y, "T")
+	fill(img, 14, 1, 14, 3, "W")
+	fill(img, 13, 0, 20, 0, "t")
+	fill(img, 14, 0, 18, 0, "E")
+	# Barrels of beer by the wall: two standing, and one lying across them.
+	_barrel(img, 26, 21)
+	_barrel(img, 31, 21)
+	_barrel_side(img, 27, 17)
+	# A sack of grain by the arch, ears of wheat poking out of its neck.
+	fill(img, 1, 23, 4, 27, "i")
+	fill(img, 4, 24, 4, 27, "I")
+	fill(img, 1, 27, 4, 27, "I")
+	px(img, 2, 22, "i"); px(img, 3, 22, "I")
+	for q in [[1, 20, "Z"], [2, 19, "Z"], [3, 20, "z"], [4, 19, "Z"], [2, 21, "Y"], [3, 21, "Y"]]:
+		px(img, q[0], q[1], q[2])
+	soft_outline(img)
+	# Steam curling up from the vent, room above for it.
+	var out = Image.create(36, 33, false, Image.FORMAT_RGBA8)
+	blit(out, img, 0, 3)
+	img = out
+	for q in [[16, 2, "m"], [17, 2, "S"], [17, 1, "m"], [18, 1, "m"], [18, 0, "S"], [20, 0, "m"], [21, 0, "S"]]:
+		px(img, q[0], q[1], q[2])
+	_tufts(img, 30, [[1, false], [6, true], [18, false], [25, true], [30, false], [35, true]])
+	return img
+
+
+# Tufts of grass along a building's foot row y: [x, tall].
+func _tufts(img: Image, y: int, at: Array) -> void:
+	for t in at:
+		var x = t[0]
+		px(img, x - 1, y, "G")
+		px(img, x, y, "l")
+		px(img, x, y - 1, "l")
+		px(img, x + 1, y, "G")
+		if t[1]:
+			px(img, x + 1, y - 1, "l")
+			px(img, x - 1, y - 1, "G")
+
+
+# The inn: two storeys of plaster and timber under a blue slate roof, the upper floor
+# jutting out over the lower. Every window glows warm, smoke drifts from the chimney, a
+# sign with a tankard hangs from an iron bracket by the door, and a bench out front waits
+# for the drinkers (drawn over it, see _inn_drinkers).
+const INN_W = 40
+const INN_H = 37
+func _inn() -> Image:
+	var img = Image.create(INN_W, INN_H - 3, false, Image.FORMAT_RGBA8)
+	# Ground floor: plaster between timbers, the right-hand bay in shade, on a stone footing.
+	fill(img, 6, 22, 32, 32, "i")
+	fill(img, 26, 22, 32, 32, "I")
+	for x in [6, 17, 25, 32]:
+		fill(img, x, 22, x, 32, "w")
+	for x in range(6, 33):
+		px(img, x, 32, ["s", "S", "s", "d"][x % 4])
+	# Upper floor, jutting out a pixel each side, with crossed braces between the windows.
+	fill(img, 5, 13, 33, 20, "i")
+	fill(img, 27, 13, 33, 20, "I")
+	for x in [5, 13, 20, 27, 33]:
+		fill(img, x, 13, x, 20, "w")
+	fill(img, 4, 21, 34, 21, "W")   # the jetty beam
+	fill(img, 5, 22, 33, 22, "b")   # and the shadow under it
+	for q in [[14, 19], [21, 26]]:   # the braces
+		for i in 6:
+			px(img, q[0] + i, 14 + i, "w")
+			px(img, q[1] - i, 14 + i, "w")
+	# Lit windows: dark frames, warm panes with a cross of glazing bars.
+	var win = func(x: int, y: int, w: int, h: int) -> void:
+		fill(img, x, y, x + w + 1, y + h + 1, "w")
+		fill(img, x + 1, y + 1, x + w, y + h, "o")
+		for yy in range(y + 1, y + h + 1):
+			px(img, x + 1 + w / 2, yy, "W")
+		for xx in range(x + 1, x + w + 1):
+			px(img, xx, y + 1 + h / 2, "W")
+		px(img, x + 1, y + 1, "Z")   # the glass catching the light
+		fill(img, x, y + h + 2, x + w + 1, y + h + 2, "W")   # the sill
+	win.call(7, 14, 4, 3)
+	win.call(28, 14, 3, 3)
+	win.call(26, 24, 4, 3)
+	# The door, arched, with light spilling round its edge and a lantern by it.
+	fill(img, 18, 24, 23, 32, "w")
+	fill(img, 19, 23, 22, 23, "w")
+	fill(img, 19, 25, 22, 31, "W")
+	for x in [20, 22]:
+		fill(img, x, 25, x, 31, "w")
+	fill(img, 19, 24, 22, 24, "b")
+	px(img, 21, 28, "y")
+	fill(img, 18, 32, 23, 32, "S")   # the doorstep
+	px(img, 24, 25, "M")             # the lantern on its hook
+	fill(img, 24, 26, 24, 27, "o")
+	px(img, 24, 28, "N")
+	# Blue slate roof: rows of slates, each row overhanging a little more.
+	for y in range(4, 13):
+		var x0 = 9 - (y - 4) * 7 / 8
+		var x1 = INN_W - 1 - x0
+		for x in range(x0, x1 + 1):
+			var ch = "u"
+			if y == 4:
+				ch = "U"
+			elif y == 12:
+				ch = "v"
+			elif y % 2 == 1:
+				ch = "v" if (x + y) % 3 == 0 else "u"
+			elif (x * 2 + y) % 5 == 0:
+				ch = "U"
+			var c = PAL[ch]
+			if x <= x0 + 1:
+				c = c.lerp(PAL["U"], 0.5)
+			elif x >= x1 - 1:
+				c = _shade(c).lerp(c, 0.5)
+			img.set_pixel(x, y, c)
+	for x in range(5, 34):   # the eave shades the top of the wall
+		img.set_pixel(x, 13, _shade(img.get_pixel(x, 13)).lerp(img.get_pixel(x, 13), 0.4))
+	# A dormer window lit in the roof.
+	fill(img, 17, 6, 22, 11, "i")
+	fill(img, 18, 8, 21, 10, "w")
+	fill(img, 19, 9, 20, 10, "o")
+	px(img, 19, 9, "Z")
+	for i in 4:
+		px(img, 16 + i, 7 - i, "U")
+		px(img, 17 + i, 7 - i, "u")
+		px(img, 23 - i, 7 - i, "v")
+		px(img, 22 - i, 7 - i, "u")
+	# The stone chimney.
+	_stones(img, 28, 0, 31, 8, 0.0)
+	for y in range(0, 9):
+		img.set_pixel(31, y, _shade(img.get_pixel(31, y)).lerp(img.get_pixel(31, y), 0.5))
+	fill(img, 27, 0, 32, 0, "S")
+	# The sign: an iron bracket out from the corner post, a board hung on two chains with
+	# a foaming tankard painted on it.
+	fill(img, 33, 23, 38, 23, "M")
+	px(img, 33, 22, "m")
+	fill(img, 33, 24, 33, 25, "M")   # the brace under it
+	for x in [34, 38]:
+		px(img, x, 24, "d")
+	fill(img, 34, 25, 38, 30, "W")
+	fill(img, 34, 30, 38, 30, "w")
+	fill(img, 38, 25, 38, 30, "w")
+	fill(img, 34, 25, 37, 25, "p")
+	for q in [[35, 26, "i"], [36, 26, "I"], [35, 27, "y"], [36, 27, "Y"], [37, 27, "N"],
+			[35, 28, "B"], [36, 28, "N"], [37, 28, "N"]]:
+		px(img, q[0], q[1], q[2])
+	# A brace crossing the bay behind the bench.
+	for i in 8:
+		px(img, 8 + i, 23 + i, "w")
+		px(img, 15 - i, 23 + i, "w")
+	# The bench out front: a plank seat on stout legs.
+	fill(img, 1, 29, 16, 29, "p")
+	fill(img, 1, 30, 16, 30, "P")
+	for x in [2, 15]:
+		fill(img, x, 31, x, 32, "w")
+	soft_outline(img)
+	# Smoke curling from the chimney, room above for it.
+	var out = Image.create(INN_W, INN_H, false, Image.FORMAT_RGBA8)
+	blit(out, img, 0, 3)
+	img = out
+	for q in [[29, 2, "m"], [30, 2, "S"], [30, 1, "m"], [31, 1, "m"], [32, 0, "S"], [33, 0, "m"], [34, 0, "S"]]:
+		px(img, q[0], q[1], q[2])
+	_tufts(img, INN_H - 2, [[1, true], [5, false], [16, false], [25, true], [33, false], [37, true]])
+	return img
+
+
+# The cheer over a building near a supplied inn: a little gold note, and a pair joined by
+# a beam, that drift up and fade.
+func _cheer_note(pair: bool) -> Image:
+	var rows = [
+		"..Zy.",
+		"..yZy",
+		"..y.y",
+		"..y..",
+		"Zyy..",
+		"yyY..",
+		".Y...",
+	]
+	if pair:
+		rows = [
+			"..ZZZZZ",
+			"..yyyyy",
+			"..y...y",
+			"..y...y",
+			"Zyy.Zyy",
+			"yyY.yyY",
+			".Y...Y.",
+		]
+	var img = Image.create(rows[0].length() + 2, rows.size() + 2, false, Image.FORMAT_RGBA8)
+	blit(img, grid(rows), 1, 1)
+	soft_outline(img)
+	amber_edges(img)
+	return img
+
+
 # A stone well seen straight on: a tiled roof on two posts, a windlass with its crank,
 # and a banded bucket hanging over the dark shaft.
 func _well() -> Image:
@@ -3339,6 +3776,9 @@ const vec3 D_DARK = %s;
 const vec3 D_LIGHT = %s;
 const vec3 D_DEEP = %s;
 const vec3 R_LIGHT = %s;
+const vec3 H_LOW = %s;
+const vec3 H_HIGH = %s;
+const vec3 H_TOP = %s;
 
 bool same(vec3 a, vec3 b) { return all(lessThan(abs(a - b), vec3(0.006))); }
 bool flower(vec3 c) { return same(c, F_A) || same(c, F_B) || same(c, F_C) || same(c, F_D); }
@@ -3428,6 +3868,9 @@ void fragment() {
 		}
 		if (same(c, G_BASE) || same(c, G_DARK)) {
 			c = mix(c, G_LIGHT, g > 0.8 ? 0.55 : (g > 0.45 ? 0.3 : 0.0));
+		} else if (same(c, H_LOW) || same(c, H_HIGH) || same(c, H_TOP)) {
+			// The highland turf's own shades pale in the gusts too.
+			c = mix(c, H_TOP, g > 0.8 ? 0.5 : (g > 0.45 ? 0.25 : 0.0));
 		}
 	}
 	COLOR = vec4(c, rock ? 1.0 : src.a);
@@ -3435,7 +3878,8 @@ void fragment() {
 """ % [v.call(GRASS), v.call(GRASS_DARK), v.call(GRASS_DEEP), v.call(GRASS_LIGHT),
 		v.call(Color("e08a3c")), v.call(Color("b8433a")), v.call(Color("f4efe0")), v.call(Color("f2c94c")),
 		v.call(Color("86bde4")), v.call(Color("5f97cd")), v.call(Color("4b80ba")), v.call(Color("3c6ca6")), v.call(Color("7fb2dd")),
-		v.call(DRY[0]), v.call(DRY[1]), v.call(DRY[2]), v.call(DRY_TUFT), v.call(Color("cdbe9b"))]
+		v.call(DRY[0]), v.call(DRY[1]), v.call(DRY[2]), v.call(DRY_TUFT), v.call(Color("cdbe9b")),
+		v.call(HILL[0]), v.call(HILL[3]), v.call(HILL[4])]
 
 
 # Paints one road (a list of tile positions) as a dirt track into the road overlay.
@@ -3684,6 +4128,103 @@ func paint_wastes(img: Image, tiles: Dictionary) -> void:
 			var c = img.get_pixel(p.x, p.y)
 			c.a8 = 254
 			img.set_pixel(p.x, p.y, c)
+
+
+# Paints the highlands' rolling hills (a set of tile positions) into the ground image: the
+# grass rises and falls in low swells, lit on the slopes that face the light (from the left)
+# and darker on the far sides, with heather in place of the meadow's flowers and the odd grey
+# stone. Its edge fades into the meadow like the wastes'. Round the mountains (`rocky`
+# tiles) the grass wears through to scree.
+const HILL = [Color("427a3b"), Color("4c8a3d"), Color("5a9a48"), Color("68a950"), Color("78b65a")]   # deep shade to crest
+const HEATHER = [Color("7e5a8c"), Color("a27aae"), Color("5f4a6a")]
+const SCREE = [Color("858b98"), Color("767c8b"), Color("9aa0ab"), Color("5f6473")]   # mid, dark, light, darkest
+
+func paint_hills(img: Image, tiles: Dictionary, rocky := {}) -> void:
+	if tiles.is_empty():
+		return
+	var w = img.get_width()
+	var h = img.get_height()
+	var hill_f = _tile_field(tiles, w / TILE, h / TILE, 2)
+	var rock_f = _tile_field(rocky, w / TILE, h / TILE, 1) if not rocky.is_empty() else null
+	var area = {}
+	for t in tiles:
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				area[t + Vector2i(dx, dy)] = true
+	var meadow = [GRASS, GRASS_DARK, GRASS_LIGHT, GRASS_DEEP, Color("e08a3c"), Color("b8433a"), Color("f4efe0"), Color("f2c94c")]
+	var swell = func(x: float, y: float) -> float:
+		return _smooth_noise(x / 30.0, y / 20.0) * 0.7 + _smooth_noise(x / 13.0 + 7.0, y / 9.0) * 0.3
+	var scree = {}
+	for t in area:
+		if t.x < 0 or t.y < 0 or t.x * TILE >= w or t.y * TILE >= h:
+			continue
+		for ly in TILE:
+			for lx in TILE:
+				var x = t.x * TILE + lx
+				var y = t.y * TILE + ly
+				var old = img.get_pixel(x, y)
+				if not old in meadow:
+					continue   # ponds and their banks stay as they are
+				var r = (_hash(x * 5 + 2, y * 3 + 9) % 1000) / 1000.0
+				var wob = 0.08 * sin(x * 0.23 + y * 0.13) * sin(y * 0.29 - x * 0.09)
+				var f = hill_f.get_pixel(x, y).r + wob
+				if f < 0.28 + 0.36 * r:
+					continue   # still meadow
+				if rock_f != null and rock_f.get_pixel(x, y).r + wob > 0.62 + 0.3 * (r - 0.5):
+					scree[Vector2i(x, y)] = true
+					continue
+				# Which way the ground slopes here: lit where it rises away from the light.
+				var s = (swell.call(x + 2.0, y + 3.0) - swell.call(x - 2.0, y - 3.0)) * 9.0 + (r - 0.5) * 0.35
+				var tone = clampi(int(round(s * 2.0)) + 2, 0, 4)
+				var c = HILL[tone]
+				if old == GRASS_DARK:
+					c = HILL[maxi(tone - 1, 0)]
+				elif old == GRASS_LIGHT and y + 1 < h and x > 0 and x + 1 < w and img.get_pixel(x - 1, y + 1) == GRASS_DEEP \
+						and img.get_pixel(x + 1, y + 1) == GRASS_DEEP:
+					c = GRASS_LIGHT   # a tuft's tip, so the gusts bend it
+				elif old == GRASS_LIGHT:
+					c = HILL[mini(tone + 1, 4)]
+				elif old == GRASS_DEEP:
+					c = GRASS_DEEP   # tufts stay tufts, so the gusts still bend them
+				elif old != GRASS:
+					c = HEATHER[_hash(x, y) % 2]   # heather where the meadow had flowers
+				img.set_pixel(x, y, c)
+	# Heather in low clumps, and grey stones poking through the turf.
+	for t in area:
+		if not tiles.has(t):
+			continue
+		var hx = _hash(t.x * 13 + 5, t.y * 7 + 3)
+		var cx = t.x * TILE + 2 + hx % 12
+		var cy = t.y * TILE + 3 + (hx / 16) % 10
+		if scree.has(Vector2i(cx, cy)) or not img.get_pixel(cx, cy) in HILL:
+			continue
+		if hx % 5 < 2:
+			for q in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)]:
+				var p = Vector2i(cx, cy) + q
+				img.set_pixel(p.x, p.y, HEATHER[2] if q.y == 1 and q.x != 0 else HEATHER[(q.x + 2) % 2])
+		elif hx % 5 == 2:
+			img.set_pixel(cx, cy, SCREE[2])
+			img.set_pixel(cx + 1, cy, SCREE[0])
+			img.set_pixel(cx, cy + 1, SCREE[1])
+			img.set_pixel(cx + 1, cy + 1, SCREE[3])
+	# Scree round the mountains' feet: broken grey stone, mottled, with turf in its gaps.
+	for p in scree:
+		var n = _smooth_noise(p.x / 4.0, p.y / 3.0)
+		var c = SCREE[0] if n > 0.45 else SCREE[1]
+		var k = _hash(p.x * 3, p.y * 7) % 23
+		if k == 0:
+			c = SCREE[2]
+		elif k == 1:
+			c = SCREE[3]
+		elif n < 0.4:
+			c = HILL[1] if k % 3 else HILL[0]   # turf in the gaps
+		img.set_pixel(p.x, p.y, c)
+	for p in scree:   # loose stones: a light top over a dark base
+		if _hash(p.x * 7, p.y * 5) % 37 == 0 and scree.has(p + Vector2i(1, 1)):
+			img.set_pixel(p.x, p.y, SCREE[2])
+			img.set_pixel(p.x + 1, p.y, SCREE[2])
+			img.set_pixel(p.x, p.y + 1, SCREE[1])
+			img.set_pixel(p.x + 1, p.y + 1, SCREE[3])
 
 
 # A smooth 0..1 field over the whole map at pixel scale: 1 on the given tiles, blurred
@@ -4012,3 +4553,763 @@ func _meadow_tufts(img: Image) -> void:
 			var c = img.get_pixel(x, y)
 			if swap.has(c):
 				img.set_pixel(x, y, swap[c])
+
+
+# ---------------------------------------------------------------- the highlands
+
+# The highlands' own colours, for text grids alongside PAL (see _hl_grid).
+const HL_PAL = {
+	"Q": Color("d8c7c1"), "V": Color("b6a29d"), "X": Color("8c7b78"),   # granite: lit, mid, shade
+	"+": Color("4f4549"), "-": Color("dca294"),   # granite's black and pink flecks
+	"*": Color("f6f1e5"), "~": Color("dfd6c4"), "^": Color("b6ab96"),   # wool: lit, mid, shade
+	"#": Color("3f3538"), "@": Color("6a5c5a"),   # a sheep's dark face and legs, and their lit side
+	"<": Color("7d4f91"), ">": Color("a87bba"), "!": Color("56366b"),   # cloth, dyed purple
+	"%": Color("a8741f"), "&": Color("ebe7dc"),   # deep gold, white quartz
+}
+# Mountain rock, blue-grey from the deepest shade to the lit crags, and its snow.
+const PEAK_ROCK = [Color("464a5e"), Color("5b6176"), Color("767d92"), Color("959cb0"), Color("b6bccb")]
+const PEAK_SNOW = [Color("8ea2c2"), Color("c3cfe3"), Color("e9eef6"), Color("fbfcfe")]
+const HILL_STONE = {"S": Color("b9bdc8"), "s": Color("9196a5"), "d": Color("6c7183")}   # the hills' cool grey stone
+
+
+# A text grid in the highlands' colours (HL_PAL) as well as the usual palette.
+func _hl_grid(rows: Array) -> Image:
+	var w: int = rows[0].length()
+	var img = Image.create(w, rows.size(), false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in w:
+			var ch = rows[y][x]
+			if ch != ".":
+				img.set_pixel(x, y, HL_PAL[ch] if HL_PAL.has(ch) else PAL[ch])
+	return img
+
+
+# Goods of the highlands, 10 wide like the others.
+const GRANITE = [   # a squared block of granite, flecked black and pink
+	"..........",
+	"...QQQQQQ.",
+	"..Q+QQ-QQX",
+	"..VV-VV+VX",
+	"..V+VVV-VX",
+	"..VV-+VVVX",
+	"..........",
+]
+const WOOL = [   # a fleece, rolled up in a curly bundle
+	"..........",
+	"...**.*...",
+	"..*~**~*..",
+	".*~*~**~^.",
+	".~*~^*~^^.",
+	".^~~^~~^^.",
+	"..^^.^^^..",
+	"..........",
+]
+const CLOTH = [   # purple cloth, folded in a pile, a gold border woven along its edge
+	"..........",
+	"...>>>>>>.",
+	"..>>>>>>><",
+	"..<<<<<<<!",
+	".>>>>>>>!.",
+	".<yyyyyy<.",
+	".<<<<<<<!.",
+	"..!!!!!!..",
+	"..........",
+]
+const GOLDORE = [   # white quartz with gold in it
+	"..........",
+	"...&yS....",
+	"..&sZ&yS..",
+	"..ys&dyss.",
+	"..dYdd%dd.",
+	"..........",
+]
+const COINS = [   # a stack of gold coins, and one stood on its edge
+	"..........",
+	"......yyy.",
+	"..yyy.yZyY",
+	".yZZZyZyyY",
+	".YyyyYyyyY",
+	".%%%%%.YY.",
+	".yyyyy....",
+	".%%%%%....",
+	"..........",
+]
+
+# A sheep, side on and facing right: a lumpy fleece, a dark face and black legs. Two steps
+# of walking, and grazing with its head down.
+const SHEEP = [
+	"..**.**....",
+	".*~***~*#..",
+	"*~*~**~*@#@",
+	".^~~^~~^@@.",
+	"..#.#..#.#.",
+	"..#.#..#.#.",
+]
+const SHEEP_STEP = ["..##...##..", ".#..#.#..#."]   # legs mid-stride
+const SHEEP_GRAZE = [
+	"..**.**....",
+	".*~***~**..",
+	"*~*~**~*~#.",
+	".^~~^~~^@@#",
+	"..#.#..#@#@",
+	"..#.#..#.@.",
+]
+
+
+# A sheep out on the hills, soft-edged like the pigs in their pen. `step` swaps in the legs
+# mid-stride.
+func _sheep(rows: Array, step: Array) -> Image:
+	var r = rows.duplicate()
+	if not step.is_empty():
+		r[r.size() - 2] = step[0]
+		r[r.size() - 1] = step[1]
+	var img = Image.create(r[0].length() + 2, r.size() + 2, false, Image.FORMAT_RGBA8)
+	blit(img, _hl_grid(r), 1, 1)
+	soft_outline(img)
+	return img
+
+
+# A granite boulder: rounded, pinkish grey and flecked with black and pink, with a joint
+# running across it. A "tor" is a big rounded block sat on a flatter one.
+func _granite_rock(w: int, h: int, seed_n: int, style: String) -> Image:
+	var img = Image.create(w + 2, h + 3, false, Image.FORMAT_RGBA8)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = seed_n
+	var base = h + 1
+	var swap = {PAL["S"]: HL_PAL["Q"], PAL["s"]: HL_PAL["V"], PAL["d"]: HL_PAL["X"]}
+	if style == "tor":
+		_dome(img, rng, (w + 2) * 0.5, w * 1.0, h * 0.5, base, 0.03)
+		_recolour(img, swap)
+		var top = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+		_dome(top, rng, (w + 2) * 0.45, w * 0.7, h * 0.62, base - int(h * 0.42), 0.05)
+		_recolour(top, swap)
+		soft_outline(top)
+		blit(img, top, 0, 0)
+	else:
+		_dome(img, rng, (w + 2) * 0.48, w * 0.95, h, base, 0.05)
+		_recolour(img, swap)
+	_flecks(img, rng)
+	if style != "tor" and h > 9:   # a joint across the face
+		var y = base - h / 2
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0.0 and img.get_pixel(x, y - 1).a > 0.0 and rng.randf() < 0.85:
+				img.set_pixel(x, y, _shade(HL_PAL["X"]))
+				if img.get_pixel(x, y + 1).a > 0.0 and y + 1 < base:
+					img.set_pixel(x, y + 1, HL_PAL["Q"].lerp(img.get_pixel(x, y + 1), 0.4))
+	soft_outline(img)
+	_grass_foot(img, base, rng)
+	return img
+
+
+func _recolour(img: Image, swap: Dictionary) -> void:
+	for y in img.get_height():
+		for x in img.get_width():
+			var c = img.get_pixel(x, y)
+			if swap.has(c):
+				img.set_pixel(x, y, swap[c])
+
+
+# A boulder of the hills' grey stone, seamed with white quartz that glitters with gold.
+func _gold_rock(w: int, h: int, seed_n: int, style: String) -> Image:
+	var img = Image.create(w + 2, h + 4, false, Image.FORMAT_RGBA8)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = seed_n
+	var base = h + 2
+	if style == "crag":
+		_dome(img, rng, (w + 2) * 0.56, w * 0.8, h, base, 0.14)
+		_dome(img, rng, (w + 2) * 0.34, w * 0.66, h * 0.6, base)
+	else:
+		_dome(img, rng, (w + 2) * (0.42 if w > 13 else 0.5), w * (0.82 if w > 13 else 1.0), h, base)
+		if w > 13:
+			_dome(img, rng, w * 0.78, w * 0.42, h * 0.55, base)
+	for y in img.get_height():
+		for x in img.get_width():
+			var c = img.get_pixel(x, y)
+			for k in ["S", "s", "d"]:
+				if c == PAL[k]:
+					img.set_pixel(x, y, HILL_STONE[k])
+	# Quartz veins: pale streaks wandering across the face, with gold glinting in them.
+	for v in (3 if w > 12 else 2):
+		var x = rng.randi_range(2, w - 3)
+		var y = rng.randi_range(base - h + 3, base - 3)
+		var dir = 1 if rng.randf() < 0.5 else -1
+		for t in rng.randi_range(5, 8):
+			if x < 1 or x > w or y < 2:
+				break
+			if img.get_pixel(x, y).a > 0.0 and y < base - 1 and img.get_pixel(x, y - 1).a > 0.0:
+				var gold = t % 3 == 1
+				img.set_pixel(x, y, PAL["y"] if gold else HL_PAL["&"])
+				if gold and img.get_pixel(x, y + 1).a > 0.0 and y + 1 < base - 1:
+					img.set_pixel(x, y + 1, HL_PAL["%"])
+				if gold and rng.randf() < 0.5 and img.get_pixel(x, y - 1) != HL_PAL["&"]:
+					img.set_pixel(x, y - 1, PAL["Z"])
+			x += dir
+			if rng.randf() < 0.5:
+				y += 1 if rng.randf() < 0.6 else -1
+	soft_outline(img)
+	_grass_foot(img, base, rng)
+	return img
+
+
+# Grass growing up over a stone's foot, so it sits in the ground rather than on it.
+func _grass_foot(img: Image, base: int, rng: RandomNumberGenerator) -> void:
+	var foot = []
+	for x in img.get_width():
+		if img.get_pixel(x, base).a > 0.0:
+			foot.append(x)
+	if foot.size() < 3:
+		return
+	var spots = [foot[1], foot[foot.size() / 2 + rng.randi_range(-2, 2)], foot[foot.size() - 2]]
+	for x in spots:
+		px(img, x - 1, base + 1, "g")
+		px(img, x - 1, base, "G")
+		px(img, x, base + 1, "G")
+		px(img, x, base, "l")
+		px(img, x, base - 1, "l")
+		px(img, x + 1, base + 1, "g")
+		px(img, x + 1, base, "G")
+
+
+# A mountain: rugged peaks of blue-grey rock with snow on their tops and grass round their
+# feet. It is a little heightfield seen from the front and above, like the rest of the map:
+# its footprint (w by d art pixels, a whole number of tiles) lies flat on the ground and the
+# rock rises from it. `peaks` are [x, z, height, radius] in art pixels; light falls from the
+# left, and the foot has no edge, so it fades into the ground.
+func _mountain(w: int, d: int, peaks: Array, seed_n: int) -> Image:
+	var tallest = 0.0
+	for pk in peaks:
+		tallest = maxf(tallest, pk[2])
+	var top = int(tallest) + 3
+	var img = Image.create(w, top + d, false, Image.FORMAT_RGBA8)
+	var ph = float(seed_n) * 1.7
+	# Each peak gets lower shoulders on its flanks, so it is a massif and not a cone.
+	var rng = RandomNumberGenerator.new()
+	rng.seed = seed_n
+	var all = peaks.duplicate()
+	for pk in peaks:
+		for side in [-1, 1]:
+			all.append([pk[0] + side * pk[3] * rng.randf_range(0.35, 0.55), pk[1] + rng.randf_range(-2.0, 3.0),
+				pk[2] * rng.randf_range(0.45, 0.62), pk[3] * rng.randf_range(0.5, 0.62)])
+	var height = func(x: float, z: float) -> float:
+		var hh = 0.0
+		for pk in all:
+			var dx = (x - pk[0]) / pk[3]
+			var dz = (z - pk[1]) / (pk[3] * 0.6)
+			var t = sqrt(dx * dx + dz * dz)
+			if t < 1.0:
+				var ang = atan2(dz, dx)
+				# Ridges running down from the summit, and gullies between them.
+				var ridge = 0.84 + 0.16 * absf(sin(ang * 2.5 + ph + pk[0]))
+				hh = maxf(hh, pk[2] * pow(1.0 - t, 1.45) * ridge)
+		if hh <= 0.0:
+			return 0.0
+		var n = _smooth_noise(x / 5.0 + ph, z / 4.0) * 0.6 + _smooth_noise(x / 2.3, z / 2.1 + ph) * 0.4
+		var crag = (_smooth_noise(x / 1.4 + ph, z / 1.3) - 0.5) * 2.4   # small crags along the ridges
+		return hh * (0.8 + 0.34 * (1.0 - absf(n * 2.0 - 1.0))) + crag * clampf(hh / 8.0, 0.0, 1.0)
+	var light = Vector3(-0.75, 0.35, 0.62).normalized()
+	var grass = [GRASS_DEEP, GRASS_DARK, GRASS, GRASS_LIGHT]
+	for x in w:
+		var ybuf = img.get_height()
+		var z = float(d) - 0.25
+		while z >= 0.0:   # front to back, each column only drawn above what is in front
+			var hh: float = height.call(x + 0.5, z)
+			var foot = 2.5 + 2.5 * _smooth_noise(x / 2.5 + ph, z / 2.5)
+			if hh > foot:
+				var sy = int(round(top + z - hh))
+				if ybuf == img.get_height():
+					ybuf = int(round(top + z - foot)) + 1   # the foot: below it is open ground
+				if sy < ybuf:
+					var gx: float = height.call(x + 1.5, z) - height.call(x - 0.5, z)
+					var gz: float = height.call(x + 0.5, z + 1.0) - height.call(x + 0.5, z - 1.0)
+					var nrm = Vector3(-gx / 2.0, -gz / 2.0, 1.0).normalized()
+					var lit = nrm.dot(light)
+					var snow_at = tallest * 0.6 + 5.0 * (_smooth_noise(x / 3.0, z / 3.0 + ph) - 0.5)
+					var c: Color
+					if hh > snow_at and nrm.z > 0.3:
+						c = PEAK_SNOW[clampi(int((lit + 0.1) * 4.2), 0, 3)]
+					elif hh < foot + 2.0:
+						c = grass[clampi(int((lit + 0.2) * 3.5), 0, 3)]
+					else:
+						c = PEAK_ROCK[clampi(int((lit + 0.25) * 4.4), 0, 4)]
+					for yy in range(maxi(sy, 0), ybuf):
+						img.set_pixel(x, yy, c)
+					ybuf = sy
+			z -= 0.25
+	soft_outline(img)
+	# No edge round the grassy foot: it goes straight into the ground.
+	var edge = grass.map(func(c): return _shade(c))
+	for y in img.get_height():
+		for x in w:
+			var c = img.get_pixel(x, y)
+			if edge.any(func(e): return absf(e.r - c.r) + absf(e.g - c.g) + absf(e.b - c.b) < 0.02):
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+	return img
+
+
+# The granite quarry: a knoll of rounded pink granite with a square cut quarried out of its
+# face, the walls sawn flat and scored with drill holes, shear legs over the cut lifting a
+# block out on a rope, and dressed blocks stacked ready at the side.
+func _granitequarry() -> Image:
+	var img = Image.create(34, 26, false, Image.FORMAT_RGBA8)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 41
+	var swap = {PAL["S"]: HL_PAL["Q"], PAL["s"]: HL_PAL["V"], PAL["d"]: HL_PAL["X"]}
+	var crack = _shade(HL_PAL["X"])
+	# The knoll behind, in shadow, so the gaps between boulders read as deep cracks.
+	_dome(img, rng, 17.0, 31.0, 18.0, 24, 0.04)
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0.0:
+				img.set_pixel(x, y, crack)
+	for b in [[9.0, 12.0, 9.0, 13], [25.0, 12.0, 9.0, 13], [17.0, 14.0, 10.0, 9],
+			[5.0, 10.0, 8.0, 24], [29.0, 10.0, 8.0, 24]]:
+		var rock = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+		_dome(rock, rng, b[0], b[1] - 1.0, b[2] - 1.0, b[3] - 1, 0.05)
+		_recolour(rock, swap)
+		_flecks(rock, rng)
+		soft_outline(rock)
+		blit(img, rock, 0, 0)
+	# The cut: a back wall sawn sheer, lit on its left side, over a flat floor.
+	for y in range(8, 24):
+		for x in range(10, 25):
+			var c = HL_PAL["V"]
+			if y >= 20:
+				c = HL_PAL["Q"] if y == 20 else HL_PAL["Q"].lerp(HL_PAL["V"], 0.35)   # the floor
+			elif x <= 11:
+				c = HL_PAL["Q"]   # the lit side wall
+			elif x >= 23:
+				c = HL_PAL["X"]   # the side wall in shade
+			elif y == 8:
+				c = HL_PAL["Q"].lerp(HL_PAL["V"], 0.5)
+			img.set_pixel(x, y, c)
+	_flecks(img, rng, Rect2i(10, 8, 15, 16))
+	for x in range(13, 23, 3):   # drill holes down the back wall
+		for y in range(10, 20, 2):
+			img.set_pixel(x, y, _shade(HL_PAL["X"]))
+	blit(img, _hl_grid(["QQQQQQ", "VVV-VX", "V+VVVX"]), 13, 20)   # a block cut free on the floor
+	# Shear legs over the cut, a rope from their head, and a block swinging up on it.
+	for i in 22:
+		var y = 2 + i
+		px(img, 17 - i * 7 / 21, y, "W")
+		px(img, 18 + i * 7 / 21, y, "w")
+	fill(img, 16, 1, 19, 1, "b")
+	for y in range(2, 11):
+		px(img, 17, y, "P")
+	blit(img, _hl_grid(["QQQQQ", "VV-VX", "V+VVX"]), 15, 11)
+	# Dressed blocks stacked at the side, ready to go.
+	for q in [[25, 20], [29, 20], [27, 17]]:
+		blit(img, _hl_grid(["QQQQ.", "VV-VX", "V+VVX"]), q[0], q[1])
+	soft_outline(img)
+	for t in [[3, true], [9, false], [25, false], [32, true]]:
+		var x = t[0]
+		px(img, x - 1, 24, "G")
+		px(img, x, 24, "l")
+		px(img, x, 23, "l")
+		px(img, x + 1, 24, "G")
+		if t[1]:
+			px(img, x + 1, 23, "l")
+			px(img, x - 1, 23, "G")
+	return img
+
+
+# Flecks of black mica and pink feldspar over granite (all of it, or within `area`).
+func _flecks(img: Image, rng: RandomNumberGenerator, area := Rect2i()) -> void:
+	var r = area if area.has_area() else Rect2i(0, 0, img.get_width(), img.get_height())
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var c = img.get_pixel(x, y)
+			if not c in [HL_PAL["Q"], HL_PAL["V"], HL_PAL["X"]] or y == 0 or img.get_pixel(x, y - 1).a == 0.0:
+				continue
+			var k = rng.randf()
+			if k < 0.07:
+				img.set_pixel(x, y, HL_PAL["+"].lerp(c, 0.3))
+			elif k < 0.13:
+				img.set_pixel(x, y, HL_PAL["-"].lerp(c, 0.35 if c != HL_PAL["X"] else 0.6))
+
+
+# A gold mine: a heap of the hills' grey stone seamed with quartz and gold, a dressed stone
+# arch over the way in, a lantern, and a cart of glittering ore on the rails.
+func _goldmine() -> Image:
+	var img = Image.create(33, 22, false, Image.FORMAT_RGBA8)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 47
+	var crack = HILL_STONE["d"].lerp(PAL["x"], 0.3)
+	_dome(img, rng, 16.5, 25.0, 16.0, 20, 0.05)
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0.0:
+				img.set_pixel(x, y, crack)
+	for b in [[16.5, 12.0, 6.0, 9], [9.0, 9.0, 7.0, 14], [24.0, 9.0, 7.0, 14],
+			[6.0, 8.0, 6.0, 20], [27.0, 8.0, 6.0, 20]]:
+		var rock = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+		_dome(rock, rng, b[0], b[1] - 1.0, b[2] - 1.0, b[3] - 1, 0.07)
+		for y in rock.get_height():
+			for x in rock.get_width():
+				var c = rock.get_pixel(x, y)
+				for k in ["S", "s", "d"]:
+					if c == PAL[k]:
+						rock.set_pixel(x, y, HILL_STONE["s"] if k == "d" and y < 17 else HILL_STONE[k])
+		for v in 2:   # a quartz seam with gold in it
+			var x = int(b[0]) + rng.randi_range(-int(b[1] / 3), int(b[1] / 3))
+			var y = b[3] - 1 - rng.randi_range(2, int(b[2]) - 2)
+			var dir = 1 if rng.randf() < 0.5 else -1
+			for t in rng.randi_range(3, 5):
+				if x >= 0 and x < 33 and y > 0 and rock.get_pixel(x, y).a > 0.0 and rock.get_pixel(x, y - 1).a > 0.0:
+					rock.set_pixel(x, y, PAL["y"] if t % 2 == 1 else HL_PAL["&"])
+				x += dir
+				if rng.randf() < 0.5:
+					y += 1 if rng.randf() < 0.6 else -1
+		for y in rock.get_height():   # each boulder parted from the ones behind
+			for x in rock.get_width():
+				if rock.get_pixel(x, y).a == 0.0 and img.get_pixel(x, y).a > 0.0:
+					for dd in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						var q = Vector2i(x, y) + dd
+						if q.x >= 0 and q.y >= 0 and q.x < 33 and q.y < 22 and rock.get_pixel(q.x, q.y).a > 0.0:
+							rock.set_pixel(x, y, crack)
+							break
+		blit(img, rock, 0, 0)
+	# The way in, dark, under a round arch of dressed stone with a keystone.
+	for y in range(10, 21):
+		var c = _shade(PAL["x"]) if y < 13 else PAL["x"].lerp(_shade(PAL["x"]), float(20 - y) / 8.0)
+		for x in range(13, 21):
+			if y == 10 and (x == 13 or x == 20):
+				continue
+			img.set_pixel(x, y, c)
+	var arch = [[12, 20], [12, 19], [12, 18], [12, 17], [12, 16], [12, 15], [12, 14], [12, 13], [12, 12],
+		[13, 11], [13, 10], [14, 9], [15, 9], [16, 8], [17, 8], [18, 9], [19, 9], [20, 10], [20, 11],
+		[21, 12], [21, 13], [21, 14], [21, 15], [21, 16], [21, 17], [21, 18], [21, 19], [21, 20]]
+	for i in arch.size():
+		var q = arch[i]
+		var c = Color("d8d3c8") if q[0] < 17 else Color("b3ad9f")
+		if i % 3 == 2:
+			c = c.lerp(_shade(c), 0.5)   # the joints between the stones
+		img.set_pixel(q[0], q[1], c)
+	img.set_pixel(16, 7, Color("ece7dc")); img.set_pixel(17, 7, Color("d8d3c8"))   # keystone
+	# Rails, and a cart heaped with gold-flecked ore.
+	for y in [17, 19]:
+		fill(img, 14, y, 19, y, "w")
+	for y in range(16, 20):
+		px(img, 14, y, "M")
+		px(img, 19, y, "M")
+	fill(img, 14, 14, 19, 16, "W")
+	fill(img, 14, 16, 19, 16, "w")
+	px(img, 14, 14, "p")
+	for x in [15, 18]:
+		px(img, x, 17, "H")
+	for q in [[15, 13, "&"], [16, 13, "s"], [17, 13, "y"], [18, 13, "s"], [16, 12, "y"], [17, 12, "&"], [16, 11, "Z"]]:
+		if q[2] == "&":
+			img.set_pixel(q[0], q[1], HL_PAL["&"])
+		else:
+			px(img, q[0], q[1], q[2])
+	px(img, 22, 12, "M")   # a lantern by the arch
+	px(img, 22, 13, "o")
+	px(img, 22, 14, "y")
+	soft_outline(img)
+	for t in [[4, true], [9, false], [25, false], [29, true]]:
+		var x = t[0]
+		px(img, x - 1, 21, "G")
+		px(img, x, 21, "l")
+		px(img, x, 20, "l")
+		px(img, x + 1, 21, "G")
+		if t[1]:
+			px(img, x + 1, 20, "l")
+			px(img, x - 1, 20, "G")
+	return img
+
+
+# Dressed stone in neat courses, each course offset by half a block, the odd block a little
+# lighter or darker.
+func _ashlar(img: Image, x0: int, y0: int, x1: int, y1: int, base: Color) -> void:
+	for y in range(y0, y1 + 1):
+		var course = (y - y0) / 3
+		for x in range(x0, x1 + 1):
+			var bx = (x - x0 + (course % 2) * 3) / 6
+			var c = base
+			var hv = _hash(bx * 5 + 1, course * 7 + 3) % 5
+			if hv == 0:
+				c = c.lerp(Color.WHITE, 0.15)
+			elif hv == 1:
+				c = c.lerp(_shade(c), 0.25)
+			if (y - y0) % 3 == 2 or (x - x0 + (course % 2) * 3) % 6 == 5:
+				c = c.lerp(_shade(base), 0.5)
+			img.set_pixel(x, y, c)
+
+
+# The mint: a strong house of dressed stone under a blue slate roof, an iron-bound door, a
+# barred window glowing from the melting pot inside, a tall chimney, and a gold coin hung
+# out on a bracket for a sign. A chest of coins waits by the door.
+func _mint() -> Image:
+	var img = Image.create(36, 32, false, Image.FORMAT_RGBA8)
+	var stone = Color("c9c1b2")
+	_ashlar(img, 3, 15, 28, 29, stone)
+	for y in range(15, 30):
+		img.set_pixel(3, y, img.get_pixel(3, y).lerp(Color.WHITE, 0.25))
+		for x in [27, 28]:
+			img.set_pixel(x, y, img.get_pixel(x, y).lerp(_shade(img.get_pixel(x, y)), 0.35))
+	for x in range(3, 29):   # a plinth of bigger, darker stones
+		img.set_pixel(x, 29, stone.lerp(_shade(stone), 0.45 if x % 5 else 0.7))
+	for x in range(3, 29):   # shadow under the eaves
+		img.set_pixel(x, 15, _shade(img.get_pixel(x, 15)))
+	# The door: heavy planks in a round-headed opening, with iron straps and studs.
+	for y in range(20, 29):
+		for x in range(7, 13):
+			img.set_pixel(x, y, PAL["W"] if x % 2 else PAL["w"])
+	fill(img, 8, 19, 11, 19, "w")
+	for y in [22, 26]:
+		fill(img, 7, y, 12, y, "M")
+	px(img, 7, 22, "m"); px(img, 7, 26, "m")
+	px(img, 11, 24, "y")   # the ring handle
+	for q in [[6, 20], [6, 21], [6, 22], [7, 19], [8, 18], [9, 18], [10, 18], [11, 18], [12, 19], [13, 20], [13, 21], [13, 22]]:
+		img.set_pixel(q[0], q[1], stone.lerp(Color.WHITE, 0.3) if q[0] < 10 else stone.lerp(_shade(stone), 0.3))
+	for y in range(23, 29):
+		img.set_pixel(6, y, stone.lerp(Color.WHITE, 0.3))
+		img.set_pixel(13, y, stone.lerp(_shade(stone), 0.3))
+	# A barred window, glowing from the melting pot inside.
+	for y in range(19, 25):
+		for x in range(17, 24):
+			var dd = Vector2(x - 20, (y - 24) * 1.2).length()
+			img.set_pixel(x, y, PAL["x"].lerp(PAL["K"], clampf(1.0 - dd / 6.0, 0.0, 1.0)))
+	px(img, 19, 23, "o"); px(img, 20, 23, "y"); px(img, 21, 23, "o"); px(img, 20, 22, "K")
+	for x in [18, 20, 22]:
+		fill(img, x, 19, x, 24, "M")
+	fill(img, 17, 19, 23, 19, "M")
+	fill(img, 16, 25, 24, 25, "S")   # the sill
+	fill(img, 16, 18, 24, 18, "d")   # the lintel
+	# The coin sign on an iron bracket.
+	fill(img, 27, 17, 32, 17, "M")
+	px(img, 27, 16, "M")
+	px(img, 30, 18, "M")
+	blit(img, _hl_grid([".yyy.", "yZZyY", "yZyyY", "yyyYY", ".YYY."]), 28, 19)
+	# A blue slate roof, hipped, overhanging the walls.
+	for y in range(6, 16):
+		var x0 = 9 - (y - 6) * 8 / 9
+		var x1 = 22 + (y - 6) * 8 / 9
+		for x in range(x0, x1 + 1):
+			var ch = "u"
+			if y == 6:
+				ch = "U"
+			elif y == 15:
+				ch = "v"
+			elif y % 2 == 0:
+				ch = ["u", "U", "u", "v"][(x + y * 2) % 4]
+			var c = PAL[ch]
+			if x <= x0 + 1:
+				c = c.lerp(PAL["U"], 0.5)
+			elif x >= x1 - 1:
+				c = _shade(c).lerp(c, 0.5)
+			img.set_pixel(x, y, c)
+	# The chimney from the melting pot, tall, with smoke.
+	_ashlar(img, 21, 1, 24, 10, stone)
+	fill(img, 20, 1, 25, 1, "S")
+	for y in range(2, 11):
+		img.set_pixel(24, y, img.get_pixel(24, y).lerp(_shade(img.get_pixel(24, y)), 0.4))
+	# A chest of coins by the door, lid up.
+	fill(img, 15, 26, 20, 29, "w")
+	fill(img, 15, 26, 20, 26, "W")
+	fill(img, 15, 28, 20, 28, "M")
+	px(img, 17, 27, "y")
+	fill(img, 15, 24, 20, 24, "W")   # the lid, open behind
+	fill(img, 16, 25, 19, 25, "y")
+	px(img, 17, 25, "Z"); px(img, 19, 25, "Y")
+	soft_outline(img)
+	var out = Image.create(36, 35, false, Image.FORMAT_RGBA8)
+	blit(out, img, 0, 3)
+	img = out
+	for q in [[22, 3, "S"], [23, 3, "m"], [24, 1, "S"], [25, 1, "m"], [26, 0, "m"], [25, 0, "S"]]:
+		px(img, q[0], q[1], q[2])
+	for t in [[3, true], [15, false], [26, true], [33, false]]:
+		var x = t[0]
+		px(img, x - 1, 33, "G")
+		px(img, x, 33, "l")
+		px(img, x, 32, "l")
+		if x + 1 < 36:
+			px(img, x + 1, 33, "G")
+		if t[1]:
+			px(img, x + 1, 32, "l")
+			px(img, x - 1, 32, "G")
+	return img
+
+
+# The sheep farm: a shepherd's hut of rough stone under a thatched roof, and beside it a
+# fold of woven hurdles on the grass with a hay rack, a ewe lying down and her lamb, and
+# fleeces piled by the gate. The flock grazes out on the hills.
+func _sheepfarm() -> Image:
+	var img = Image.create(40, 31, false, Image.FORMAT_RGBA8)
+	# The fold's grass, in the meadow's own greens.
+	for y in range(14, 30):
+		for x in range(17, 39):
+			var h = _hash(x * 3 + 1, y * 5 + 2) % 11
+			var c = GRASS
+			if h < 2:
+				c = GRASS_DARK
+			elif h == 2:
+				c = GRASS_LIGHT
+			img.set_pixel(x, y, c)
+	for q in [[22, 25], [30, 27], [35, 22], [27, 20]]:   # tufts
+		img.set_pixel(q[0], q[1], GRASS_DEEP)
+		img.set_pixel(q[0] - 1, q[1] - 1, GRASS_DEEP)
+		img.set_pixel(q[0] + 1, q[1] - 1, GRASS_DEEP)
+		img.set_pixel(q[0], q[1] - 2, GRASS_LIGHT)
+	# Back hurdles: stakes with hazel woven between them.
+	for x in range(17, 39):
+		for y in range(11, 16):
+			var c = PAL["W"] if (x + y) % 2 == 0 else PAL["b"]
+			if y == 11:
+				c = PAL["P"] if x % 2 else PAL["W"]
+			img.set_pixel(x, y, c)
+	for x in [17, 24, 31, 38]:
+		fill(img, x, 10, x, 16, "w")
+		px(img, x, 10, "W")
+	for y in range(14, 29):   # the far side
+		px(img, 38, y, "W" if y % 2 else "b")
+	# A hay rack against the back hurdles.
+	fill(img, 19, 13, 23, 16, "w")
+	for x in [19, 21, 23]:
+		fill(img, x, 13, x, 16, "W")
+	fill(img, 19, 12, 23, 12, "z")
+	px(img, 20, 11, "Z"); px(img, 22, 11, "z")
+	# A ewe lying down, and her lamb standing by her.
+	blit(img, _hl_grid(["..*.**...", ".******.#", "*~**~*~@#", "~~^~~^^##", ".^^^^^^.."]), 27, 18)
+	blit(img, _hl_grid([".**.#", "*~*@#", "^~^#.", ".#.#."]), 33, 22)
+	# Fleeces piled by the gate.
+	blit(img, _hl_grid(["..**..", ".*~*~.", "*~^~*^", "^^^^^^"]), 18, 23)
+	# The hut: rough stone, lit on the left, shaded at the fold end.
+	_stones(img, 3, 16, 16, 29, 0.0)
+	for y in range(16, 30):
+		img.set_pixel(3, y, img.get_pixel(3, y).lerp(PAL["S"], 0.4))
+		for x in [15, 16]:
+			img.set_pixel(x, y, img.get_pixel(x, y).lerp(_shade(img.get_pixel(x, y)), 0.35))
+	for x in range(3, 17):
+		img.set_pixel(x, 16, _shade(img.get_pixel(x, 16)))
+	# A plank door and a small window.
+	fill(img, 6, 21, 10, 28, "w")
+	for x in [7, 9]:
+		fill(img, x, 21, x, 28, "W")
+	fill(img, 5, 20, 11, 20, "b")
+	px(img, 9, 25, "M")
+	fill(img, 12, 21, 14, 23, "x")
+	px(img, 13, 22, "o")
+	fill(img, 12, 24, 14, 24, "S")
+	# A crook leaning by the door.
+	fill(img, 4, 19, 4, 28, "W")
+	px(img, 5, 18, "W"); px(img, 6, 18, "W"); px(img, 6, 19, "W")
+	# Thatched roof, steep and overhanging.
+	for y in range(5, 17):
+		var x0 = 9 - (y - 5) * 7 / 11
+		var x1 = 10 + (y - 5) * 7 / 11
+		for x in range(x0, x1 + 1):
+			var ch = "z"
+			if y == 16:
+				ch = "Y"
+			elif (x * 3 + y) % 5 == 0:
+				ch = "Y"
+			elif (x + y * 2) % 4 == 1:
+				ch = "Z"
+			var c = PAL[ch]
+			if x <= x0:
+				c = c.lerp(PAL["Z"], 0.5)
+			elif x >= x1 - 1:
+				c = _shade(c).lerp(c, 0.45)
+			img.set_pixel(x, y, c)
+	for x in range(8, 12):   # the ridge, bound with cord
+		px(img, x, 4, "N" if x % 2 else "Y")
+	soft_outline(img, [Rect2i(17, 8, 22, 2)])
+	# Front hurdles over the fold, low enough to see the sheep over.
+	for x in range(17, 39):
+		for y in range(26, 29):
+			img.set_pixel(x, y, PAL["W"] if (x + y) % 2 == 0 else PAL["b"])
+		img.set_pixel(x, 26, PAL["P"] if x % 2 else PAL["W"])
+	for x in [17, 24, 31, 38]:
+		fill(img, x, 25, x, 29, "w")
+		px(img, x, 25, "W")
+	for x in range(17, 39):
+		img.set_pixel(x, 29, _shade(PAL["w"]))
+	for t in [[21, false], [28, true], [35, false]]:   # grass at the foot of the hurdles
+		var x = t[0]
+		px(img, x - 1, 29, "G")
+		px(img, x, 29, "l")
+		px(img, x + 1, 29, "G")
+		if t[1]:
+			px(img, x, 28, "l")
+	return img
+
+
+# The weaver's: a plastered, timber-framed cottage under a teal tiled roof, its wide front
+# open on a loom with purple cloth half woven, skeins of yarn hung up to dry under the eaves,
+# and bolts of cloth on a bench outside.
+func _weaver() -> Image:
+	var img = Image.create(34, 28, false, Image.FORMAT_RGBA8)
+	fill(img, 3, 13, 25, 26, "i")
+	fill(img, 19, 13, 25, 26, "I")
+	for x in [3, 18, 25]:
+		fill(img, x, 13, x, 26, "w")
+	fill(img, 3, 13, 25, 13, "w")
+	for x in range(3, 26):   # stone footing
+		px(img, x, 26, ["s", "S", "s", "d"][x % 4])
+	px(img, 4, 18, "w"); px(img, 5, 17, "w"); px(img, 6, 16, "w")   # a brace
+	# The open front, the loom inside: its frame, the warp threads, the cloth on the beam.
+	for y in range(16, 25):
+		for x in range(6, 17):
+			img.set_pixel(x, y, _shade(PAL["T"]) if y < 18 else PAL["T"])
+	fill(img, 7, 17, 15, 17, "W")   # the top beam
+	for x in range(8, 15):
+		for y in range(18, 21):
+			img.set_pixel(x, y, HL_PAL["~"] if x % 2 == 0 else HL_PAL["^"])   # warp
+	for y in range(21, 24):
+		for x in range(8, 15):
+			img.set_pixel(x, y, HL_PAL["<"] if (x + y) % 3 else HL_PAL[">"])   # the cloth so far
+	fill(img, 7, 24, 15, 24, "W")   # the breast beam
+	fill(img, 7, 17, 7, 24, "W")
+	fill(img, 15, 17, 15, 24, "w")
+	fill(img, 9, 20, 13, 20, "P")   # the shuttle's line
+	px(img, 11, 20, "p")
+	fill(img, 5, 15, 17, 15, "b")   # lintel
+	# The door.
+	fill(img, 20, 17, 23, 25, "w")
+	for x in [21, 23]:
+		fill(img, x, 17, x, 25, "W")
+	fill(img, 20, 16, 23, 16, "b")
+	px(img, 22, 21, "y")
+	# Teal tiled roof.
+	for y in range(3, 13):
+		var x0 = 8 - (y - 3) * 7 / 9
+		var x1 = 20 + (y - 3) * 7 / 9
+		for x in range(x0, x1 + 1):
+			var ch = "e"
+			if y == 3:
+				ch = "E"
+			elif y == 12:
+				ch = "t"
+			elif y % 2 == 1:
+				ch = "t" if (x + y) % 3 == 0 else "e"
+			elif (x + y) % 4 == 1:
+				ch = "E"
+			var c = PAL[ch]
+			if x <= x0:
+				c = c.lerp(PAL["E"], 0.5)
+			elif x >= x1 - 1:
+				c = _shade(c).lerp(c, 0.5)
+			img.set_pixel(x, y, c)
+	# Skeins of yarn on a pole out from the gable end: cream, purple, cream.
+	fill(img, 26, 13, 31, 13, "w")
+	for q in [[27, "~"], [29, "<"], [31, "*"]]:
+		var c1 = HL_PAL[q[1]]
+		for y in range(14, 18):
+			img.set_pixel(q[0], y, c1 if y % 2 else _shade(c1).lerp(c1, 0.5))
+		img.set_pixel(q[0], 18, _shade(c1))
+	# A bench with bolts of cloth on it.
+	fill(img, 26, 22, 32, 22, "p")
+	fill(img, 26, 23, 32, 23, "W")
+	fill(img, 27, 24, 27, 26, "w")
+	fill(img, 31, 24, 31, 26, "w")
+	blit(img, _hl_grid([".>>>>.", "><<<<!", "<!<<!!"]), 26, 19)
+	blit(img, _hl_grid(["~~~~", "^^^^"]), 28, 17)
+	soft_outline(img, [Rect2i(26, 14, 6, 5)])
+	for t in [[3, true], [18, false], [29, true]]:
+		var x = t[0]
+		px(img, x - 1, 27, "G")
+		px(img, x, 27, "l")
+		px(img, x + 1, 27, "G")
+		if t[1]:
+			px(img, x, 26, "l")
+	return img

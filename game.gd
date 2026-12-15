@@ -38,12 +38,17 @@ const SPEEDS = [[0.75, "x1", "speed1"], [3.0, "x3", "speed2"], [6.0, "x6", "spee
 const ZOOM_STEP = 1.1     # each scroll notch or zoom button press
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
-const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "pig", "meat", "rations",
-		"coal", "ironore", "iron", "tools"]
+const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "pig", "meat", "rations", "beer",
+		"coal", "ironore", "iron", "tools", "granite", "goldore", "coins", "wool", "cloth"]
+# The stock bar's boards: each of these goods starts a new one (wood and stone, food,
+# metal, and the highlands' goods).
+const BAR_GROUPS = ["log", "wheat", "coal", "granite"]
 # In the order they are needed: wood first, then the food chain, then the quarry (its workers
-# eat bread), then the metal chain that makes the tools every new worker needs.
+# eat bread), then the metal chain that makes the tools every new worker needs. The brewery
+# comes after the bakery and pig farm, so they are served wheat and water first.
 const BUILDING_TYPES = ["woodcutter", "sawmill", "forester", "farm", "well", "mill", "bakery", "fisher", "hunter",
-		"pigfarm", "butcher", "smokehouse", "quarry", "watchtower", "storehouse", "coalmine", "ironmine", "smelter", "toolmaker", "marketplace"]
+		"pigfarm", "butcher", "smokehouse", "brewery", "inn", "quarry", "watchtower", "storehouse", "coalmine", "ironmine", "smelter", "toolmaker", "marketplace",
+		"granitequarry", "goldmine", "mint", "sheepfarm", "weaver"]
 # What each building takes in and gives out, shown as icons on its build button.
 const CHAINS = {
 	"woodcutter": [["tree_round"], ["log"]], "sawmill": [["log"], ["plank"]],
@@ -52,6 +57,7 @@ const CHAINS = {
 	"fisher": [["pond"], ["fish"]], "hunter": [["tree_pine"], ["meat"]],
 	"pigfarm": [["wheat", "water"], ["pig"]], "butcher": [["pig"], ["meat", "meat"]],
 	"smokehouse": [["fish", "meat", "log"], ["rations"]],
+	"brewery": [["wheat", "water"], ["beer"]], "inn": [["bread", "beer"], ["cheer_note"]],
 	"quarry": [["rock_small", "bread", "rations"], ["stone"]],
 	"coalmine": [["ore_coal", "bread", "rations"], ["coal"]],
 	"ironmine": [["ore_iron", "bread", "rations"], ["ironore"]],
@@ -60,6 +66,11 @@ const CHAINS = {
 	"watchtower": [[], ["post"]],
 	"storehouse": [["plank", "bread"], ["plank", "bread"]],
 	"marketplace": [["plank", "stone"], ["iron", "tools"]],
+	"granitequarry": [["ore_granite0", "bread", "rations"], ["granite"]],
+	"goldmine": [["ore_gold0", "bread", "rations"], ["goldore"]],
+	"mint": [["goldore", "coal"], ["coins", "coins"]],
+	"sheepfarm": [["sheep_graze"], ["wool"]],
+	"weaver": [["wool", "wool"], ["cloth"]],
 }
 const COSTS = {
 	"woodcutter": {"plank": 2},
@@ -75,6 +86,8 @@ const COSTS = {
 	"pigfarm": {"plank": 3, "stone": 1},
 	"butcher": {"plank": 2, "stone": 1},
 	"smokehouse": {"plank": 2, "stone": 1},
+	"brewery": {"plank": 2, "stone": 2},
+	"inn": {"plank": 3, "stone": 3},
 	"coalmine": {"plank": 3},
 	"ironmine": {"plank": 3},
 	"smelter": {"plank": 2, "stone": 3},
@@ -82,31 +95,44 @@ const COSTS = {
 	"watchtower": {"plank": 3, "stone": 2},
 	"storehouse": {"plank": 3, "stone": 2},
 	"marketplace": {"plank": 3, "stone": 2},
+	"granitequarry": {"plank": 2},
+	"goldmine": {"plank": 3},
+	"mint": {"plank": 2, "granite": 2},
+	"sheepfarm": {"plank": 3, "stone": 1},
+	"weaver": {"plank": 2, "stone": 1},
 }
 const TITLES = {
 	"woodcutter": "Woodcutter", "forester": "Forester", "sawmill": "Sawmill", "quarry": "Quarry",
 	"well": "Well", "farm": "Farm", "mill": "Mill", "bakery": "Bakery",
 	"fisher": "Fisher", "hunter": "Hunter", "smokehouse": "Smokehouse",
-	"pigfarm": "Pig farm", "butcher": "Butcher",
+	"pigfarm": "Pig farm", "butcher": "Butcher", "brewery": "Brewery", "inn": "Inn",
 	"coalmine": "Coal mine", "ironmine": "Iron mine", "smelter": "Smelter", "toolmaker": "Toolmaker",
 	"watchtower": "Watchtower", "storehouse": "Storehouse", "marketplace": "Market",
+	"granitequarry": "Granite pit", "goldmine": "Gold mine", "mint": "Mint",
+	"sheepfarm": "Sheep farm", "weaver": "Weaver",
 }
 # Buildings that work the land around them: how far they reach (in tiles) and what they do there.
 const AREAS = {
 	"woodcutter": WOOD_RADIUS, "forester": FOREST_RADIUS, "quarry": QUARRY_RADIUS, "farm": FARM_RADIUS,
 	"fisher": FISH_RADIUS, "hunter": HUNT_RADIUS, "coalmine": MINE_RADIUS, "ironmine": MINE_RADIUS,
+	"granitequarry": MINE_RADIUS, "goldmine": MINE_RADIUS, "sheepfarm": SHEEP_RADIUS,
+	"inn": INN_RADIUS,
 }
 const AREA_TEXT = {
 	"woodcutter": "fells trees in the marked area", "forester": "plants trees in the marked area",
 	"quarry": "cuts rocks in the marked area", "farm": "sows fields in the marked area",
 	"fisher": "fishes the water in the marked area", "hunter": "hunts the forest in the marked area",
 	"coalmine": "digs coal in the marked area", "ironmine": "digs iron ore in the marked area",
+	"granitequarry": "cuts granite in the marked area", "goldmine": "digs gold ore in the marked area",
+	"sheepfarm": "grazes its sheep on the hills in the marked area",
+	"inn": "with bread and beer in, work in the marked area goes a quarter faster",
 }
 const BLURBS = {
 	"woodcutter": "build near trees", "forester": "plants trees around it",
 	"sawmill": "logs into planks", "quarry": "cuts stone, eats bread or rations",
 	"fisher": "build by water", "hunter": "build by a forest", "smokehouse": "fish or meat and a log into rations",
 	"pigfarm": "raises pigs on wheat and water", "butcher": "a pig into two meat",
+	"brewery": "wheat and water into beer", "inn": "bread and beer: nearby work goes faster",
 	"well": "draws water", "farm": "sows and harvests wheat",
 	"mill": "wheat into flour", "bakery": "flour and water into bread",
 	"coalmine": "on rock by coal, eats bread", "ironmine": "on rock by iron, eats bread",
@@ -114,6 +140,9 @@ const BLURBS = {
 	"watchtower": "claims the land around it",
 	"storehouse": "keeps spare goods near where they are made and needed",
 	"marketplace": "a merchant calls to swap spare goods for ones you lack",
+	"granitequarry": "on the hills by granite, eats bread", "goldmine": "on the hills by gold, eats bread",
+	"mint": "gold ore and coal into coins", "sheepfarm": "on open hills: sheep give wool",
+	"weaver": "two wool into cloth",
 }
 # Workshops: goods used for each one made, and seconds to make it.
 const RECIPES = {
@@ -125,13 +154,18 @@ const RECIPES = {
 	"butcher": {"in": {"pig": 1}, "out": "meat", "n": 2, "time": 9.0},
 	# "any": one of these as well (fish or meat).
 	"smokehouse": {"in": {"log": 1}, "any": ["fish", "meat"], "out": "rations", "time": 8.0},
+	"brewery": {"in": {"wheat": 1, "water": 1}, "out": "beer", "time": 10.0},
 	"smelter": {"in": {"coal": 1, "ironore": 1}, "out": "iron", "time": 8.0},
 	"toolmaker": {"in": {"iron": 1, "plank": 1}, "out": "tools", "time": 9.0},
+	"weaver": {"in": {"wool": 2}, "out": "cloth", "time": 9.0},
+	"mint": {"in": {"goldore": 1, "coal": 1}, "out": "coins", "n": 2, "time": 10.0},
 }
-# Mines: the seam they dig and the good it gives. They go on the wastes and dig seams nearby.
-const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"]}
+# Mines: the seam they dig and the good it gives. They dig seams nearby: the coal and iron
+# mines on the rocky wastes, the granite quarry and gold mine (HILL_ONLY) on the highlands.
+const MINES = {"coalmine": ["coal", "coal"], "ironmine": ["iron", "ironore"],
+		"granitequarry": ["granite", "granite"], "goldmine": ["gold", "goldore"]}
 # Workers who eat as they go, and what they eat.
-const EATERS = ["quarry", "coalmine", "ironmine"]
+const EATERS = ["quarry", "coalmine", "ironmine", "granitequarry", "goldmine"]
 const FOODS = ["bread", "rations"]
 # Distribution: for each good that more than one kind of building wants, who is served
 # first. "build" is any building site waiting for materials. Goods not listed here (added
@@ -139,12 +173,14 @@ const FOODS = ["bread", "rations"]
 const DIST_DEFAULT = {
 	"log": ["build", "sawmill", "smokehouse"],
 	"plank": ["build", "toolmaker"],
-	"bread": ["quarry", "coalmine", "ironmine"],
-	"rations": ["coalmine", "ironmine", "quarry"],
+	"bread": ["quarry", "coalmine", "ironmine", "granitequarry", "goldmine"],
+	"rations": ["coalmine", "ironmine", "quarry", "granitequarry", "goldmine"],
+	"coal": ["smelter", "mint"],
 }
 # Large buildings also take the tiles either side and the one behind (their yard), so
 # nothing else can be built, planted or routed there.
-const LARGE = ["hq", "sawmill", "farm", "mill", "bakery", "pigfarm", "smokehouse", "smelter", "toolmaker", "storehouse"]
+const LARGE = ["hq", "sawmill", "farm", "mill", "bakery", "pigfarm", "smokehouse", "smelter", "toolmaker", "storehouse", "brewery", "inn",
+		"sheepfarm", "mint"]
 const YARD = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]
 const NO_ROOM = "Not enough room for a large building"
 const MINE_RADIUS = 2
@@ -157,8 +193,31 @@ const MINE_STOCK = 8       # a mine rests while the HQ holds this many of what i
 # A building's worker needs a tool before starting. The HQ has a few to begin with; the
 # workers who make tools (miners, smelter and toolmaker) bring their own, so making more
 # tools can never be held up for want of one.
-const START_TOOLS = 10
-const OWN_TOOLS = ["coalmine", "ironmine", "smelter", "toolmaker", "watchtower", "storehouse", "marketplace"]
+# 12 (was 10): the goals need 9 workers before the toolmaker, so this leaves room for a few
+# extras (a fisher, a second farm) without the bakery or quarry going without.
+const START_TOOLS = 12
+const OWN_TOOLS = ["coalmine", "ironmine", "smelter", "toolmaker", "watchtower", "storehouse", "marketplace", "inn"]
+# When tools are short, these workers get them first, in this order: without planks, stone and
+# bread nobody can reach the wastes to make more, so a fisher or pig farm built early can't
+# take the quarry's tool and leave the guild stuck. Everyone else follows in the order built.
+const TOOLS_FIRST = ["woodcutter", "sawmill", "quarry", "farm", "well", "mill", "bakery"]
+# Workshops that rest while the stores hold this many of what they make (unless a goal asks
+# for more): the toolmaker doesn't burn every seam's ore into tools nobody needs yet, and once
+# there is bread to spare the mill leaves the wheat for the pig farm. The brewery stops at a few
+# barrels, enough to keep the inns going, and leaves the rest of the wheat and water for bread.
+const MAKE_STOCK = {"mill": 8, "bakery": 20, "smelter": 8, "toolmaker": 8, "brewery": 6, "weaver": 8, "mint": 20}
+# The highlands: a wedge of green hills in a corner of the map away from the wastes, with
+# impassable mountains, granite and gold seams, and pasture for sheep.
+const HILL_SIZE = 17.0      # how far the hills reach along each edge of their corner
+const HILL_SEAMS = [["gold", 2], ["granite", 3]]   # clumps of each kind of boulder (the gold, pickier, first)
+const HILL_ONLY = ["granitequarry", "goldmine", "sheepfarm"]
+# Mountains: [sprite, width, depth] of the footprint in tiles (the sprite is as wide).
+const MOUNTAINS = [["mountain0", 4, 2], ["mountain1", 3, 2], ["mountain2", 4, 2], ["mountain3", 2, 2]]
+const SHEEP_RADIUS = 3
+const SHEEP_PASTURE = 8     # free hill tiles in reach a sheep farm needs
+const SHEEP_MAX = 4         # sheep grazing round each farm
+const WOOL_TIME = 14.0
+const WOOL_STOCK = 12       # the sheep farm rests while the stores hold this much wool
 # Your land: tiles within this many of the HQ or a finished watchtower. Only there can you
 # build and work; past it the map is dark, fading out over FOG_FADE tiles in a dither.
 const LAND_HQ = 8.0
@@ -181,6 +240,20 @@ const FARM_FIELDS = 6
 const SOW_TIME = 5.0
 const FIELD_TIME = 40.0
 const HARVEST_TIME = 4.0
+# The inn: it keeps bread and beer in, and every INN_ROUND seconds serves a round (one of each).
+# While a round lasts, buildings within INN_RADIUS work CHEER_RATE times as fast. Inns don't add
+# up: a building near two is cheered the same as near one.
+const INN_RADIUS = 4
+const INN_ROUND = 30.0
+const INN_SERVES = ["bread", "beer"]
+const INN_KEEP = 2
+const CHEER_RATE = 1.25
+const NOT_CHEERED = ["watchtower", "storehouse", "marketplace", "inn"]   # nothing there to speed up
+const CHEER_EVERY = 5.0    # seconds between the notes over a cheered building
+const CHEER_RISE = 1.6     # how long each note takes to drift up and fade
+# Shown on cards and build buttons in place of the plain sprite: the mill with its sails, the
+# inn with its drinkers.
+const PICS = {"mill": "mill_icon", "inn": "inn_icon"}
 # The merchant: once a market is built he calls every few minutes of game time, walking in
 # from the map's edge, stays a while with two or three deals, then goes.
 const MERCHANT_FIRST = 40.0    # game seconds from the first market to his first visit
@@ -190,19 +263,22 @@ const MERCHANT_SPEED = 1.6     # tiles a second
 # What each good is worth to him. He sells a lot worth about TRADE_LOT and asks a quarter
 # more than it is worth in return, so trading is fair but a little dear.
 const TRADE_VALUE = {"log": 1, "plank": 2, "stone": 2, "wheat": 1, "water": 1, "flour": 2, "fish": 2,
-		"meat": 2, "pig": 3, "bread": 3, "rations": 4, "coal": 2, "ironore": 2, "iron": 6, "tools": 10}
+		"meat": 2, "pig": 3, "bread": 3, "rations": 4, "coal": 2, "ironore": 2, "iron": 6, "tools": 10, "beer": 3,
+		"granite": 4, "wool": 2, "cloth": 5, "goldore": 4, "coins": 12}
 const TRADE_LOT = 10.0
 const TRADE_MARKUP = 1.25
 const TRADE_KEEP = 3   # he never takes the last few of anything
 const TRADE_LOW = 4    # a good counts as short below this many in store
-const STATUS_SHOWN = ["store full", "no trees", "no room", "no rocks", "needs food", "no water", "no forest", "no ore", "needs tools"]
+const STATUS_SHOWN = ["store full", "no trees", "no room", "no rocks", "needs food", "no water", "no forest", "no ore", "needs tools",
+		"needs beer", "needs bread", "no pasture"]
 # The build menu's tabs: id, name, icon, and the buildings in each.
 const BUILD_TABS = [
 	["all", "All", "", []],
 	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry", "storehouse", "marketplace"]],
-	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "pigfarm", "butcher", "smokehouse"]],
+	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "pigfarm", "butcher", "smokehouse", "brewery", "inn"]],
 	["metal", "Mining & Metal", "tools", ["coalmine", "ironmine", "smelter", "toolmaker"]],
 	["def", "Defence", "shield_icon", ["watchtower"]],
+	["hills", "Highlands", "goldore", ["granitequarry", "goldmine", "mint", "sheepfarm", "weaver"]],
 ]
 const UI_DARK = Color("2a1d1a")
 const UI_WOOD = Color("5b3a22")
@@ -224,7 +300,14 @@ var trees = []      # Array of Vector2i (fully grown)
 var rocks = {}      # Vector2i -> stone left
 var water = {}      # Vector2i -> true (pond tiles)
 var wastes = {}     # Vector2i -> true (dry rocky ground: only mines, flags and roads go here)
-var ores = {}       # Vector2i -> {type: "coal" | "iron", left: loads still in the seam}
+var hills = {}      # Vector2i -> true (the highlands' grassy hills)
+var mountains = []  # {sprite, pos (top-left tile of the footprint), size, tiles (all it blocks)}
+var hill_ores = {}  # the granite and gold boulders as the map was made (for old saves)
+var pastures = {}   # sheep farm id -> the free hill tiles its sheep can graze
+var sheep = {}      # sheep farm id -> [{at, to, wait, left}] for each of its sheep
+var sheep_rng = RandomNumberGenerator.new()   # their own, so the game's random numbers don't change
+var seen = {}       # good -> true once the stores have held it: the stock bar shows only these
+var ores = {}       # Vector2i -> {type: "coal" | "iron" | "granite" | "gold", left: loads still in the seam}
 var fields = {}     # Vector2i -> {age, farm}
 var owned = {}      # Vector2i -> true: your land
 var land_src = []   # [centre tile, radius] for the HQ and each finished watchtower
@@ -242,6 +325,7 @@ var hq_id = 0
 var mode = "road"
 var sel_flag = null
 var sel_building = -1   # id of the building whose details are shown
+var cheer_inns = []     # inns serving a round just now (their neighbours work faster)
 var msg = ""
 var msg_time = 0.0
 var buttons = {}
@@ -282,7 +366,9 @@ var font_bold: FontFile
 var top_panel: ColorRect
 var bottom_bar: HBoxContainer
 var stock_labels = {}
-var stock_cells = []   # one per good: its icon with the number below
+var stock_cells = {}   # good -> its icon with the number below
+var stock_rows = []    # the stock bar's rows of boards (the second used only when one won't fit)
+var stock_boards = []  # each board: [panel, its goods]
 var top_bar_h = 106.0
 var edge: ColorRect
 var build_scroll: ScrollContainer
@@ -306,10 +392,16 @@ const WORK_SOUNDS = {
 	"smelter": ["working", "furnace", 2.6],
 	"toolmaker": ["working", "anvil", 1.2],
 	"butcher": ["working", "chop", 2.2],
+	"granitequarry": ["working", "stone", 0.9],
+	"goldmine": ["working", "mine", 1.1],
+	"mint": ["working", "anvil", 1.8],
+	"brewery": ["working", "splash", 3.5],
 }
 # Goals, in order: [kind, what, how many, text, reward, hint]. "build" counts finished buildings of
 # a type, "make" counts goods made since the start, "butcher" counts the meat butchers have
-# made, "count" counts every finished building.
+# made, "count" counts every finished building. Tools come as rewards early, while they are
+# scarce: building the quarry brings two, so a player who built extras early still gets its
+# worker going (and the stone goal after it). Once the toolmaker is up, rewards are iron for it.
 const GOALS = [
 	["build", "woodcutter", 1, "Build a woodcutter", {"log": 4}, "Put it near trees, then build a\nroad from its flag to the castle"],
 	["build", "sawmill", 1, "Build a sawmill", {"plank": 4}, "Anywhere on your roads:\nit turns logs into planks"],
@@ -317,7 +409,7 @@ const GOALS = [
 	["build", "forester", 1, "Build a forester", {"plank": 4}, "Next to the woodcutter, so it\nreplants the trees it fells"],
 	["build", "farm", 1, "Build a farm", {"plank": 4}, "It needs open grass around it\nfor its fields"],
 	["make", "bread", 5, "Bake 5 bread", {"stone": 6}, "A mill grinds the wheat; a well\nand a bakery make the bread"],
-	["build", "quarry", 1, "Build a quarry", {"bread": 4}, "Near grey boulders. Its workers\neat bread or rations"],
+	["build", "quarry", 1, "Build a quarry", {"tools": 2, "bread": 2}, "Near grey boulders. Its workers\neat bread or rations"],
 	["make", "stone", 10, "Cut 10 stone", {"plank": 6, "tools": 2}, "Keep bread coming to the quarry"],
 	["build", "watchtower", 1, "Build a watchtower", {"plank": 4}, "Build it near your border: your\nland grows around it"],
 	["wastes", "ore_coal", 1, "Reach the rocky wastes", {"stone": 4, "bread": 4}, "Keep building watchtowers out\ntowards the dry, rocky corner"],
@@ -325,13 +417,20 @@ const GOALS = [
 	["make", "coal", 10, "Mine 10 coal", {"bread": 6}, "A coal mine beside dark-veined\nboulders in the rocky wastes"],
 	["make", "iron", 5, "Smelt 5 iron", {"plank": 8}, "An iron mine by rust-veined\nboulders, then a smelter"],
 	["make", "tools", 5, "Make 5 tools", {"stone": 8}, "A toolmaker turns iron and\nplanks into tools"],
-	["make", "rations", 5, "Smoke 5 rations", {"tools": 2}, "A fisher by a pond or a hunter\nin a forest, then a smokehouse"],
-	["count", "", 20, "Have 20 buildings", {"tools": 3}, "Grow every chain: more of each\nbuilding makes more goods"],
+	["make", "rations", 5, "Smoke 5 rations", {"iron": 2}, "A fisher by a pond or a hunter\nin a forest, then a smokehouse"],
+	["count", "", 20, "Have 20 buildings", {"tools": 2}, "Grow every chain: more of each\nbuilding makes more goods"],
 	["make", "plank", 100, "Make 100 planks", {"stone": 10}, "Add more woodcutters, foresters\nand sawmills"],
-	["make", "bread", 50, "Bake 50 bread", {"tools": 4}, "More farms, and a second mill\nand bakery"],
+	["make", "bread", 50, "Bake 50 bread", {"stone": 8, "iron": 2}, "More farms, and a second mill\nand bakery"],
 	["make", "pig", 5, "Raise 5 pigs", {"plank": 6, "stone": 4}, "A pig farm feeds its pigs\nwheat and water"],
-	["butcher", "meat", 10, "Butcher 10 meat", {"tools": 3}, "A butcher makes two meat\nfrom every pig"],
-	["trade", "marketplace", 1, "Trade with a merchant", {"tools": 3}, "Build a market. When a merchant\ncalls, tap him and take a deal"],
+	["butcher", "meat", 10, "Butcher 10 meat", {"rations": 4}, "A butcher makes two meat\nfrom every pig"],
+	["trade", "marketplace", 1, "Trade with a merchant", {"iron": 3}, "Build a market. When a merchant\ncalls, tap him and take a deal"],
+	["make", "beer", 10, "Brew 10 beer", {"stone": 6}, "A brewery turns wheat and water\ninto beer"],
+	["build", "inn", 1, "Open an inn", {"plank": 6, "bread": 4}, "Among busy buildings: fed bread\nand beer, it speeds up work nearby"],
+	["highlands", "ore_gold0", 1, "Reach the highlands", {"plank": 6, "bread": 4}, "Build watchtowers out towards\nthe green hills and mountains"],
+	["make", "granite", 10, "Cut 10 granite", {"bread": 6}, "A granite pit on the hills,\nbeside the speckled boulders"],
+	["make", "cloth", 5, "Weave 5 cloth", {"plank": 6, "stone": 4}, "A sheep farm on open hills,\nthen a weaver for its wool"],
+	["make", "goldore", 10, "Mine 10 gold ore", {"bread": 6, "rations": 2}, "A gold mine by the gold-veined\nboulders on the hills"],
+	["make", "coins", 20, "Strike 20 coins", {"granite": 4, "tools": 2}, "A mint turns gold ore and\ncoal into coins"],
 ]
 var goal_idx = 0
 # What the King says as each goal starts, in the same order as GOALS.
@@ -357,6 +456,13 @@ const KING_GOALS = [
 	"The hunters can only take what the forests give. A pig farm raises pigs on wheat and water, year in, year out.",
 	"Now a butcher, my lord, to turn those pigs into meat: two from every pig, and the smokehouse makes rations of it.",
 	"Merchants travel the borderland. Build a market, my lord, and swap our spare goods for what we lack.",
+	"The workers grumble, my lord: all bread and no beer! A brewery turns wheat and water into ale.",
+	"Now give them somewhere to drink it. Build an inn among your busiest buildings: well fed and cheered, they work a quarter faster.",
+	"Far off lie the highlands: green hills under snowy peaks. Build watchtowers out towards them, my lord.",
+	"The hills hold granite, harder than any stone. A granite pit by the speckled boulders, and keep it fed.",
+	"Sheep thrive on the hills. A sheep farm with open slopes around it, then a weaver to make cloth of the wool.",
+	"There is gold in those hills! A gold mine beside the gold-veined boulders, my lord.",
+	"Gold ore is no use to anyone as it is. A mint strikes it into coins, with coal for its furnace.",
 ]
 # What the King says as he hands over a goal's reward, in turn.
 const KING_PRAISE = [
@@ -372,10 +478,12 @@ const KING_TIPS = {
 	"carry": "See the carrier? Each road has one, taking goods from flag to flag. Long roads are slow: split them with flags.",
 	"needs food": "Those workers are hungry! Bread or rations must reach them along the roads.",
 	"store full": "The castle has plenty of that, so the workers rest until some is used.",
-	"needs tools": "A new worker needs a tool before starting. A toolmaker can make more.",
+	"needs tools": "We have run out of tools, my lord! New workers wait until a toolmaker makes more. Removing a building gives its tool back.",
 	"no trees": "The woodcutter has felled every tree nearby. A forester will plant more.",
 	"no room": "There's no room left around that building. Give it some open ground.",
+	"no pasture": "The sheep need open hillside to graze. Keep roads and buildings off the slopes round the sheep farm.",
 	"share": "Two kinds of building want the same goods. Tap the castle, then Distribution, to choose who is served first.",
+	"needs beer": "The inn has run dry, my lord! A brewery makes beer from wheat and water, and the inn needs bread as well.",
 	"merchant": "A merchant has come to the market! Tap him or the market to see his deals: our spare goods for what we lack.",
 }
 var tutorial_on = true    # the King's hints and glowing buttons (kept with the settings)
@@ -495,17 +603,26 @@ func _ready() -> void:
 	waste_tiles = wastes.keys()
 	_make_trees()
 	_make_rocks()
+	_make_highlands()
 	if saved != null:
 		_apply_save(saved)
 	var ground_img = art.ground(GW, GH)
 	art.paint_water(ground_img, water)
 	art.paint_wastes(ground_img, wastes)
+	var peaks = {}   # scree gathers round the mountains' feet
+	for m in mountains:
+		for dy in m.size.y:
+			for dx in m.size.x:
+				peaks[m.pos + Vector2i(dx, dy)] = true
+	art.paint_hills(ground_img, hills, peaks)
 	ground_tex = ImageTexture.create_from_image(ground_img)
 	_make_ground_layer()
 	if saved == null:
 		var hq = _add_building("hq", HQ_POS, true)
 		hq.stock = {"log": 4, "plank": 16, "stone": 7, "bread": 4, "tools": START_TOOLS}
 		hq_id = hq.id
+		for g in ["log", "plank", "stone"] + hq.stock.keys():   # the basics, and what the HQ starts with
+			seen[g] = true
 	else:
 		_after_network_change()   # paints the saved roads and footpaths
 	_make_fog()
@@ -604,18 +721,21 @@ func _build_ui() -> void:
 	edge.color = Color(0, 0, 0, 0)
 	edge.anchor_right = 1.0
 	top_panel.add_child(edge)
-	var row = HBoxContainer.new()   # centred across the bar
-	row.anchor_right = 1.0
-	row.offset_left = 8
-	row.offset_right = -8
-	row.offset_top = 4
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 4)
-	top_panel.add_child(row)
-	# The goods in three boards: building materials, food, and the metal chain.
+	for i in 2:   # two rows, centred across the bar; the second only when one won't fit
+		var row = HBoxContainer.new()
+		row.anchor_right = 1.0
+		row.offset_left = 8
+		row.offset_right = -8
+		row.offset_top = 4
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 4)
+		top_panel.add_child(row)
+		stock_rows.append(row)
+	# The goods in boards (building materials, food, the metal chain, the highlands), each
+	# shown once the stores have held it (see _arrange_stock).
 	var group: HBoxContainer = null
 	for g in GOODS:
-		if g in ["log", "wheat", "coal"]:
+		if g in BAR_GROUPS or group == null:
 			var board = PanelContainer.new()
 			var look = _tex_box("ui_tab", 10, 0)
 			look.content_margin_left = 6
@@ -624,14 +744,16 @@ func _build_ui() -> void:
 			look.content_margin_bottom = 4
 			board.add_theme_stylebox_override("panel", look)
 			board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(board)
+			stock_rows[0].add_child(board)
 			group = HBoxContainer.new()
 			group.add_theme_constant_override("separation", 0)
 			board.add_child(group)
+			stock_boards.append([board, []])
 		var cell = VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 0)
 		group.add_child(cell)
-		stock_cells.append(cell)
+		stock_cells[g] = cell
+		stock_boards[-1][1].append(g)
 		stock_labels[g] = _stock(cell, art.scaled(g, 3))
 		_shadowed(stock_labels[g])
 	_build_goal_panel(ui)
@@ -1134,7 +1256,7 @@ func _dist_refresh() -> void:
 			box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			main.add_child(box)
 			var pic = TextureRect.new()
-			var pic_name = "scaffold" if key == "build" else ("mill_icon" if key == "mill" else key)
+			var pic_name = "scaffold" if key == "build" else PICS.get(key, key)
 			pic.texture = art.scaled(pic_name, 2 if art.imgs[pic_name].get_height() <= 34 else 1)
 			pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 			pic.custom_minimum_size = Vector2(0, 62)
@@ -1277,6 +1399,10 @@ func _update_info() -> void:
 	elif b.status in STATUS_SHOWN:
 		state = b.status.capitalize()
 		bad = true
+	elif b.type == "inn":
+		state = "Cheering %d buildings" % _inn_reach(b).size()
+	if state == "Working" and _cheered(b):
+		state = "Working %d%% faster" % roundi((CHEER_RATE - 1.0) * 100.0)
 	info_state.text = state
 	info_state.add_theme_color_override("font_color", Color("ff9a7a") if bad else Color("b8e08a"))
 	info_bar.visible = not b.built
@@ -1319,6 +1445,11 @@ func _update_info() -> void:
 			_info_good(g, "%d/%d" % [b.stock.get(g, 0), INPUT_KEEP])
 		_info_arrow()
 		_info_good(r.out, "x%d" % r.n if r.has("n") else "")
+	elif b.type == "inn":   # what it has in, and the cheer it gives
+		for g in INN_SERVES:
+			_info_good(g, "%d/%d" % [b.stock.get(g, 0), INN_KEEP])
+		_info_arrow()
+		_info_good("cheer_note", "+%d%%" % roundi((CHEER_RATE - 1.0) * 100.0))
 	elif b.type == "marketplace":
 		pass   # the deals, when a merchant is here
 	elif _is_store(b):   # the goods it holds most of
@@ -1336,7 +1467,7 @@ func _update_info() -> void:
 	info_goods.visible = info_goods.get_child_count() > 0
 	if info_for != sel_building:
 		info_for = sel_building
-		var pic = "mill_icon" if b.type == "mill" else b.type
+		var pic = PICS.get(b.type, b.type)
 		var big = maxf(art.tex[pic].get_width(), art.tex[pic].get_height())
 		info_pic.texture = art.scaled(pic, maxi(1, int(84.0 / big)))   # as large as fits its square
 		var what: String = "holds the guild's goods and sends them out along the roads" if b.hq \
@@ -1511,7 +1642,8 @@ func _king_tips() -> void:
 			continue
 		if not b.built and not _reachable(b.flag, hq_flag) and goal_idx > 1:
 			_king_tip("road")   # the first two goals have the glowing buttons instead
-		if KING_TIPS.has(b.get("status", "")):
+		# Every new worker waits a moment for a tool on its way; the tip is for when there are none.
+		if KING_TIPS.has(b.get("status", "")) and (b.status != "needs tools" or _store_total("tools") == 0):
 			_king_tip(b.status)
 	for r in roads:
 		if r.state == "carry":
@@ -1630,8 +1762,8 @@ func _build_button(t: String, pic_h: int) -> Button:
 	var pic = TextureRect.new()
 	pic.texture = art.scaled(t, 2)
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	if t == "mill":   # too tall for the row at 2x: shown with its sails, shrunk to fit
-		pic.texture = art.scaled("mill_icon", 2)
+	if PICS.has(t):   # too tall at 2x: with its sails or drinkers, shrunk to fit
+		pic.texture = art.scaled(PICS[t], 2)
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.custom_minimum_size = Vector2(0, pic_h)   # same height for all, so the rows line up
@@ -1783,7 +1915,7 @@ func _cost_long(t: String) -> String:
 
 func _choose_building(t: String) -> void:
 	build_panel.visible = false
-	_bar_look(build_btn, art.scaled("mill_icon" if t == "mill" else t, 2), TITLES[t])
+	_bar_look(build_btn, art.scaled(PICS.get(t, t), 2), TITLES[t])
 	_set_mode(t)
 
 
@@ -1889,6 +2021,219 @@ func _make_wastes() -> void:
 			if not occ.has(p):
 				ores[p] = {"type": kind, "left": ORE_PER_SEAM}
 				occ[p] = "ore"
+
+
+# The highlands: grassy hills in a corner away from the wastes (the one with least water,
+# the far corner if it ties), with mountains towards the map's edges and clumps of granite
+# and gold boulders. Grey boulders and most trees keep off the hills. It draws on its own
+# random numbers, so the rest of the map comes out as it always did for a seed.
+func _make_highlands() -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = hash(map_seed * 7 + 3)
+	var dry = Vector2.ZERO   # the wastes' corner: where most of their tiles are
+	for w in wastes:
+		dry += Vector2(w)
+	dry /= maxf(wastes.size(), 1.0)
+	var wc = Vector2i(1 if dry.x > GW / 2.0 else 0, 1 if dry.y > GH / 2.0 else 0)
+	var best = Vector2i(1, 1) - wc
+	var best_score = 1 << 30
+	for cn in [Vector2i(1, 1) - wc, Vector2i(wc.x, 1 - wc.y), Vector2i(1 - wc.x, wc.y)]:
+		var score = 0
+		for w in water:
+			var uv = _corner_uv(w, cn)
+			if uv.x + uv.y < HILL_SIZE:
+				score += 1
+		for w in wastes:
+			if _corner_uv(w, cn).x + _corner_uv(w, cn).y < HILL_SIZE + 4.0:
+				score += 2
+		if score < best_score:
+			best = cn
+			best_score = score
+	var ph = rng.randf() * TAU
+	var k = 1.6   # over 1: a rounded wedge, reaching well in along the diagonal
+	for y in GH:
+		for x in GW:
+			var p = Vector2i(x, y)
+			if water.has(p) or _by_wastes(p) or Vector2(p).distance_to(Vector2(HQ_POS)) < 10.0:
+				continue
+			var uv = _corner_uv(p, best)
+			var s = (uv.x - uv.y) / maxf(uv.x + uv.y, 0.001)
+			var size = HILL_SIZE * (1.0 + 0.1 * sin(3.0 * PI * s + ph))
+			if pow(uv.x, k) + pow(uv.y, k) < pow(size, k):
+				hills[p] = true
+	# Clear the hills of grey boulders and most trees: open grazing.
+	for p in hills:
+		if occ.get(p, "") == "rock":
+			rocks.erase(p)
+			occ.erase(p)
+		elif occ.get(p, "") == "tree" and art._hash(p.x * 3 + 1, p.y * 5 + 2) % 6 != 0:
+			trees.erase(p)
+			occ.erase(p)
+	# Mountains along the map's edges first, kept apart, and never cutting off any of the hills.
+	var spots = []
+	var keys = hills.keys()
+	keys.sort()   # the same order every time, whatever order the tiles went in
+	for p in keys:
+		var uv = _corner_uv(p, best)
+		if uv.x + uv.y < HILL_SIZE * 0.85:
+			spots.append([minf(uv.x, uv.y) + rng.randf() * 5.0, p])
+	spots.sort_custom(func(a, b): return a[0] < b[0])
+	var want = rng.randi_range(4, 6)
+	var small = 0
+	for sp in spots:
+		var p: Vector2i = sp[1]
+		if mountains.size() >= want:
+			break
+		# The big ones first, in a random order; the small peak at most twice.
+		var order = [0, 1, 2]
+		for i in range(2, 0, -1):
+			var j = rng.randi_range(0, i)
+			var o = order[i]
+			order[i] = order[j]
+			order[j] = o
+		if small < 2:
+			order.append(3)
+		for mi in order:
+			if _try_mountain(MOUNTAINS[mi], p):
+				small += 1 if mi == 3 else 0
+				break
+	# Seams: clumps of granite and of gold boulders, spaced apart, each with room for a mine;
+	# the gold in among the mountains.
+	var free = hills.keys().filter(func(p): return p.x > 1 and p.y > 1 and p.x < GW - 2 and p.y < GH - 3 and not occ.has(p))
+	free.sort()
+	var seeds = []
+	for kind in HILL_SEAMS if not free.is_empty() else []:
+		var placed = 0
+		for tries in 200:
+			if placed >= kind[1]:
+				break
+			var p: Vector2i = free[rng.randi_range(0, free.size() - 1)]
+			if occ.has(p) or seeds.any(func(o): return _dist(p, o) < 4):
+				continue
+			if kind[0] == "gold" and tries < 150 and not mountains.any(func(m): return m.tiles.any(func(t): return _dist(t, p) <= 3)):
+				continue
+			var room = 0
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var q = p + Vector2i(dx, dy)
+					if hills.has(q) and not occ.has(q):
+						room += 1
+			if room < 12:
+				continue
+			seeds.append(p)
+			placed += 1
+			var near = [p]
+			var dirs = DIRS.duplicate()
+			var first = rng.randi_range(0, 3)
+			for i in 4:
+				var q = p + dirs[(first + i) % 4]
+				if hills.has(q) and not occ.has(q) and near.size() < rng.randi_range(2, 3):
+					near.append(q)
+			for q in near:
+				ores[q] = {"type": kind[0], "left": ORE_PER_SEAM}
+				occ[q] = "ore"
+				hill_ores[q] = ores[q].duplicate()
+
+
+# Puts mountain m ([sprite, width, depth]) with its footprint's top-left at p, if it fits on
+# the hills clear of the others and leaves every hill tile reachable. Returns whether it did.
+func _try_mountain(m: Array, p: Vector2i) -> bool:
+	var tiles = _mountain_tiles(m[0], p, Vector2i(m[1], m[2]))
+	if tiles.is_empty():
+		return false
+	var ok = true
+	for t in tiles:
+		if not _in_bounds(t) or water.has(t) or (t.y >= p.y and not hills.has(t)):
+			ok = false
+			break
+		for d in [Vector2i(0, 1), Vector2i(0, 2), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			if occ.get(t + d, "") == "mountain" or occ.get(t - d, "") == "mountain":
+				ok = false   # a pass between every two
+	if not ok:
+		return false
+	var kept = {}
+	for t in tiles:
+		kept[t] = occ.get(t, "")
+		occ[t] = "mountain"
+	if _hills_open():
+		for t in tiles:
+			if kept[t] == "tree":
+				trees.erase(t)
+			elif kept[t] == "rock":
+				rocks.erase(t)
+		mountains.append({"sprite": m[0], "pos": p, "size": Vector2i(m[1], m[2]), "tiles": tiles})
+		return true
+	for t in tiles:   # it would shut some of the hills off: put the ground back
+		if kept[t] == "":
+			occ.erase(t)
+		else:
+			occ[t] = kept[t]
+	return false
+
+
+# The tiles a mountain blocks: its footprint (top-left tile p), and the ones behind it that
+# its rock covers. Empty if it would reach off the map.
+func _mountain_tiles(sprite: String, p: Vector2i, size: Vector2i) -> Array:
+	var tiles = []
+	for dy in size.y:
+		for dx in size.x:
+			tiles.append(p + Vector2i(dx, dy))
+	var img: Image = art.imgs[sprite]
+	var foot = _mountain_foot(p, size)
+	var top_left = foot - Vector2(img.get_width(), img.get_height()) * PIX * Vector2(0.5, 1.0)
+	for dx in size.x:
+		for dy in range(1, 4):
+			var t = p + Vector2i(dx, -dy)
+			var c = _node_pos(t)
+			var a = (c - top_left) / PIX
+			var b = (c + Vector2(0, 8) - top_left) / PIX
+			if a.y < 0 or img.get_pixelv(Vector2i(a)).a < 0.5 or img.get_pixelv(Vector2i(b)).a < 0.5:
+				break
+			tiles.append(t)
+	for t in tiles:
+		if not _in_bounds(t):
+			return []
+	return tiles
+
+
+# Where a mountain's sprite stands: the middle of its footprint's front edge.
+func _mountain_foot(p: Vector2i, size: Vector2i) -> Vector2:
+	return _node_pos(p + Vector2i(0, size.y - 1)) + Vector2(size.x * CELL / 2.0 - CELL / 2.0, CELL / 2.0)
+
+
+# Whether every hill tile can still be walked to from the HQ, round water and mountains.
+func _hills_open() -> bool:
+	var seen_t = {HQ_POS: true}
+	var queue = [HQ_POS]
+	var qi = 0
+	while qi < queue.size():
+		var cur: Vector2i = queue[qi]
+		qi += 1
+		for d in DIRS:
+			var n: Vector2i = cur + d
+			if _in_bounds(n) and not seen_t.has(n) and not water.has(n) and occ.get(n, "") != "mountain":
+				seen_t[n] = true
+				queue.append(n)
+	for h in hills:
+		if not seen_t.has(h) and occ.get(h, "") != "mountain":
+			return false
+	return true
+
+
+# A save from before the highlands: keep the hills (they are only ground), and the mountains
+# and boulders whose tiles are still free there.
+func _graft_highlands() -> void:
+	var fresh = mountains
+	mountains = []
+	for m in fresh:
+		if m.tiles.all(func(t): return not occ.has(t)):
+			for t in m.tiles:
+				occ[t] = "mountain"
+			mountains.append(m)
+	for q in hill_ores:
+		if not occ.has(q):
+			ores[q] = hill_ores[q]
+			occ[q] = "ore"
 
 
 # How far a tile is from the two map edges that meet at a corner (0 or 1 on each axis).
@@ -2426,10 +2771,7 @@ func _layout() -> void:
 		_layout.call_deferred()   # lay out again once the view has its new size
 		return
 	var vs = _view_size()
-	# The goods along the top, each icon over its number, spread evenly across the bar.
-	var cell_w = clampf(floorf((vs.x - 16.0 - 3.0 * 12.0 - 2.0 * 4.0) / GOODS.size()), 28.0, 46.0)
-	for cell in stock_cells:
-		cell.custom_minimum_size = Vector2(cell_w, 0)
+	_arrange_stock()
 	top_panel.offset_bottom = top_bar_h
 	edge.offset_top = top_bar_h - 3
 	edge.offset_bottom = top_bar_h
@@ -2472,6 +2814,52 @@ func _layout() -> void:
 	build_panel.offset_top = -BOTTOM_BAR - minf(rows * 154.0 + 32.0 + 16.0 + 48.0, vs.y - top_bar_h - BOTTOM_BAR - 16.0)
 	_dist_refresh()
 	_clamp_cam()
+
+
+# The stock bar: only the goods seen so far, in their boards (a board with none hides). One
+# row while every good gets a cell as wide as its icon; past that the boards wrap onto a
+# second row, split where the wider row is narrowest. top_bar_h follows the bar's height.
+func _arrange_stock() -> void:
+	var vs = _view_size()
+	var counts = []   # goods shown on each board that has any
+	var shown = []
+	for bd in stock_boards:
+		var n = 0
+		for g in bd[1]:
+			stock_cells[g].visible = seen.has(g)
+			n += 1 if seen.has(g) else 0
+		bd[0].visible = n > 0
+		if n > 0:
+			counts.append(n)
+			shown.append(bd[0])
+	# The widest cell a row of boards allows: the bar less the board frames and gaps.
+	var widest = func(from: int, to: int) -> float:
+		var n = 0
+		for i in range(from, to):
+			n += counts[i]
+		return floorf((vs.x - 16.0 - (to - from) * 12.0 - (to - from - 1) * 4.0) / maxi(n, 1))
+	var split = counts.size()   # boards on the first row
+	var cell_w = widest.call(0, counts.size()) if counts.size() > 0 else 46.0
+	if cell_w < 30.0 and counts.size() > 1:
+		cell_w = 0.0
+		for k in range(1, counts.size()):
+			var w = minf(widest.call(0, k), widest.call(k, counts.size()))
+			if w > cell_w:
+				cell_w = w
+				split = k
+	cell_w = clampf(cell_w, 28.0, 46.0)
+	for g in stock_cells:
+		stock_cells[g].custom_minimum_size = Vector2(cell_w, 0)
+	for i in shown.size():
+		var row: HBoxContainer = stock_rows[0 if i < split else 1]
+		if shown[i].get_parent() != row:
+			shown[i].reparent(row, false)
+		row.move_child(shown[i], -1)   # keep the boards in order
+	var two = split < shown.size()
+	stock_rows[1].visible = two
+	var row_h = stock_rows[0].get_combined_minimum_size().y
+	stock_rows[1].offset_top = stock_rows[0].offset_top + row_h + 1.0
+	top_bar_h = 106.0 + ((row_h + 1.0) if two else 0.0)
 
 
 # ---------------------------------------------------------------- camera
@@ -2714,13 +3102,18 @@ func _build_problem(p: Vector2i, type := "") -> String:
 	var f = p + Vector2i(0, 1)
 	if not _in_bounds(p) or not _in_bounds(f):
 		return "No room for the door flag"
+	if occ.get(p, "") == "mountain":
+		return "Nothing can be built on a mountain"
 	if occ.has(p):
 		return "That spot is taken"
 	if not owned.has(p) or not owned.has(f):
 		return "Outside your land: build a watchtower"
-	if MINES.has(type) and not wastes.has(p):
+	var waste_mine = MINES.has(type) and type not in HILL_ONLY
+	if type in HILL_ONLY and not hills.has(p):
+		return "%s goes on the highland hills" % TITLES[type]
+	if waste_mine and not wastes.has(p):
 		return "Mines go on the rocky wastes"
-	if not MINES.has(type) and type != "watchtower" and wastes.has(p):
+	if not waste_mine and type != "watchtower" and wastes.has(p):
 		return "Only mines go on the rocky wastes"
 	if occ.has(f) and not flags.has(f) and occ[f] != "road":
 		return "Door spot is blocked"
@@ -2830,6 +3223,7 @@ func _process(delta: float) -> void:
 	for f in fields:
 		fields[f].age = minf(fields[f].age + delta, FIELD_TIME)
 	_update_buildings(delta)
+	_update_sheep(delta)
 	_tick_merchant(delta)
 	for r in roads:
 		_tick_carrier(r, delta)
@@ -2861,8 +3255,15 @@ func _process(delta: float) -> void:
 func _update_hud() -> void:
 	zoom_box.visible = not build_panel.visible and not dist_panel.visible   # out of the way of the menus
 	var total = _store_totals()
+	var new_good = false
 	for g in GOODS:
 		stock_labels[g].text = str(total.get(g, 0))
+		# A good joins the bar the first time the stores hold it (or anyone makes it).
+		if not seen.has(g) and (total.get(g, 0) > 0 or produced.get(g, 0) > 0):
+			seen[g] = true
+			new_good = true
+	if new_good:
+		_layout()   # the bar may need a second row, and everything below it moves
 	msg_label.text = msg if msg_time > 0.0 else ""
 	_update_goal()
 
@@ -2877,6 +3278,7 @@ func _grow_saplings(dt: float) -> void:
 
 
 func _update_buildings(dt: float) -> void:
+	cheer_inns = buildings.values().filter(func(o): return o.type == "inn" and o.built and o.get("cheer", 0.0) > 0.0)
 	for id in buildings:
 		var b = buildings[id]
 		if b.hq:
@@ -2913,43 +3315,92 @@ func _update_buildings(dt: float) -> void:
 				b.has_tool = true
 			else:
 				if b.status != "needs tools" and _store_total("tools") == 0:
-					_toast("No tools left for a worker: build a toolmaker")
+					_toast("No tools left: a toolmaker makes more")
 				b.status = "needs tools"
 				_request(b, "tools", 1)
 				continue
+		var wdt = dt * _cheer_rate(b)   # an inn nearby speeds the work up
 		match b.type:
 			"woodcutter":
-				_tick_woodcutter(b, dt)
-			"coalmine", "ironmine":
-				_tick_mine(b, dt)
+				_tick_woodcutter(b, wdt)
+			"coalmine", "ironmine", "granitequarry", "goldmine":
+				_tick_mine(b, wdt)
+			"sheepfarm":
+				_tick_sheepfarm(b, wdt)
 			"forester":
-				_tick_forester(b, dt)
+				_tick_forester(b, wdt)
 			"quarry":
-				_tick_quarry(b, dt)
+				_tick_quarry(b, wdt)
 			"well":
-				_tick_well(b, dt)
+				_tick_well(b, wdt)
 			"farm":
-				_tick_farm(b, dt)
+				_tick_farm(b, wdt)
 			"watchtower":
 				b.status = "guarding"
 			"storehouse":
 				b.status = "storing"
+			"inn":
+				_tick_inn(b, dt)
 			"fisher":
 				var wet = false
 				for w in water:
 					if owned.has(w) and _dist(w, b.pos) <= FISH_RADIUS:
 						wet = true
 						break
-				_tick_gatherer(b, dt, "fish", FISH_TIME, wet, "no water")
+				_tick_gatherer(b, wdt, "fish", FISH_TIME, wet, "no water")
 			"hunter":
 				var near = 0
 				for t in trees:
 					if owned.has(t) and _dist(t, b.pos) <= HUNT_RADIUS:
 						near += 1
-				_tick_gatherer(b, dt, "meat", HUNT_TIME, near >= HUNT_MIN_TREES, "no forest")
+				_tick_gatherer(b, wdt, "meat", HUNT_TIME, near >= HUNT_MIN_TREES, "no forest")
 			_:
 				if RECIPES.has(b.type):
-					_tick_workshop(b, dt)
+					_tick_workshop(b, wdt)
+
+
+# The inn asks for bread and beer and, while it has one of each, serves a round: it uses them
+# up and cheers the buildings around it for INN_ROUND seconds.
+func _tick_inn(b: Dictionary, dt: float) -> void:
+	for g in INN_SERVES:
+		_request(b, g, INN_KEEP)
+	b.cheer = b.get("cheer", 0.0) - dt
+	if b.cheer > 0.0:
+		b.status = "cheering"
+		return
+	b.cheer = 0.0
+	if b.stock.get("beer", 0) < 1 or b.stock.get("bread", 0) < 1:
+		b.status = "needs beer" if b.stock.get("beer", 0) < 1 else "needs bread"
+		return
+	for g in INN_SERVES:
+		b.stock[g] -= 1
+	b.cheer = INN_ROUND
+	b.served = b.get("served", 0) + 1
+	b.status = "cheering"
+
+
+# How fast a building works: CHEER_RATE when a serving inn is near, otherwise 1.
+func _cheer_rate(b: Dictionary) -> float:
+	return CHEER_RATE if _cheered(b) else 1.0
+
+
+func _cheered(b: Dictionary) -> bool:
+	if b.hq or not b.built or b.type in NOT_CHEERED:
+		return false
+	for inn in cheer_inns:
+		if absi(b.pos.x - inn.pos.x) <= INN_RADIUS and absi(b.pos.y - inn.pos.y) <= INN_RADIUS:
+			return true
+	return false
+
+
+# The buildings an inn cheers while it serves (or would, once it has bread and beer).
+func _inn_reach(inn: Dictionary) -> Array:
+	var near = []
+	for o in buildings.values():
+		if not o.hq and o.built and not o.type in NOT_CHEERED \
+				and absi(o.pos.x - inn.pos.x) <= INN_RADIUS and absi(o.pos.y - inn.pos.y) <= INN_RADIUS:
+			near.append(o)
+	return near
 
 
 func _tick_woodcutter(b: Dictionary, dt: float) -> void:
@@ -3034,6 +3485,9 @@ func _tick_workshop(b: Dictionary, dt: float) -> void:
 		_request(b, g, INPUT_KEEP / 2)
 		if b.stock.get(g, 0) > 0 and (alt == "" or b.stock[g] > b.stock[alt]):
 			alt = g
+	if MAKE_STOCK.has(b.type) and _store_total(rec.out) >= MAKE_STOCK[b.type] and not _goal_wants(rec.out):
+		b.status = "store full"   # plenty in store: rest until some is used
+		return
 	var ready = b.out.size() < 2 and (alt != "" or not rec.has("any"))
 	for g in rec.in:
 		if b.stock.get(g, 0) < rec.in[g]:
@@ -3090,8 +3544,7 @@ func _tick_quarry(b: Dictionary, dt: float) -> void:
 		b.status = "no rocks"
 		return
 	# Plenty in store: leave the bread for the miners, unless the goal asks for stone.
-	var stone_goal = demo or (goal_idx < GOALS.size() and GOALS[goal_idx][1] == "stone")
-	if _store_total("stone") >= STONE_STOCK and not stone_goal:
+	if _store_total("stone") >= STONE_STOCK and not _goal_wants("stone"):
 		b.status = "store full"
 		return
 	if not _fed(b, STONE_PER_BREAD):
@@ -3106,6 +3559,12 @@ func _tick_quarry(b: Dictionary, dt: float) -> void:
 			occ.erase(rock)
 		b.food -= 1
 		_produce(b, "stone")
+
+
+# Whether the current goal is to make this good (or it's the demo town, where all should
+# work): its makers then keep going past the stock they would usually rest at.
+func _goal_wants(good: String) -> bool:
+	return demo or (goal_idx < GOALS.size() and GOALS[goal_idx][0] == "make" and GOALS[goal_idx][1] == good)
 
 
 # Workers who eat as they go (quarry and mines): true when there's food in them, eating a
@@ -3137,8 +3596,10 @@ func _tick_mine(b: Dictionary, dt: float) -> void:
 	if seam == null:
 		b.status = "no ore"
 		return
-	if _store_total(MINES[b.type][1]) >= MINE_STOCK:
-		b.status = "resting"   # plenty in store: leave the food for the other mine
+	# Plenty in store: leave the food for the other mine. Not while the goal asks for this ore,
+	# though: with no smelter yet, "Mine 10 coal" could never pass MINE_STOCK.
+	if _store_total(MINES[b.type][1]) >= MINE_STOCK and not _goal_wants(MINES[b.type][1]):
+		b.status = "resting"
 		return
 	if not _fed(b, ORE_PER_MEAL):
 		return
@@ -3152,6 +3613,75 @@ func _tick_mine(b: Dictionary, dt: float) -> void:
 			occ.erase(seam)
 		b.food -= 1
 		_produce(b, MINES[b.type][1])
+
+
+# The sheep farm: wool every WOOL_TIME seconds while its sheep have pasture enough (free
+# hill tiles in reach), resting once the stores hold plenty.
+func _tick_sheepfarm(b: Dictionary, dt: float) -> void:
+	var grass = _pasture(b)
+	pastures[b.id] = grass
+	if b.out.size() >= 2:
+		b.status = "blocked"
+		return
+	if grass.size() >= SHEEP_PASTURE and _store_total("wool") >= WOOL_STOCK and not _goal_wants("wool") \
+			and not _goal_wants("cloth"):
+		b.status = "store full"
+		return
+	_tick_gatherer(b, dt, "wool", WOOL_TIME, grass.size() >= SHEEP_PASTURE, "no pasture")
+
+
+# The free hill tiles a sheep farm's sheep can graze.
+func _pasture(b: Dictionary) -> Array:
+	var grass = []
+	for dy in range(-SHEEP_RADIUS, SHEEP_RADIUS + 1):
+		for dx in range(-SHEEP_RADIUS, SHEEP_RADIUS + 1):
+			var q = b.pos + Vector2i(dx, dy)
+			if hills.has(q) and not occ.has(q) and _dist(q, b.pos) <= SHEEP_RADIUS:
+				grass.append(q)
+	return grass
+
+
+# The sheep wander their farm's pasture: a few steps to a nearby free hill tile, then a
+# while grazing. Only for show, so they are not saved.
+func _update_sheep(dt: float) -> void:
+	for id in sheep.keys():
+		if not buildings.has(id):
+			sheep.erase(id)
+	for id in buildings:
+		var b = buildings[id]
+		if b.type != "sheepfarm" or not b.built:
+			continue
+		if not pastures.has(id):
+			pastures[id] = _pasture(b)
+		var grass: Array = pastures[id]
+		var flock: Array = sheep.get(id, [])
+		var n = mini(SHEEP_MAX, maxi(1, grass.size() / 3)) if not grass.is_empty() else 0
+		while flock.size() < n:
+			var at = _node_pos(grass[flock.size() * 5 % grass.size()]) + Vector2(sheep_rng.randf_range(-8, 8), sheep_rng.randf_range(-6, 8))
+			flock.append({"at": at, "to": at, "wait": sheep_rng.randf_range(0.5, 4.0), "left": sheep_rng.randf() < 0.5})
+		flock.resize(n)
+		sheep[id] = flock
+		for sh in flock:
+			if sh.at.distance_to(sh.to) > 0.5:
+				var step = (sh.to - sh.at).normalized() * 9.0 * dt
+				if step.length() >= sh.at.distance_to(sh.to):
+					sh.at = sh.to
+				else:
+					sh.at += step
+				if absf(step.x) > 0.01:
+					sh.left = step.x < 0.0
+				continue
+			sh.wait -= dt
+			if sh.wait > 0.0:
+				continue
+			# Off to a nearby patch of pasture (or back to it, if its spot was built on).
+			var here = _to_node(sh.at)
+			var near = grass.filter(func(q): return _dist(q, here) <= 2)
+			if near.is_empty():
+				near = grass
+			var q: Vector2i = near[sheep_rng.randi() % near.size()]
+			sh.to = _node_pos(q) + Vector2(sheep_rng.randf_range(-9, 9), sheep_rng.randf_range(-6, 9))
+			sh.wait = sheep_rng.randf_range(2.5, 7.0)
 
 
 # The farmer harvests ripe fields first, otherwise sows new ones (up to FARM_FIELDS).
@@ -3339,6 +3869,8 @@ func _dist_consumers() -> Dictionary:
 			wants.append_array(RECIPES[t].get("any", []))
 		if t in EATERS:
 			wants.append_array(FOODS)
+		if t == "inn":
+			wants.append_array(INN_SERVES)
 		for g in wants:
 			if not who.has(g):
 				who[g] = []
@@ -3378,6 +3910,9 @@ func _dist_setup(saved: Dictionary) -> void:
 
 # Where a building stands in the queue for a good: 0 is served first, -1 means none is sent.
 func _dist_rank(good: String, b: Dictionary) -> int:
+	if good == "tools":   # not on the distribution screen: the workers in TOOLS_FIRST first
+		var i = TOOLS_FIRST.find(b.type)
+		return i if i >= 0 else TOOLS_FIRST.size()
 	if not dist_order.has(good):
 		return 0
 	var key = b.type if b.built else "build"
@@ -3658,6 +4193,12 @@ func _draw() -> void:
 	for o in ores:
 		var op = _node_pos(o)
 		add.call(op, op.y + 10.0, 6, o)
+	for m in mountains:   # sorted by the front edge of the footprint, placed by its middle
+		var mf = _mountain_foot(m.pos, m.size)
+		add.call(mf - Vector2(0, art.imgs[m.sprite].get_height()), mf.y, 5, m)
+	for id in sheep:
+		for sh in sheep[id]:
+			add.call(sh.at, sh.at.y, 4, sh)
 	for id in buildings:
 		var bp = _node_pos(buildings[id].pos)
 		add.call(bp, bp.y + 14.0, 2, buildings[id])
@@ -3696,9 +4237,18 @@ func _draw() -> void:
 			4:
 				if is_same(it[2], merchant):
 					_draw_merchant()
+				elif it[2].has("wait"):   # a sheep: walking, or grazing with its head down
+					var sh = it[2]
+					var name = "sheep_walk%d" % (int(anim_t * 5.0) % 2) if sh.at.distance_to(sh.to) > 0.5 else \
+							("sheep_graze" if fmod(sh.wait, 3.0) > 0.8 else "sheep_walk0")
+					_spr("shadow_xs", sh.at + Vector2(0, 1))
+					_spr(name, sh.at, sh.left)
 				else:
 					_draw_carrier(it[2])
 			5:
+				if it[2] is Dictionary:   # a mountain
+					_spr(it[2].sprite, _mountain_foot(it[2].pos, it[2].size))
+					continue
 				var p = _node_pos(it[2])
 				_spr("shadow_s", p + Vector2(0, 11))
 				var rv = art._hash(it[2].x * 5 + 1, it[2].y * 3 + 7) % 4
@@ -3714,6 +4264,7 @@ func _draw() -> void:
 	_draw_leaves()
 	_draw_dust()
 	_draw_streaks()
+	_draw_cheer()
 	if remove_pending != null:
 		var tiles = []
 		match remove_pending.kind:
@@ -3737,6 +4288,33 @@ func _draw() -> void:
 		var b = buildings[id]
 		if b.built and b.status in STATUS_SHOWN:
 			_label(b.status, _node_pos(b.pos) + Vector2(0, -38), Color("ffb0a0"))
+
+
+# A note drifts up over each building an inn is cheering every CHEER_EVERY seconds, each on
+# its own beat, swaying a little and fading as it rises.
+func _draw_cheer() -> void:
+	if cheer_inns.is_empty():
+		return
+	var view = _view_rect().grow(64.0)
+	for id in buildings:
+		var b = buildings[id]
+		if b.status in STATUS_SHOWN or b.status in ["resting", "blocked", "forest full"] or not _cheered(b):
+			continue
+		var p = _node_pos(b.pos)
+		if not view.has_point(p):
+			continue
+		var beat = anim_t + float(art._hash(b.pos.x, b.pos.y) % 50) * 0.1
+		var t = fmod(beat, CHEER_EVERY)
+		if t >= CHEER_RISE:
+			continue
+		var rise = t / CHEER_RISE
+		var name = "cheer_notes" if art._hash(b.pos.x + int(beat / CHEER_EVERY), b.pos.y) % 3 == 0 else "cheer_note"
+		var tex: Texture2D = art.tex[name]
+		var roof = p.y + 14.0 - art.tex[b.type].get_height() * PIX
+		var foot = Vector2(p.x + float(art._hash(b.pos.y, b.pos.x) % 3 - 1) * 8.0 + sin(rise * 6.0) * 3.0, roof + 8.0 - rise * 18.0)
+		var size = tex.get_size() * PIX
+		var pos = ((foot - Vector2(size.x / 2.0, size.y)) / PIX).round() * PIX
+		draw_texture_rect(tex, Rect2(pos, size), false, Color(1, 1, 1, 1.0 - rise * rise))
 
 
 # The part of the world on screen: where the camera is now, and what was last shown (the
@@ -3767,6 +4345,9 @@ func _draw_building(b: Dictionary) -> void:
 			_spr("mill_sails%d" % frame, foot)
 		if b.type == "pigfarm":
 			_draw_pen(b, foot)
+		if b.type == "inn" and b.get("cheer", 0.0) > 0.0:   # drinkers on the bench while it serves
+			var seq = [0, 0, 1, 0, 0, 2, 2, 0, 3, 0]
+			_spr("inn_drinkers%d" % seq[int(anim_t * 1.3 + b.id * 0.7) % seq.size()], foot)
 		return
 	# Under construction: the building rises out of its scaffold.
 	var t: Texture2D = art.tex[b.type]
@@ -4427,6 +5008,8 @@ func _make_offers() -> Array:
 					want[g] = want.get(g, 0) + b.req[g]
 	var short = []   # [how badly, good]
 	for g in GOODS:
+		if not seen.has(g) and want.get(g, 0) == 0:
+			continue   # he deals in goods you know, or that a building is waiting for
 		var have = total.get(g, 0)
 		if want.get(g, 0) > have:
 			short.append([100 + (want[g] - have) * TRADE_VALUE[g], g])
@@ -4663,6 +5246,11 @@ func _goal_progress(g: Array) -> int:
 				if owned.has(t):
 					return 1
 			return 0
+		"highlands":
+			for t in hills:
+				if owned.has(t):
+					return 1
+			return 0
 		_:
 			var n = 0
 			for id in buildings:
@@ -4691,11 +5279,10 @@ func _update_goal() -> void:
 		goal_hint.text = g[5]
 		# A small picture for the folded board, a big one when it is open.
 		var pic = g[1] if g[1] != "" else "hq"
-		if g[1] == "mill":
-			pic = "mill_icon"
+		pic = PICS.get(pic, pic)
 		var good = g[0] in ["make", "butcher"]   # a good's small icon, shown bigger
 		goal_icon.set_meta("small", art.scaled(pic, 2 if good else 1))
-		goal_icon.set_meta("big", art.scaled(pic, 4 if good else (1 if pic in ["mill_icon", "hq"] else 2)))
+		goal_icon.set_meta("big", art.scaled(pic, 4 if good else (1 if pic in ["mill_icon", "inn_icon", "hq"] else 2)))
 		_apply_goal_fold()
 		for c in goal_reward.get_children():
 			c.queue_free()
@@ -4743,7 +5330,7 @@ func _save_data() -> Dictionary:
 		"ores": ores, "fields": fields, "produced": produced, "saplings": saplings,
 		"flags": flags, "roads": roads, "buildings": buildings, "next_id": next_id,
 		"hq_id": hq_id, "cam": cam.position, "zoom": cam.zoom, "goal": goal_idx, "dist": dist_order,
-		"merchant": merchant, "trades": trades,
+		"merchant": merchant, "trades": trades, "hills": hills, "mountains": mountains, "seen": seen,
 	}
 
 
@@ -4795,6 +5382,16 @@ func _apply_save(d: Dictionary) -> void:
 	for id in buildings:   # saves from before yards: claim what room there is
 		if not buildings[id].has("yard"):
 			_take_yard(buildings[id])
+	if d.has("hills"):
+		hills = d.hills
+		mountains = d.mountains
+	else:   # a save from before the highlands: they rise where the ground is still free
+		_graft_highlands()
+	# Saves from before the stock bar showed only goods seen: what they hold or have made
+	# (_update_hud adds those), and the basics.
+	seen = d.get("seen", {})
+	for g in ["log", "plank", "stone"]:
+		seen[g] = true
 
 
 # New map: the first tap asks, a second within a few seconds throws the save away and starts over.
@@ -4835,27 +5432,43 @@ func _demo_tapped() -> void:
 func _build_demo() -> void:
 	var hq = buildings[hq_id]
 	hq.stock = {"log": 20, "plank": 80, "stone": 40, "bread": 20, "rations": 10, "fish": 4, "meat": 4, "pig": 2,
-		"water": 16, "wheat": 20, "flour": 10, "coal": 10, "ironore": 10, "iron": 6, "tools": 30}
+		"water": 16, "wheat": 20, "flour": 10, "coal": 10, "ironore": 10, "iron": 6, "tools": 30, "beer": 6,
+		"granite": 6, "goldore": 4, "coins": 10, "wool": 6, "cloth": 2}
+	for g in GOODS:   # every good in the stock bar
+		seen[g] = true
 	var joined = {hq.flag: true}
-	for kind in ["coal", "iron"]:
+	# Watchtowers out to the nearest seam of each kind (the wastes, then the highlands), and to
+	# open pasture for the sheep.
+	for mine in MINES:
+		var kind = MINES[mine][0]
 		var seam = Vector2i(-1, -1)
 		for o in ores:
 			if ores[o].type == kind and (seam.x < 0 or _dist(o, HQ_POS) < _dist(seam, HQ_POS)):
 				seam = o
-		var mine_ok = func(p): return _nearest(ores.keys().filter(func(o): return ores[o].type == kind), p, MINE_RADIUS - 1) != null
-		for step in 8:
-			if _demo_site(kind + "mine", seam, mine_ok, true) != Vector2i(-1, -1):
-				break
-			var reach = 999.0
-			for src in land_src:
-				reach = minf(reach, Vector2(src[0]).distance_to(Vector2(seam)))
-			var spot = _demo_site("watchtower", seam, func(p): return Vector2(p).distance_to(Vector2(seam)) < reach - 1.5, false, joined)
-			if spot.x < 0 or not _demo_place("watchtower", spot, joined):
-				break
-			_update_territory()
+		if seam.x >= 0:
+			_demo_reach(mine, seam, func(p): return _nearest(ores.keys().filter(func(o): return ores[o].type == kind), p, MINE_RADIUS - 1) != null, joined)
+	var middle = Vector2.ZERO
+	for h in hills:
+		middle += Vector2(h) / hills.size()
+	if not hills.is_empty():
+		# The sheep farm goes up at once, before the mines there take the open ground, and
+		# out of their way.
+		var grazing = func(p): return _pasture({"pos": p}).size() >= SHEEP_PASTURE + 6 and _nearest(ores.keys(), p, MINE_RADIUS + 1) == null
+		_demo_reach("sheepfarm", Vector2i(middle.round()), grazing, joined)
+		var fold = _demo_site("sheepfarm", Vector2i(middle.round()), grazing, false, joined)
+		if fold.x >= 0:
+			_demo_place("sheepfarm", fold, joined)
 	var near_trees = func(p, r, n): return trees.filter(func(t): return owned.has(t) and _dist(t, p) <= r).size() >= n
 	var wc = Vector2i(-1, -1)
-	for t in BUILDING_TYPES:
+	# The inn goes in early, among the first buildings round the HQ, so it has plenty to cheer.
+	var order = BUILDING_TYPES.duplicate()
+	order.erase("inn")
+	order.insert(order.find("bakery") + 1, "inn")
+	# The highland mines go first, gold the pickiest, before the town spreads over their seams.
+	for t in ["granitequarry", "goldmine"]:
+		order.erase(t)
+		order.push_front(t)
+	for t in order:
 		var anchor = HQ_POS
 		var need = func(_p): return true
 		match t:
@@ -4873,13 +5486,20 @@ func _build_demo() -> void:
 				need = func(p): return water.keys().any(func(w): return owned.has(w) and _dist(w, p) < FISH_RADIUS)
 			"farm":
 				need = func(p): return _demo_room(p) >= 9
+			"inn":   # in among the other buildings, to cheer as many as it can
+				need = func(p): return _demo_busy(p) >= 3
 			"pigfarm", "butcher":   # nothing just past the pen's fence, and the butcher near the pigs
 				var pf = buildings.values().filter(func(o): return o.type == "pigfarm")
 				if t == "butcher" and not pf.is_empty():
 					anchor = pf[0].pos
 				need = func(p): return [Vector2i(-2, 0), Vector2i(2, 0)].all(func(d): return occ.get(p + d, "") != "building")
-			"coalmine", "ironmine":
-				var kind = "coal" if t == "coalmine" else "iron"
+			"sheepfarm":   # placed already, if there was room
+				if buildings.values().any(func(o): return o.type == t):
+					continue
+				need = func(p): return _pasture({"pos": p}).size() >= SHEEP_PASTURE
+				anchor = Vector2i(middle.round())
+			"coalmine", "ironmine", "granitequarry", "goldmine":
+				var kind = MINES[t][0]
 				var list = ores.keys().filter(func(o): return ores[o].type == kind)
 				need = func(p): return _nearest(list, p, MINE_RADIUS - 1) != null
 				anchor = list[0] if not list.is_empty() else HQ_POS
@@ -4887,6 +5507,8 @@ func _build_demo() -> void:
 					if _dist(o, HQ_POS) < _dist(anchor, HQ_POS):
 						anchor = o
 		var spot = _demo_site(t, anchor, need, false, joined)
+		if spot.x < 0 and t == "inn":   # the town is crowded: anywhere it fits
+			spot = _demo_site(t, anchor, func(_p): return true, false, joined)
 		if spot.x >= 0:
 			_demo_place(t, spot, joined)
 			if t == "woodcutter":
@@ -4898,6 +5520,25 @@ func _build_demo() -> void:
 	cam.zoom = Vector2(1.2, 1.2)
 	cam.position = _node_pos(HQ_POS + Vector2i(2, 2))
 	_toast("Demo town: every building at work. Tap the star to go back to your game")
+
+
+# Builds demo watchtowers towards `target` until a `type` site passing need(p) is on your land.
+func _demo_reach(type: String, target: Vector2i, need: Callable, joined: Dictionary) -> void:
+	for step in 8:
+		if _demo_site(type, target, need, false, joined) != Vector2i(-1, -1):   # a site a road can reach
+			return
+		var reach = 999.0
+		for src in land_src:
+			reach = minf(reach, Vector2(src[0]).distance_to(Vector2(target)))
+		var spot = _demo_site("watchtower", target, func(p): return Vector2(p).distance_to(Vector2(target)) < reach - 1.5, false, joined)
+		if spot.x < 0 or not _demo_place("watchtower", spot, joined):
+			return
+		_update_territory()
+
+
+# Buildings an inn at p would cheer.
+func _demo_busy(p: Vector2i) -> int:
+	return _inn_reach({"pos": p}).size()
 
 
 # Trees on your land within a hunter's reach of p that the woodcutter at wc won't fell.

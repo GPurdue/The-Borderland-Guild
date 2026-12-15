@@ -83,6 +83,9 @@ func tap_button(key: String) -> void:
 		if not game.build_panel.visible:
 			await tap_at(game.build_btn.get_global_rect().get_center())
 		btn = game.build_buttons[key]
+		if not btn.is_visible_in_tree():   # another tab is open: back to All, as a player would
+			game._choose_tab("all")
+			await process_frame
 		game.build_scroll.ensure_control_visible(btn)   # scrolled into view, as a player would
 		await process_frame
 		await process_frame
@@ -449,13 +452,16 @@ func _run() -> void:
 		["mill", hq_tile + Vector2i(-4, -2), 5, func(q): return clear_of_farm(q)],
 		["bakery", hq_tile + Vector2i(4, 3), 5, func(q): return clear_of_farm(q)],
 		# The metal chain: smelter and toolmaker by the HQ (the mines come once watchtowers
-		# reach the wastes). With 10 tools to start with, the last buildings wait for the toolmaker's.
+		# reach the wastes). With 12 tools to start with, the last buildings wait for the toolmaker's.
 		["smelter", hq_tile + Vector2i(-3, 4), 5, func(q): return clear_of_farm(q)],
 		["toolmaker", hq_tile + Vector2i(3, -4), 5, func(q): return clear_of_farm(q)],
 		["smokehouse", hq_tile + Vector2i(-4, 3), 9, func(q): return clear_of_farm(q)],
 		# Pigs for steady meat: a pig farm on wheat and water, and a butcher.
 		["pigfarm", hq_tile + Vector2i(5, 5), 9, func(q): return clear_of_farm(q)],
 		["butcher", hq_tile + Vector2i(1, 6), 9, func(q): return clear_of_farm(q)],
+		# Beer, and an inn in among the buildings by the HQ to serve it with bread.
+		["brewery", hq_tile + Vector2i(-6, 0), 9, func(q): return clear_of_farm(q)],
+		["inn", hq_tile + Vector2i(1, 2), 9, func(q): return clear_of_farm(q)],
 	]
 	for c in chain:
 		await place_joined(c[0], c[1], c[2], c[3])
@@ -588,7 +594,7 @@ func _run() -> void:
 			regrowing += 1
 	check(wc_b.status != "no trees" or regrowing > 0, "woodcutter has trees, or saplings growing, after 345s (%s, %d saplings)" % [wc_b.status, regrowing])
 	print("produced: ", game.produced)
-	for g in ["water", "wheat", "flour", "bread", "stone", "fish", "meat", "rations", "coal", "ironore", "iron", "tools", "pig"]:
+	for g in ["water", "wheat", "flour", "bread", "stone", "fish", "meat", "rations", "coal", "ironore", "iron", "tools", "pig", "beer"]:
 		check(game.produced.get(g, 0) > 0, "%s was produced (%d)" % [g, game.produced.get(g, 0)])
 	var butchered = game.produced.get("butchered", 0)
 	check(butchered > 0 and butchered % 2 == 0, "the butcher made two meat from each pig (%d meat)" % butchered)
@@ -597,6 +603,41 @@ func _run() -> void:
 		if not game.buildings[id].hq and not game.buildings[id].get("worker", false):
 			idle.append(game.buildings[id].type)
 	check(idle.is_empty(), "every building got a worker with a tool (waiting: %s)" % [idle])
+	# Balance: short of tools, the quarry is served before a pig farm; and a mine keeps digging
+	# past its usual stock while the goal asks for its ore, but rests once it doesn't.
+	var quarry_b = building("quarry")
+	var pig_b = building("pigfarm")
+	if not quarry_b.is_empty() and not pig_b.is_empty():
+		check(game._dist_rank("tools", quarry_b) < game._dist_rank("tools", pig_b), "short of tools, the quarry gets one before the pig farm")
+	var cm = building("coalmine")
+	var coal_goal = -1
+	for i in game.GOALS.size():
+		if game.GOALS[i][0] == "make" and game.GOALS[i][1] == "coal":
+			coal_goal = i
+	if not cm.is_empty() and coal_goal >= 0:
+		var saved = [game.goal_idx, hq.stock.get("coal", 0), cm.out.duplicate(), cm.food, cm.stock.duplicate(), cm.status, cm.timer]
+		cm.out = []
+		hq.stock.coal = game.MINE_STOCK + 5
+		game.goal_idx = coal_goal
+		game._tick_mine(cm, 0.0)
+		var on_goal = cm.status
+		game.goal_idx = coal_goal + 1
+		game._tick_mine(cm, 0.0)
+		var after_goal = cm.status
+		game.goal_idx = saved[0]
+		hq.stock.coal = saved[1]
+		cm.out = saved[2]
+		cm.food = saved[3]
+		cm.stock = saved[4]
+		cm.status = saved[5]
+		cm.timer = saved[6]
+		if on_goal == "no ore":
+			print("note: the coal mine's seams are dug out, so its stock rule wasn't checked")
+		else:
+			check(on_goal != "resting" and after_goal == "resting",
+				"a coal mine digs on past %d coal for the coal goal, then rests (%s, %s)" % [game.MINE_STOCK, on_goal, after_goal])
+	await check_inn(hq)
+	await check_highlands(hq)
 	var mine = building("coalmine")
 	if not mine.is_empty():
 		game.cam.position = game._node_pos(mine.pos)
@@ -621,8 +662,12 @@ func _run() -> void:
 	await process_frame
 	check(game.dist_panel.visible and not game.info_panel.visible, "the Distribution button opens the distribution screen")
 	check(game.dist_order.has("bread") and game.dist_order.has("log") and game.dist_order.has("plank")
-		and game.dist_order.bread.map(func(e): return e[0]) == ["quarry", "coalmine", "ironmine"],
-		"bread, logs and planks are shared out; bread goes to the quarry first by default (%s)" % [game.dist_order.get("bread")])
+		and game.dist_order.bread.map(func(e): return e[0]) == ["quarry", "coalmine", "ironmine", "granitequarry", "goldmine", "inn"],
+		"bread, logs and planks are shared out; bread goes to the quarry first and the inn last by default (%s)" % [game.dist_order.get("bread")])
+	check(game.dist_order.has("wheat") and game.dist_order.wheat.map(func(e): return e[0]) == ["mill", "pigfarm", "brewery"]
+		and game.dist_order.has("water") and game.dist_order.water.map(func(e): return e[0]) == ["bakery", "pigfarm", "brewery"]
+		and not game.dist_order.has("beer"),
+		"wheat and water go to the brewery after bread and pigs; beer only to the inn (%s, %s)" % [game.dist_order.get("wheat"), game.dist_order.get("water")])
 	var eaters = ["quarry", "coalmine", "ironmine"].map(func(t): return building(t))
 	if eaters.any(func(b): return b.is_empty()):
 		check(false, "found a quarry and both mines to share bread between")
@@ -632,7 +677,7 @@ func _run() -> void:
 			var at = game.dist_order.bread.map(func(e): return e[0]).find("ironmine")
 			if at > 0:
 				await tap_dist(game.dist_cells.bread[at][0])
-		check(game.dist_order.bread[0][0] == "ironmine" and game.dist_cells.bread.size() == 3,
+		check(game.dist_order.bread[0][0] == "ironmine" and game.dist_cells.bread.size() == 6,
 			"tapping the iron mine moves it to the front for bread (%s)" % [game.dist_order.bread])
 		await shot("06b_distribution")
 		# All three want bread and have none: new bread goes to the iron mine, wherever it is.
@@ -742,6 +787,212 @@ func _run() -> void:
 	print("t=385s ", status())
 	await shot("06_after_removal")
 	finish()
+
+
+# The brewery and the inn: beer is brewed (resting at its stock unless the goal asks for beer),
+# the inn serves rounds of bread and beer, the buildings round it work a quarter faster while
+# it does and at the usual pace when it stops, its card says so, and a save keeps it.
+func check_inn(hq: Dictionary) -> void:
+	var inn = building("inn")
+	var brew = building("brewery")
+	check(not inn.is_empty() and inn.built and not brew.is_empty() and brew.built, "the brewery and the inn were built")
+	if inn.is_empty() or brew.is_empty():
+		return
+	var near = game._inn_reach(inn)
+	check(inn.get("served", 0) > 0, "the inn served rounds of bread and beer (%d, now %s, cheering %d buildings)" % [inn.get("served", 0), inn.status, near.size()])
+	# Brewery stock rule.
+	var beer_goal = -1
+	for i in game.GOALS.size():
+		if game.GOALS[i][0] == "make" and game.GOALS[i][1] == "beer":
+			beer_goal = i
+	check(beer_goal >= 0 and game.GOALS[beer_goal + 1][1] == "inn" and game.KING_GOALS.size() == game.GOALS.size(),
+		"the inn goal follows the beer goal, and every goal has a King line")
+	var saved = [game.goal_idx, hq.stock.get("beer", 0), brew.status]
+	hq.stock.beer = game.MAKE_STOCK.brewery + 5
+	game.goal_idx = beer_goal
+	game._tick_workshop(brew, 0.0)
+	var on_goal = brew.status
+	game.goal_idx = beer_goal + 1
+	game._tick_workshop(brew, 0.0)
+	var after_goal = brew.status
+	game.goal_idx = saved[0]
+	hq.stock.beer = saved[1]
+	brew.status = saved[2]
+	check(on_goal != "store full" and after_goal == "store full",
+		"the brewery brews past %d beer for the beer goal, then rests (%s, %s)" % [game.MAKE_STOCK.brewery, on_goal, after_goal])
+	# The boost, wired into a work timer: the sawmill, with an inn serving beside it and then
+	# with the inn run dry. All in one go, then everything is put back.
+	var sm = building("sawmill")
+	var keep_sm = [sm.stock.duplicate(), sm.out.duplicate(), sm.timer, sm.status, sm.req.duplicate()]
+	var keep_inn = [inn.pos, inn.get("cheer", 0.0), inn.stock.duplicate(), inn.status, inn.get("served", 0), inn.req.duplicate()]
+	var rates = []
+	for cheer in [10.0, 0.0]:
+		inn.pos = sm.pos + Vector2i(game.INN_RADIUS, -game.INN_RADIUS)   # the far corner of its area
+		inn.cheer = cheer
+		inn.stock = {}
+		sm.stock = {"log": 3}
+		sm.out = []
+		sm.timer = 0.0
+		game._update_buildings(1.0)
+		rates.append(sm.timer)
+	inn.pos = keep_inn[0]
+	var off_by_one = game._cheer_rate(sm)
+	inn.cheer = keep_inn[1]
+	inn.stock = keep_inn[2]
+	inn.status = keep_inn[3]
+	inn.served = keep_inn[4]
+	inn.req = keep_inn[5]
+	sm.stock = keep_sm[0]
+	sm.out = keep_sm[1]
+	sm.timer = keep_sm[2]
+	sm.status = keep_sm[3]
+	sm.req = keep_sm[4]
+	game.cheer_inns = []
+	check(absf(rates[0] - game.CHEER_RATE) < 0.001 and absf(rates[1] - 1.0) < 0.001,
+		"a building in a serving inn's area works %.2fx as fast, and at the usual pace once it runs dry (%.3f s, %.3f s)" % [game.CHEER_RATE, rates[0], rates[1]])
+	var far_b = null
+	for id in game.buildings:
+		var o = game.buildings[id]
+		if o.built and not o.hq and not o.type in game.NOT_CHEERED and not near.has(o):
+			far_b = o
+			break
+	game.cheer_inns = [inn]
+	check(far_b != null and game._cheer_rate(far_b) == 1.0 and near.all(func(o): return game._cheer_rate(o) == game.CHEER_RATE),
+		"only buildings inside the inn's area are cheered (%d inside)" % near.size())
+	game.cheer_inns = []
+	# Saved and loaded with its round and what it has in.
+	var d = bytes_to_var(var_to_bytes(game._save_data()))
+	var back = d.buildings[inn.id]
+	check(back.get("cheer", -1.0) == inn.get("cheer", 0.0) and back.stock == inn.stock and back.get("served", 0) == inn.get("served", 0),
+		"the inn's round and its bread and beer are saved and loaded")
+	# Its card: the area, how many it cheers, bread and beer in. Then a look at the drinkers.
+	game.cam.zoom = Vector2(1.815, 1.815)
+	game.cam.position = game._node_pos(inn.pos) + Vector2(0, 40)
+	game._clamp_cam()
+	await process_frame
+	await tap_button("road")
+	await tap_node(inn.pos)
+	await process_frame
+	check(game.sel_building == inn.id and game.info_panel.visible and game.info_title.text == "Inn"
+		and (game.info_state.text.begins_with("Cheering") or game.info_state.text.begins_with("Needs")),
+		"tapping the inn shows its area and card (%s)" % game.info_state.text)
+	await shot("05c_inn")
+	await tap_node(inn.pos)
+	await process_frame
+
+
+# The highlands: hills with mountains in a corner of the map; nothing goes on a mountain and
+# roads go round them; the granite pit, gold mine and sheep farm only on the hills; a good
+# joins the stock bar when the stores first hold it, stays, and is saved; and each highland
+# building makes its good (tried on stand-ins, with everything put back after).
+func check_highlands(hq: Dictionary) -> void:
+	var mtiles = []
+	for m in game.mountains:
+		mtiles.append_array(m.tiles)
+	check(game.hills.size() > 60 and game.mountains.size() >= 3
+		and mtiles.all(func(t): return game.occ.get(t, "") == "mountain" and game.hills.has(t))
+		and game._dist(game.HQ_POS, game.hills.keys()[0]) > 6,
+		"the highlands: %d hill tiles and %d mountains, away from the castle" % [game.hills.size(), game.mountains.size()])
+	var gold = game.ores.keys().filter(func(o): return game.ores[o].type == "gold")
+	var granite = game.ores.keys().filter(func(o): return game.ores[o].type == "granite")
+	check(not gold.is_empty() and not granite.is_empty() and (gold + granite).all(func(o): return game.hills.has(o)),
+		"gold and granite seams lie on the hills (%d, %d)" % [gold.size(), granite.size()])
+	# A mountain: nothing built on it, and a road between its sides goes round.
+	var m: Vector2i = game.mountains[0].tiles[0]
+	check(game._build_problem(m, "woodcutter") == "Nothing can be built on a mountain", "nothing can be built on a mountain")
+	var keep_owned = game.owned.duplicate()
+	for dy in range(-6, 7):
+		for dx in range(-6, 7):
+			if game._in_bounds(m + Vector2i(dx, dy)):
+				game.owned[m + Vector2i(dx, dy)] = true
+	var ends = []
+	for dx in [-1, 1]:
+		var q = m
+		while game.occ.has(q) and game._in_bounds(q + Vector2i(dx, 0)):
+			q += Vector2i(dx, 0)
+		ends.append(q)
+	var path = game._find_path(ends[0], ends[1]) if ends.all(func(q): return not game.occ.has(q)) else []
+	game.owned = keep_owned
+	check(not path.is_empty() and path.all(func(q): return game.occ.get(q, "") != "mountain"),
+		"a road across a mountain goes round it (%d steps from %s to %s)" % [path.size(), ends[0], ends[1]])
+	# Hill-only buildings.
+	var low = Vector2i(-1, -1)
+	for q in game.owned:
+		if not game.hills.has(q) and game._build_problem(q, "woodcutter") == "":
+			low = q
+			break
+	check(low.x >= 0 and game._build_problem(low, "goldmine").contains("highland hills")
+		and game._build_problem(low, "sheepfarm").contains("highland hills"),
+		"the gold mine and sheep farm go only on the hills (%s)" % game._build_problem(low, "goldmine"))
+	# The stock bar: coins have never been in the stores, so they are not shown; a coin in
+	# the HQ brings them in, and they stay when it is spent, and the bar remembers in a save.
+	var had_coins = game.seen.has("coins")
+	check(not had_coins and not game.stock_cells.coins.visible and game.stock_cells.plank.visible,
+		"goods never held are left out of the stock bar")
+	hq.stock.coins = 1
+	game._update_hud()
+	await process_frame
+	var shown_with = game.stock_cells.coins.visible
+	hq.stock.erase("coins")
+	game._update_hud()
+	await process_frame
+	check(shown_with and game.stock_cells.coins.visible and game.seen.has("coins"),
+		"a good joins the stock bar when first held, and stays")
+	var d = bytes_to_var(var_to_bytes(game._save_data()))
+	check(d.get("seen", {}).has("coins") and d.get("hills", {}).size() == game.hills.size()
+		and d.get("mountains", []).size() == game.mountains.size(),
+		"the stock bar's goods, the hills and the mountains are saved")
+	await shot("06d_stock_bar")
+	# Each highland building makes its good: stand-ins, not on the map.
+	var keep_produced = game.produced.duplicate()
+	var keep_goal = game.goal_idx
+	var made = {}
+	for t in ["granitequarry", "goldmine", "mint", "weaver", "sheepfarm"]:
+		var b = {"id": -100, "type": t, "pos": Vector2i(-9, -9), "flag": Vector2i(-9, -8), "out": [], "timer": 0.0,
+			"timer2": 0.0, "food": 0, "status": "", "req": {}, "incoming": {}, "stock": {}, "have": {}, "built": true, "hq": false}
+		var seam = null
+		match t:
+			"granitequarry", "goldmine":
+				seam = (granite if t == "granitequarry" else gold)[0]
+				b.pos = seam + Vector2i(1, 0)
+				b.stock = {"bread": 1}
+				var left = game.ores[seam].left
+				var was_owned = game.owned.has(seam)
+				game.owned[seam] = true   # mines only dig your own land
+				game._tick_mine(b, game.MINE_TIME + 0.1)
+				game.ores[seam].left = left
+				game.occ[seam] = "ore"
+				if not was_owned:
+					game.owned.erase(seam)
+			"mint":
+				b.stock = {"goldore": 1, "coal": 1}
+				game._tick_workshop(b, game.RECIPES.mint.time + 0.1)
+			"weaver":
+				b.stock = {"wool": 2}
+				game._tick_workshop(b, game.RECIPES.weaver.time + 0.1)
+			"sheepfarm":
+				for q in game.hills:
+					if game._pasture({"pos": q}).size() >= game.SHEEP_PASTURE + 4:
+						b.pos = q
+						break
+				game._tick_sheepfarm(b, game.WOOL_TIME + 0.1)
+				game.pastures.erase(-100)
+		made[t] = b.out
+	game.produced = keep_produced
+	game.goal_idx = keep_goal
+	check(made.granitequarry == ["granite"] and made.goldmine == ["goldore"] and made.mint == ["coins", "coins"]
+		and made.weaver == ["cloth"] and made.sheepfarm == ["wool"],
+		"the granite pit, gold mine, mint, weaver and sheep farm each make their goods (%s)" % [made])
+	# The highland tab of the build menu lists the five.
+	await tap_at(game.build_btn.get_global_rect().get_center())
+	await process_frame
+	game._choose_tab("hills")
+	await process_frame
+	await process_frame
+	check(game.build_panel.visible and ["granitequarry", "goldmine", "mint", "sheepfarm", "weaver"].all(func(t): return game.build_buttons[t].is_visible_in_tree()),
+		"the build menu's Highlands tab lists the granite pit, gold mine, mint, sheep farm and weaver")
+	await shot("06e_hills_tab")
+	await tap_button("road")
 
 
 # Builds a market by the HQ, makes a merchant call, opens his deals by tapping him, takes the
