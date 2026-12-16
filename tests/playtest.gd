@@ -1173,6 +1173,32 @@ func place_joined(type: String, center: Vector2i, max_d: int, need: Callable) ->
 	await tap_button("road")
 	await tap_node(spot[0] + Vector2i(0, 1))
 	await tap_node(spot[1])
+	# The map lives on while the site was planned: a sapling planted on the way can block the
+	# road. Then join to the nearest other flag or road there's a fair route to, as a player would.
+	var door = spot[0] + Vector2i(0, 1)
+	for attempt in 3:
+		if not placed or game.roads.size() > before:
+			break
+		var joins = game.occ.keys().filter(func(q): return (game.occ[q] == "road" or game.occ[q] == "flag") and q != door)
+		joins.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(door)) < Vector2(b).distance_to(Vector2(door)))
+		var alt = null
+		for q in joins.slice(0, 40):
+			if acceptable_route(door, q, 3):
+				alt = q
+				break
+		if alt == null:
+			break
+		print("note: the planned road from %s was blocked (%s); joining at %s instead" % [door, game.msg, alt])
+		for look in [(game._node_pos(door) + game._node_pos(alt)) / 2.0, game._node_pos(door), game._node_pos(alt)]:
+			game.cam.position = look
+			game._clamp_cam()
+			await process_frame
+			if on_screen(door) and on_screen(alt):
+				break
+		game.sel_flag = null
+		await tap_node(door)
+		await tap_node(alt)
+		spot[1] = alt
 	check(placed and game.roads.size() > before, "%s placed at %s and joined at %s%s" % [type, spot[0], spot[1], "" if placed and game.roads.size() > before else " (placed %s, game says: %s)" % [placed, game.msg]])
 	return spot[0]
 
