@@ -377,6 +377,7 @@ var stock_cells = {}   # good -> its icon with the number below
 var stores_panel: PanelContainer   # every good: how many in store and how many made (tap the stock bar)
 var stores_scroll: ScrollContainer
 var stores_catcher: Button
+var demo_given = {}   # the demo town's ready-filled stores, counted as made in the stores list
 var stores_labels = {}             # good -> [name label, count label, icon]
 var stock_rows = []    # the stock bar's rows of boards (the second used only when one won't fit)
 var stock_boards = []  # each board: [panel, its goods]
@@ -3427,7 +3428,7 @@ func _update_hud() -> void:
 		if stores_panel.visible:
 			var sl = stores_labels[g]
 			var known = seen.has(g)
-			sl[1].text = "%d in store, %d made" % [total.get(g, 0), produced.get(g, 0)] if known else "not found yet"
+			sl[1].text = "%d in store, %d made" % [total.get(g, 0), produced.get(g, 0) + demo_given.get(g, 0)] if known else "not found yet"
 			sl[2].modulate = Color.WHITE if known else Color(0.3, 0.25, 0.2, 0.7)
 		# A good joins the bar the first time the stores hold it (or anyone makes it).
 		if not seen.has(g) and (total.get(g, 0) > 0 or produced.get(g, 0) > 0):
@@ -5255,6 +5256,8 @@ func _take_deal(i: int) -> void:
 			left -= n
 	var hq = buildings[hq_id]
 	hq.stock[d.buy] = hq.stock.get(d.buy, 0) + d.m
+	if demo:   # bought in, like the ready-filled stores
+		demo_given[d.buy] = demo_given.get(d.buy, 0) + d.m
 	trades += 1
 	_toast("Traded %s for %s" % [_goods_name(d.pay, d.n), _goods_name(d.buy, d.m)])
 	_sfx("built")
@@ -5446,6 +5449,9 @@ func _goal_progress(g: Array) -> int:
 
 
 func _update_goal() -> void:
+	if demo:   # the demo town has no goals: no board, and no rewards to fill its stores
+		goal_panel.visible = false
+		return
 	if goal_idx >= GOALS.size():
 		goal_panel.visible = false
 		return
@@ -5706,6 +5712,7 @@ func _build_demo() -> void:
 	hq.stock = {"log": 20, "plank": 80, "stone": 40, "bread": 20, "rations": 10, "fish": 4, "meat": 4, "pig": 2,
 		"water": 16, "wheat": 20, "flour": 10, "coal": 10, "ironore": 10, "iron": 6, "tools": 30, "beer": 6,
 		"granite": 6, "goldore": 4, "coins": 10, "wool": 6, "cloth": 2}
+	demo_given = hq.stock.duplicate()   # so the stores list never shows more in store than made
 	for g in GOODS:   # every good in the stock bar
 		seen[g] = true
 	var joined = {hq.flag: true}
