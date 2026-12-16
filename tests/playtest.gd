@@ -1070,9 +1070,9 @@ func check_stores(hq: Dictionary) -> void:
 	var plank_text: String = game.stores_labels.plank[1].text
 	var unseen = game.GOODS.filter(func(g): return not game.seen.has(g))
 	check(game.stores_panel.visible and game.stores_labels.size() == game.GOODS.size()
-		and plank_text == "%d in store, %d made" % [totals.get("plank", 0), game.produced.get("plank", 0)]
+		and plank_text == "%d Stored / %d Made" % [totals.get("plank", 0), game.produced.get("plank", 0)]
 		and unseen.all(func(g): return game.stores_labels[g][1].text == "not found yet"),
-		"tapping the stock bar lists every good, in store and made (%s)" % plank_text)
+		"tapping the stock bar lists every good, stored and made (%s)" % plank_text)
 	check(game.stores_panel.get_global_rect().position.y >= game.top_bar_h - 1.0 and not game.zoom_box.visible,
 		"the stores list sits under the stock bar")
 	await shot("06g_stores")

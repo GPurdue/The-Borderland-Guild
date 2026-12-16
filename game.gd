@@ -3428,7 +3428,7 @@ func _update_hud() -> void:
 		if stores_panel.visible:
 			var sl = stores_labels[g]
 			var known = seen.has(g)
-			sl[1].text = "%d in store, %d made" % [total.get(g, 0), produced.get(g, 0) + demo_given.get(g, 0)] if known else "not found yet"
+			sl[1].text = "%d Stored / %d Made" % [total.get(g, 0), produced.get(g, 0) + demo_given.get(g, 0)] if known else "not found yet"
 			sl[2].modulate = Color.WHITE if known else Color(0.3, 0.25, 0.2, 0.7)
 		# A good joins the bar the first time the stores hold it (or anyone makes it).
 		if not seen.has(g) and (total.get(g, 0) > 0 or produced.get(g, 0) > 0):

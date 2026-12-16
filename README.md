@@ -51,7 +51,7 @@ highlands sheep graze for the weaver, granite is cut and gold ore is struck into
    grows (onto a second row) as your economy does. Its boards group the goods by kind: building
    materials, food and drink, metal and coins, and wool and cloth.
 16. Tap the stock bar for the stores list: every good, with how many your stores hold and how many
-   have been made since the start. Goods not found yet show as dark shapes. Tap the bar again to
+   have been made since the start ("23 Stored / 82 Made"). Goods not found yet show as dark shapes. Tap the bar again to
    close it.
 
 ## Production chains
