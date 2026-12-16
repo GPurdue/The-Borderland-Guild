@@ -391,23 +391,25 @@ var zoom_label: Label
 const SFX = ["click", "place", "flag", "road", "remove", "hammer", "built", "chop", "fall",
 		"saw", "stone", "splash", "dig", "mine", "furnace", "anvil"]
 # What a working building sounds like: [status, sound, seconds between].
-const WORK_SOUNDS = {
-	"woodcutter": ["chopping", "chop", 0.8],
-	"quarry": ["working", "stone", 0.9],
-	"sawmill": ["working", "saw", 1.4],
-	"fisher": ["working", "splash", 4.0],
-	"forester": ["planting", "dig", 2.6],
-	"farm": ["working", "dig", 3.2],
-	"coalmine": ["working", "mine", 1.1],
-	"ironmine": ["working", "mine", 1.1],
-	"smelter": ["working", "furnace", 2.6],
-	"toolmaker": ["working", "anvil", 1.2],
-	"butcher": ["working", "chop", 2.2],
-	"granitequarry": ["working", "stone", 0.9],
-	"goldmine": ["working", "mine", 1.1],
-	"mint": ["working", "anvil", 1.8],
-	"brewery": ["working", "splash", 3.5],
+const WORK_SOUNDS = {   # [status it plays in, sound, seconds between] - sparse, so a busy town doesn't clatter
+	"woodcutter": ["chopping", "chop", 1.6],
+	"quarry": ["working", "stone", 2.6],
+	"sawmill": ["working", "saw", 5.0],
+	"fisher": ["working", "splash", 6.0],
+	"forester": ["planting", "dig", 4.0],
+	"farm": ["working", "dig", 5.0],
+	"coalmine": ["working", "mine", 3.0],
+	"ironmine": ["working", "mine", 3.0],
+	"smelter": ["working", "furnace", 5.0],
+	"toolmaker": ["working", "anvil", 3.5],
+	"butcher": ["working", "chop", 4.0],
+	"granitequarry": ["working", "stone", 2.6],
+	"goldmine": ["working", "mine", 3.0],
+	"mint": ["working", "anvil", 4.0],
+	"brewery": ["working", "splash", 6.0],
 }
+const WORK_SFX_GAP = 0.7     # real seconds between any two work sounds, town-wide
+const WORK_SFX_DB = -10.0
 # Goals, in order: [kind, what, how many, text, reward, hint]. "build" counts finished buildings of
 # a type, "make" counts goods made since the start, "butcher" counts the meat butchers have
 # made, "count" counts every finished building. Tools come as rewards early, while they are
@@ -558,6 +560,7 @@ var new_map_pending = 0.0     # seconds left to tap New map again to confirm
 var new_map_btn: Button
 var sounds = {}
 var sfx_players = []
+var work_sfx_wait = 0.0   # until the next work sound may play (see WORK_SFX_GAP)
 var music_player: AudioStreamPlayer
 var birds_player: AudioStreamPlayer
 var wind_player: AudioStreamPlayer
@@ -3395,6 +3398,7 @@ func _process(delta: float) -> void:
 	msg_time -= delta
 	anim_t += delta
 	new_map_pending -= _real(delta)
+	work_sfx_wait -= _real(delta)
 	if not demo:
 		play_time += _real(delta)
 	demo_pending -= _real(delta)
@@ -3461,7 +3465,7 @@ func _update_buildings(dt: float) -> void:
 					b.timer = BUILD_TIME
 			else:
 				b.timer -= dt
-				_work_sound(b, "hammer", 0.55, dt)
+				_work_sound(b, "hammer", 1.6, dt)
 				if b.timer <= 0.0:
 					b.constructing = false
 					b.built = true
@@ -4821,12 +4825,23 @@ func _sfx(n: String, world_pos = null, db := 0.0) -> void:
 			return
 
 
-# A building at work repeats its sound every `every` real seconds while it's on screen.
+# A building at work repeats its sound every `every` real seconds or so while it's on screen,
+# quietly, and never hard on the heels of another building's: when one has just played, the
+# others wait their turn, so a town full of sawmills and builders stays a gentle background.
 func _work_sound(b: Dictionary, n: String, every: float, dt: float) -> void:
 	b.sfx_t = b.get("sfx_t", randf() * every) - _real(dt)
-	if b.sfx_t <= 0.0:
-		b.sfx_t = every * randf_range(0.85, 1.15)
-		_sfx(n, _node_pos(b.pos), -3.0)
+	if b.sfx_t > 0.0:
+		return
+	if work_sfx_wait > 0.0:
+		b.sfx_t = randf_range(0.3, 1.0)   # someone else just played: try again shortly
+		return
+	b.sfx_t = every * randf_range(0.8, 1.3)
+	var sp = _world_to_screen(_node_pos(b.pos))
+	var vs = _view_size()
+	if not Rect2(Vector2.ZERO, vs).has_point(sp):
+		return   # off screen: silent, and it doesn't hold up the ones in view
+	work_sfx_wait = WORK_SFX_GAP
+	_sfx(n, _node_pos(b.pos), WORK_SFX_DB - 8.0 * (sp - vs / 2.0).length() / vs.length())
 
 
 # The wind rises and falls with the gusts in the middle of the view.
