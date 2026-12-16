@@ -4241,7 +4241,7 @@ func _draw() -> void:
 					var sh = it[2]
 					var name = "sheep_walk%d" % (int(anim_t * 5.0) % 2) if sh.at.distance_to(sh.to) > 0.5 else \
 							("sheep_graze" if fmod(sh.wait, 3.0) > 0.8 else "sheep_walk0")
-					_spr("shadow_xs", sh.at + Vector2(0, 1))
+					_spr("shadow_s", sh.at + Vector2(0, 1))
 					_spr(name, sh.at, sh.left)
 				else:
 					_draw_carrier(it[2])
