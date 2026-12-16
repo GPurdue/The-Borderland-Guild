@@ -639,6 +639,7 @@ func _run() -> void:
 	await check_inn(hq)
 	await check_highlands(hq)
 	await check_guildhall(hq)
+	await check_stores(hq)
 	var mine = building("coalmine")
 	if not mine.is_empty():
 		game.cam.position = game._node_pos(mine.pos)
@@ -1054,6 +1055,30 @@ func check_guildhall(hq: Dictionary) -> void:
 		game._remove_flag(b.flag)
 	game.won = false
 	await process_frame
+
+
+# The stores list: a tap on the stock bar opens it under the bar, every good in it with what
+# the stores hold and what has been made; goods never seen are "not found yet"; a second
+# tap shuts it.
+func check_stores(hq: Dictionary) -> void:
+	game.sel_building = -1
+	await process_frame
+	await tap_at(game.stores_catcher.get_global_rect().get_center())
+	await process_frame
+	await process_frame
+	var totals = game._store_totals()
+	var plank_text: String = game.stores_labels.plank[1].text
+	var unseen = game.GOODS.filter(func(g): return not game.seen.has(g))
+	check(game.stores_panel.visible and game.stores_labels.size() == game.GOODS.size()
+		and plank_text == "%d in store, %d made" % [totals.get("plank", 0), game.produced.get("plank", 0)]
+		and unseen.all(func(g): return game.stores_labels[g][1].text == "not found yet"),
+		"tapping the stock bar lists every good, in store and made (%s)" % plank_text)
+	check(game.stores_panel.get_global_rect().position.y >= game.top_bar_h - 1.0 and not game.zoom_box.visible,
+		"the stores list sits under the stock bar")
+	await shot("06g_stores")
+	await tap_at(game.stores_catcher.get_global_rect().get_center())
+	await process_frame
+	check(not game.stores_panel.visible, "a second tap on the stock bar shuts the stores list")
 
 
 # Builds a market by the HQ, makes a merchant call, opens his deals by tapping him, takes the

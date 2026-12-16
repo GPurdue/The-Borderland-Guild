@@ -38,11 +38,16 @@ const SPEEDS = [[0.75, "x1", "speed1"], [3.0, "x3", "speed2"], [6.0, "x6", "spee
 const ZOOM_STEP = 1.1     # each scroll notch or zoom button press
 const DRAG_START = 10.0    # pixels a finger must move before a touch counts as a drag, not a tap
 
-const GOODS = ["log", "plank", "stone", "wheat", "flour", "water", "bread", "fish", "pig", "meat", "rations", "beer",
-		"coal", "ironore", "iron", "tools", "granite", "goldore", "coins", "wool", "cloth"]
-# The stock bar's boards: each of these goods starts a new one (wood and stone, food,
-# metal, and the highlands' goods).
-const BAR_GROUPS = ["log", "wheat", "coal", "granite"]
+const GOODS = ["log", "plank", "stone", "granite", "wheat", "flour", "water", "bread", "fish", "pig", "meat", "rations", "beer",
+		"coal", "ironore", "goldore", "iron", "tools", "coins", "wool", "cloth"]
+# The stock bar's boards, and the stores list's: each of these goods starts a new one
+# (building materials, food and drink, ore and what is made of it, wool and cloth).
+const BAR_GROUPS = ["log", "wheat", "coal", "wool"]
+const BAR_GROUP_NAMES = ["Building materials", "Food & drink", "Metal & coins", "Wool & cloth"]
+const GOOD_NAMES = {"log": "Logs", "plank": "Planks", "stone": "Stone", "wheat": "Wheat", "flour": "Flour",
+	"water": "Water", "bread": "Bread", "fish": "Fish", "pig": "Pigs", "meat": "Meat", "rations": "Rations",
+	"beer": "Beer", "coal": "Coal", "ironore": "Iron ore", "iron": "Iron", "tools": "Tools", "granite": "Granite",
+	"goldore": "Gold ore", "coins": "Coins", "wool": "Wool", "cloth": "Cloth"}
 # In the order they are needed: wood first, then the food chain, then the quarry (its workers
 # eat bread), then the metal chain that makes the tools every new worker needs. The brewery
 # comes after the bakery and pig farm, so they are served wheat and water first.
@@ -369,6 +374,10 @@ var top_panel: ColorRect
 var bottom_bar: HBoxContainer
 var stock_labels = {}
 var stock_cells = {}   # good -> its icon with the number below
+var stores_panel: PanelContainer   # every good: how many in store and how many made (tap the stock bar)
+var stores_scroll: ScrollContainer
+var stores_catcher: Button
+var stores_labels = {}             # good -> [name label, count label, icon]
 var stock_rows = []    # the stock bar's rows of boards (the second used only when one won't fit)
 var stock_boards = []  # each board: [panel, its goods]
 var top_bar_h = 106.0
@@ -765,6 +774,15 @@ func _build_ui() -> void:
 		stock_boards[-1][1].append(g)
 		stock_labels[g] = _stock(cell, art.scaled(g, 3))
 		_shadowed(stock_labels[g])
+	var catcher = Button.new()   # tapping the stock bar opens the stores list
+	catcher.flat = true
+	catcher.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "focus"]:
+		catcher.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	catcher.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	catcher.pressed.connect(_toggle_stores)
+	top_panel.add_child(catcher)
+	stores_catcher = catcher
 	_build_goal_panel(ui)
 	msg_label = Label.new()
 	msg_label.position = Vector2(14, top_bar_h - 39)
@@ -909,6 +927,7 @@ func _build_ui() -> void:
 		build_buttons[t] = btn
 	_choose_tab(build_tab)
 	_build_dist(ui)
+	_build_stores(ui)
 	_build_win(ui)
 
 
@@ -1192,11 +1211,124 @@ func _build_dist(ui: Control) -> void:
 	dist_scroll.add_child(dist_rows)
 
 
+# The stores list: every good in its board, with how many the stores hold and how many have
+# been made since the start; goods not found yet are shown as dark shapes. It opens and shuts
+# with a tap on the stock bar, and sits just under it.
+func _build_stores(ui: Control) -> void:
+	stores_panel = PanelContainer.new()
+	stores_panel.add_theme_stylebox_override("panel", _tex_box("ui_panel", 15, 16))
+	stores_panel.anchor_left = 0.5
+	stores_panel.anchor_right = 0.5
+	stores_panel.visible = false
+	ui.add_child(stores_panel)
+	var col = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	stores_panel.add_child(col)
+	var top = HBoxContainer.new()
+	col.add_child(top)
+	var title = _small_label("Stores", 20, UI_GOLD)
+	title.add_theme_font_override("font", font_bold)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shadowed(title)
+	top.add_child(title)
+	var shut = Button.new()
+	shut.icon = art.scaled("remove_icon", 1)
+	shut.flat = true
+	shut.focus_mode = Control.FOCUS_NONE
+	shut.custom_minimum_size = Vector2(32, 32)
+	shut.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for st in ["normal", "hover", "pressed"]:
+		shut.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	shut.pressed.connect(func(): _sfx("click"); stores_panel.visible = false)
+	top.add_child(shut)
+	stores_scroll = ScrollContainer.new()
+	stores_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	stores_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	stores_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(stores_scroll)
+	var rows = VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 8)
+	stores_scroll.add_child(rows)
+	var grid: GridContainer = null
+	for g in GOODS:
+		if g in BAR_GROUPS:
+			var board = PanelContainer.new()
+			var look = _tex_box("ui_tab", 10, 0)
+			look.content_margin_left = 10
+			look.content_margin_right = 10
+			look.content_margin_top = 8
+			look.content_margin_bottom = 8
+			board.add_theme_stylebox_override("panel", look)
+			rows.add_child(board)
+			var inner = VBoxContainer.new()
+			inner.add_theme_constant_override("separation", 6)
+			board.add_child(inner)
+			var head = _small_label(BAR_GROUP_NAMES[BAR_GROUPS.find(g)], 16, UI_GOLD)
+			head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_shadowed(head)
+			inner.add_child(head)
+			grid = GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 10)
+			grid.add_theme_constant_override("v_separation", 6)
+			inner.add_child(grid)
+		var cell = HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 8)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(cell)
+		var ic = TextureRect.new()
+		ic.texture = art.scaled(g, 3)   # as big as on the stock bar
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		ic.custom_minimum_size = Vector2(40, 36)
+		cell.add_child(ic)
+		var words = VBoxContainer.new()
+		words.add_theme_constant_override("separation", 0)
+		cell.add_child(words)
+		var name_l = _small_label(GOOD_NAMES[g], 16, UI_TEXT)
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_shadowed(name_l)
+		words.add_child(name_l)
+		var count = _small_label("", 14, Color("cdb994"))
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_shadowed(count)
+		words.add_child(count)
+		stores_labels[g] = [name_l, count, ic]
+
+
+func _toggle_stores() -> void:
+	_sfx("click")
+	if stores_panel.visible:
+		stores_panel.visible = false
+		return
+	sel_building = -1
+	build_panel.visible = false
+	dist_panel.visible = false
+	_king_hide()
+	stores_panel.visible = true
+	_stores_fit()
+	stores_scroll.scroll_vertical = 0
+	_update_hud()
+
+
+# Just under the stock bar, as wide as fits, and no taller than the room above the bottom bar.
+func _stores_fit() -> void:
+	var vs = _view_size()
+	var w = minf(vs.x - 16.0, 520.0)
+	stores_panel.offset_left = -w / 2.0
+	stores_panel.offset_right = w / 2.0
+	stores_panel.offset_top = top_bar_h + 4.0
+	var rows_h = stores_scroll.get_child(0).get_combined_minimum_size().y
+	stores_panel.offset_bottom = stores_panel.offset_top + minf(rows_h + 32.0 + 8.0 + 34.0, vs.y - top_bar_h - BOTTOM_BAR - 12.0)
+
+
 func _open_dist() -> void:
 	sel_building = -1
 	build_panel.visible = false
 	_king_hide()
 	dist_panel.visible = true
+	stores_panel.visible = false
 	_dist_refresh()
 	dist_scroll.scroll_vertical = 0
 
@@ -1386,7 +1518,7 @@ func _update_info() -> void:
 	if info_panel == null:
 		return
 	var b = buildings.get(sel_building)
-	info_panel.visible = b != null and not build_panel.visible and not dist_panel.visible
+	info_panel.visible = b != null and not build_panel.visible and not dist_panel.visible and not stores_panel.visible
 	if b == null:
 		info_for = -2
 		info_sig = ""
@@ -2306,9 +2438,11 @@ func _on_btn(key: String) -> void:
 	elif key == "build":
 		build_panel.visible = not build_panel.visible
 		dist_panel.visible = false
+		stores_panel.visible = false
 	else:
 		build_panel.visible = false
 		dist_panel.visible = false
+		stores_panel.visible = false
 		_set_mode(key)
 
 
@@ -2948,6 +3082,8 @@ func _over_ui(sp: Vector2) -> bool:
 		return true
 	if dist_panel.visible and dist_panel.get_global_rect().has_point(sp):
 		return true
+	if stores_panel.visible and stores_panel.get_global_rect().has_point(sp):
+		return true
 	if zoom_box.visible and zoom_box.get_global_rect().has_point(sp):
 		return true
 	if goal_panel.visible and goal_panel.get_global_rect().has_point(sp):
@@ -3279,11 +3415,16 @@ func _process(delta: float) -> void:
 
 
 func _update_hud() -> void:
-	zoom_box.visible = not build_panel.visible and not dist_panel.visible   # out of the way of the menus
+	zoom_box.visible = not build_panel.visible and not dist_panel.visible and not stores_panel.visible   # out of the way of the menus
 	var total = _store_totals()
 	var new_good = false
 	for g in GOODS:
 		stock_labels[g].text = str(total.get(g, 0))
+		if stores_panel.visible:
+			var sl = stores_labels[g]
+			var known = seen.has(g)
+			sl[1].text = "%d in store, %d made" % [total.get(g, 0), produced.get(g, 0)] if known else "not found yet"
+			sl[2].modulate = Color.WHITE if known else Color(0.3, 0.25, 0.2, 0.7)
 		# A good joins the bar the first time the stores hold it (or anyone makes it).
 		if not seen.has(g) and (total.get(g, 0) > 0 or produced.get(g, 0) > 0):
 			seen[g] = true
@@ -5298,7 +5439,7 @@ func _update_goal() -> void:
 	if have >= g[2]:
 		_complete_goal(g)
 		return
-	goal_panel.visible = not build_panel.visible and not dist_panel.visible and not demo
+	goal_panel.visible = not build_panel.visible and not dist_panel.visible and not stores_panel.visible and not demo
 	if king_goal != goal_idx and not demo and fixed_seed < 0:   # the King announces each new goal once
 		king_goal = goal_idx
 		_save_settings()

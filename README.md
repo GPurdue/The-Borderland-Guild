@@ -48,7 +48,11 @@ highlands sheep graze for the weaver, granite is cut and gold ore is struck into
    be built on a mountain and roads must go round. Reach them with watchtowers for granite, gold
    and open pasture: the granite pit, gold mine and sheep farm can only go on the hills.
 15. The stock bar at the top only shows goods you have had in your stores, so it starts small and
-   grows (onto a second row) as your economy does.
+   grows (onto a second row) as your economy does. Its boards group the goods by kind: building
+   materials, food and drink, metal and coins, and wool and cloth.
+16. Tap the stock bar for the stores list: every good, with how many your stores hold and how many
+   have been made since the start. Goods not found yet show as dark shapes. Tap the bar again to
+   close it.
 
 ## Production chains
 - Wood: woodcutter → sawmill (planks), forester replants
