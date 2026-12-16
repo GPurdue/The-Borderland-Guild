@@ -4878,69 +4878,85 @@ func _mountain(w: int, d: int, peaks: Array, seed_n: int) -> Image:
 	return img
 
 
-# The granite quarry: a knoll of rounded pink granite with a square cut quarried out of its
-# face, the walls sawn flat and scored with drill holes, shear legs over the cut lifting a
-# block out on a rope, and dressed blocks stacked ready at the side.
+# The granite pit: a crag of rounded pink granite with its front cut away in clean steps,
+# a timber cutter's shed with a stone-slab roof beside it, a block on the bench inside, and
+# dressed blocks stacked ready at the front.
+const GRANITE_SHED = [
+	"......d......",
+	".....dSd.....",
+	"....dSSsd....",
+	"...dSSSssd...",
+	"..dSSSSsssd..",
+	".dSSSSSssssd.",
+	"ddddddddddddd",
+	".WTTTTTTTTTw.",
+	".WTTTTTTTTTw.",
+	".WTTQQQQQTTw.",
+	".WTTVV-VXTTw.",
+	".WTpPPPPPpTw.",
+	".WTP.....PTw.",
+	".WaaaaaaaaaW.",
+]
+
+
 func _granitequarry() -> Image:
-	var img = Image.create(34, 26, false, Image.FORMAT_RGBA8)
+	var img = Image.create(34, 22, false, Image.FORMAT_RGBA8)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 41
 	var swap = {PAL["S"]: HL_PAL["Q"], PAL["s"]: HL_PAL["V"], PAL["d"]: HL_PAL["X"]}
-	var crack = _shade(HL_PAL["X"])
-	# The knoll behind, in shadow, so the gaps between boulders read as deep cracks.
-	_dome(img, rng, 17.0, 31.0, 18.0, 24, 0.04)
-	for y in img.get_height():
-		for x in img.get_width():
-			if img.get_pixel(x, y).a > 0.0:
-				img.set_pixel(x, y, crack)
-	for b in [[9.0, 12.0, 9.0, 13], [25.0, 12.0, 9.0, 13], [17.0, 14.0, 10.0, 9],
-			[5.0, 10.0, 8.0, 24], [29.0, 10.0, 8.0, 24]]:
+	# The crag: a tall rounded hump of pink granite with a shoulder either side.
+	var crag = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+	for b in [[21.0, 23.0, 18.0, 19], [11.0, 10.0, 9.0, 19], [30.5, 7.0, 9.0, 19]]:
 		var rock = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
-		_dome(rock, rng, b[0], b[1] - 1.0, b[2] - 1.0, b[3] - 1, 0.05)
-		_recolour(rock, swap)
-		_flecks(rock, rng)
-		soft_outline(rock)
-		blit(img, rock, 0, 0)
-	# The cut: a back wall sawn sheer, lit on its left side, over a flat floor.
-	for y in range(8, 24):
-		for x in range(10, 25):
-			var c = HL_PAL["V"]
-			if y >= 20:
-				c = HL_PAL["Q"] if y == 20 else HL_PAL["Q"].lerp(HL_PAL["V"], 0.35)   # the floor
-			elif x <= 11:
-				c = HL_PAL["Q"]   # the lit side wall
-			elif x >= 23:
-				c = HL_PAL["X"]   # the side wall in shade
-			elif y == 8:
-				c = HL_PAL["Q"].lerp(HL_PAL["V"], 0.5)
-			img.set_pixel(x, y, c)
-	_flecks(img, rng, Rect2i(10, 8, 15, 16))
-	for x in range(13, 23, 3):   # drill holes down the back wall
-		for y in range(10, 20, 2):
-			img.set_pixel(x, y, _shade(HL_PAL["X"]))
-	blit(img, _hl_grid(["QQQQQQ", "VVV-VX", "V+VVVX"]), 13, 20)   # a block cut free on the floor
-	# Shear legs over the cut, a rope from their head, and a block swinging up on it.
-	for i in 22:
-		var y = 2 + i
-		px(img, 17 - i * 7 / 21, y, "W")
-		px(img, 18 + i * 7 / 21, y, "w")
-	fill(img, 16, 1, 19, 1, "b")
-	for y in range(2, 11):
-		px(img, 17, y, "P")
-	blit(img, _hl_grid(["QQQQQ", "VV-VX", "V+VVX"]), 15, 11)
-	# Dressed blocks stacked at the side, ready to go.
-	for q in [[25, 20], [29, 20], [27, 17]]:
-		blit(img, _hl_grid(["QQQQ.", "VV-VX", "V+VVX"]), q[0], q[1])
-	soft_outline(img)
-	for t in [[3, true], [9, false], [25, false], [32, true]]:
+		_dome(rock, rng, b[0], b[1], b[2], b[3], 0.04)
+		blit(crag, rock, 0, 0)
+	_recolour(crag, swap)
+	_flecks(crag, rng)
+	# Benches cut down its face, each wider than the one above: a sawn face scored with
+	# drill lines, its inner left wall in shadow, a lit ledge at its foot.
+	var deep = _shade(HL_PAL["X"])
+	for st in [[18, 25, 4, 8], [16, 27, 9, 13], [14, 29, 14, 19]]:
+		var x0: int = st[0]
+		var x1: int = st[1]
+		for y in range(st[2], st[3] + 1):
+			for x in range(x0, x1 + 1):
+				if crag.get_pixel(x, y).a == 0.0:
+					continue
+				var c = HL_PAL["V"].lerp(HL_PAL["X"], 0.35)
+				if y == st[2]:
+					c = deep if st[2] == 4 else HL_PAL["Q"]   # lip shadow, or the ledge
+				elif y == st[2] + 1 and st[2] != 4:
+					c = HL_PAL["X"]                        # shadow under the ledge
+				elif x <= x0 + 1:
+					c = HL_PAL["X"] if x == x0 + 1 else deep
+				elif x == x1:
+					c = HL_PAL["Q"]
+				elif (x - x0) % 3 == 0 and st[2] == 4:
+					c = HL_PAL["X"]                        # drill lines
+				crag.set_pixel(x, y, c)
+	soft_outline(crag)
+	blit(img, crag, 0, 0)
+	# The cutter's shed.
+	var shed = _hl_grid(GRANITE_SHED)
+	soft_outline(shed)
+	blit(img, shed, 0, 6)
+	# Dressed blocks on a timber sledge in front of the cut, ready to haul away.
+	var load = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+	fill(load, 22, 19, 32, 19, "P")
+	fill(load, 22, 20, 32, 20, "p")
+	for q in [[22, 16], [27, 16], [25, 13]]:
+		blit(load, _hl_grid(["QQQQQ", "QVV-X", "V+VVX"]), q[0], q[1])
+	soft_outline(load)
+	blit(img, load, 0, 0)
+	for t in [[14, false], [19, true], [34, false]]:
 		var x = t[0]
-		px(img, x - 1, 24, "G")
-		px(img, x, 24, "l")
-		px(img, x, 23, "l")
-		px(img, x + 1, 24, "G")
+		px(img, x - 1, 20, "G")
+		px(img, x, 20, "l")
+		px(img, x, 19, "l")
+		px(img, x + 1, 20, "G")
 		if t[1]:
-			px(img, x + 1, 23, "l")
-			px(img, x - 1, 23, "G")
+			px(img, x + 1, 19, "l")
+			px(img, x - 1, 19, "G")
 	return img
 
 
