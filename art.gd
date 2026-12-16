@@ -4638,27 +4638,23 @@ const COINS = [   # a stack of gold coins, and one stood on its edge
 # A sheep, side on and facing right: a round, lumpy fleece, a dark face and stubby legs. Two steps
 # of walking, and grazing with its head down.
 const SHEEP = [   # a round fleece, the dark face held up in front, with an ear and a bright eye
-	"..**.**.......",
-	".*~**~**.*#...",
-	"*~~*~~*~*~#@#.",
-	"*~*~~*~~*~@*#.",
-	"*^~~^~~*~~###.",
-	".^^~^~^^~^.#..",
-	"..^^..^^^.....",
-	"..#@...#@.....",
-	"..#@...#@.....",
+	".**.**.....",
+	"*~**~**.#..",
+	"*~~*~~*~#@#",
+	"*^~~*~~~@*#",
+	".^^~^^~^.#.",
+	"..#@..#@...",
+	"..#@..#@...",
 ]
-const SHEEP_STEP = [".#@...#@......", "...#@...#@...."]   # legs mid-stride
+const SHEEP_STEP = [".#@..#@....", "...#@..#@.."]   # legs mid-stride
 const SHEEP_GRAZE = [   # head down to the grass
-	"..**.**.......",
-	".*~**~**.*....",
-	"*~~*~~*~*~*#..",
-	"*~*~~*~~*~#@..",
-	"*^~~^~~*~~#@#.",
-	".^^~^~^^~^#*#.",
-	"..^^..^^^.###.",
-	"..#@...#@.....",
-	"..#@...#@.....",
+	".**.**.....",
+	"*~**~**....",
+	"*~~*~~*~*..",
+	"*^~~*~~~#@.",
+	".^^~^^~^#*#",
+	"..#@..#@.##",
+	"..#@..#@...",
 ]
 
 
