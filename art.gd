@@ -4496,13 +4496,19 @@ func _king_portrait() -> Image:
 			if Vector2(x + 0.5, y + 0.5).distance_to(c) <= R:
 				img.set_pixel(x, y, sky_top.lerp(sky_low, float(y) / d))   # a pale sky behind him
 	blit(img, king.get_region(Rect2i(0, 0, 46, 46)), 2, 7)         # head and shoulders
-	# The frame: a plain gold ring with a rounded profile, lit from the top left: the outer
-	# edge and the top of the band catch the light on that side, the inner lip on the far side,
-	# with a dark line where it meets the sky.
+	_gold_ring(img, c, R)
+	soft_outline(img)
+	return img
+
+
+# A plain gold ring with a rounded profile round a round portrait, lit from the top left:
+# the outer edge and the top of the band catch the light on that side, the inner lip on the
+# far side, with a dark line where it meets the sky. Clears everything outside it.
+func _gold_ring(img: Image, c: Vector2, R: float) -> void:
 	var ramp = [PAL["N"], Color("8f6428"), PAL["Y"], Color("d4a843"), PAL["y"], PAL["Z"], Color("fff2c4")]
 	var light = Vector2(-1, -1).normalized()
-	for y in d:
-		for x in d:
+	for y in img.get_height():
+		for x in img.get_width():
 			var v = Vector2(x + 0.5, y + 0.5) - c
 			var r = v.length()
 			if r > R:
@@ -4522,12 +4528,39 @@ func _king_portrait() -> Image:
 				k = 0
 			if k >= 0:
 				img.set_pixel(x, y, ramp[k])
+
+
+# The travelling merchant, for his card at the market: head and shoulders in the same gold
+# ring as the King, against a pale green evening sky, with the brim of his broad hat
+# overlapping the ring. From a picture of him, scaled down to the game's pixels.
+const TRADER_PNG = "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"
+
+
+func _trader_portrait() -> Image:
+	var man = Image.new()
+	man.load_png_from_buffer(Marshalls.base64_to_raw(TRADER_PNG))
+	man.convert(Image.FORMAT_RGBA8)
+	var d = 52
+	var R = d / 2.0
+	var img = Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var c = Vector2(R, R)
+	var sky_top = Color("7aa7a3")
+	var sky_low = Color("d3e3cf")
+	for y in d:
+		for x in d:
+			if Vector2(x + 0.5, y + 0.5).distance_to(c) <= R:
+				img.set_pixel(x, y, sky_top.lerp(sky_low, float(y) / d))
+	var at = Vector2i(6, 7)   # his face in the middle of the ring
+	blit(img, man.get_region(Rect2i(0, 0, 46, d - at.y)), at.x, at.y)
+	_gold_ring(img, c, R)
+	blit(img, man.get_region(Rect2i(0, 0, 46, 13)), at.x, at.y)   # the hat, over the ring
 	soft_outline(img)
 	return img
 
 
 func _ui_parts() -> void:
 	_add("king", _king_portrait())
+	_add("trader", _trader_portrait())
 	_add("ui_topbar", _ui_topbar())
 	_add("ui_panel", _ui_panel())
 	_add("ui_card", _ui_card("H", "b", "F", "F"))

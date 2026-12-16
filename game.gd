@@ -510,6 +510,7 @@ var info_bar: Panel             # building progress
 var info_fill: ColorRect
 var info_goods: HBoxContainer
 var info_text: Label
+var info_trader = false   # whether the card shows the merchant (at the market with his deals)
 var info_deals: VBoxContainer   # the merchant's deals, on the market's card
 var info_for = -2                # which building the card was last filled for
 var info_sig = ""                # what its goods row last showed
@@ -1382,7 +1383,9 @@ func _update_info() -> void:
 		return
 	var vs = _view_size()
 	info_panel.offset_right = minf(vs.x - 8.0, 460.0)
-	info_title.text = "Headquarters" if b.hq else TITLES[b.type]
+	var with_merchant = b.type == "marketplace" and merchant.state == "here" and merchant.market == b.id \
+			and not merchant.offers.is_empty()   # his card, with his deals, instead of the market's
+	info_title.text = "Headquarters" if b.hq else ("Merchant" if with_merchant else TITLES[b.type])
 	# The state line, in gold while all is well and a warm red when something is wrong.
 	var state = "Working"
 	var bad = false
@@ -1464,17 +1467,20 @@ func _update_info() -> void:
 		for g in CHAINS[b.type][1]:
 			_info_good(g, "")
 	info_goods.visible = info_goods.get_child_count() > 0
-	if info_for != sel_building:
+	var trader = b.type == "marketplace" and not deals.is_empty()   # he is here with his deals
+	if info_for != sel_building or trader != info_trader:
 		info_for = sel_building
-		var pic = PICS.get(b.type, b.type)
+		info_trader = trader
+		var pic = "trader" if trader else PICS.get(b.type, b.type)
 		var big = maxf(art.tex[pic].get_width(), art.tex[pic].get_height())
-		info_pic.texture = art.scaled(pic, maxi(1, int(84.0 / big)))   # as large as fits its square
+		info_pic.texture = art.scaled(pic, 2 if trader else maxi(1, int(84.0 / big)))   # as large as fits its square
 		var what: String = "holds the guild's goods and sends them out along the roads" if b.hq \
 				else AREA_TEXT.get(b.type, BLURBS[b.type])
 		info_text.text = what.left(1).to_upper() + what.substr(1) + "."
 	if b.type == "marketplace":
-		info_text.text = "Pick one deal. You pay from your stores and he moves on." if not deals.is_empty() \
+		info_text.text = "\"Goods from far and wide! Pick one deal: you pay from your stores, then I'm on my way.\"" if trader \
 				else BLURBS[b.type].left(1).to_upper() + BLURBS[b.type].substr(1) + "."
+
 
 
 # Queues something for the King to say.
@@ -5087,7 +5093,7 @@ func _market_state(b: Dictionary) -> String:
 			"coming":
 				return "A merchant is on his way"
 			"here":
-				return "Merchant here for %ds" % ceili(merchant.stay)
+				return "Moving on in %ds" % ceili(merchant.stay)
 			"leaving":
 				return "The merchant has moved on"
 	if _market().get("id", -1) != b.id:

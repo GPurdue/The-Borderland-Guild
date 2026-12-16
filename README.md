@@ -36,7 +36,7 @@ highlands sheep graze for the weaver, granite is cut and gold ore is struck into
 11. The board at the top left shows your current goal. Reach it and its reward is added to the HQ;
    28 goals take you through every production chain.
 12. Build a **Market** and a merchant with a pack mule calls every few minutes, walking in from the
-   edge of the map. Tap him (or the market) for his two or three deals: goods you have plenty of for
+   edge of the map. Tap him (or the market) for his card, with his portrait and two or three deals: goods you have plenty of for
    goods you are short of. The price comes out of your stores (the HQ first), what you buy goes into
    the HQ, and he moves on after one deal or when he tires of waiting.
 13. Build an **Inn** among your busiest buildings and keep it in bread and beer (from a **Brewery**).

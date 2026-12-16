@@ -1034,6 +1034,8 @@ func trade_with_merchant(hq: Dictionary) -> void:
 	await process_frame
 	check(game.sel_building == market.id and game.info_panel.visible and game.info_deals.visible
 		and game.info_deals.get_child_count() == m.offers.size(), "tapping the merchant opens the market's card with his deals")
+	check(game.info_title.text == "Merchant" and game.info_pic.texture.get_width() == game.art.imgs["trader"].get_width() * 2,
+		"his card shows the merchant in his gold frame (%s)" % game.info_title.text)
 	await shot("06a_merchant_deals")
 	var pick = -1
 	for i in m.offers.size():
@@ -1055,6 +1057,8 @@ func trade_with_merchant(hq: Dictionary) -> void:
 			"the merchant moves on after one deal (%s)" % m.state)
 		var saved = bytes_to_var(var_to_bytes(game._save_data()))
 		check(saved.merchant == m and saved.trades == 1, "the merchant and the trade count are saved")
+	await process_frame
+	check(game.info_title.text == "Market", "once he moves on, the card is the market's again (%s)" % game.info_title.text)
 	await shot("06b_after_trade")
 	game.sel_building = -1
 	Engine.time_scale = speed
