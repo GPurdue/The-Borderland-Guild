@@ -272,13 +272,12 @@ const TRADE_LOW = 4    # a good counts as short below this many in store
 const STATUS_SHOWN = ["store full", "no trees", "no room", "no rocks", "needs food", "no water", "no forest", "no ore", "needs tools",
 		"needs beer", "needs bread", "no pasture"]
 # The build menu's tabs: id, name, icon, and the buildings in each.
-const BUILD_TABS = [
+const BUILD_TABS = [   # All, then four groups; every building is in exactly one
 	["all", "All", "", []],
-	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry", "storehouse", "marketplace"]],
-	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "pigfarm", "butcher", "smokehouse", "brewery", "inn"]],
-	["metal", "Mining & Metal", "tools", ["coalmine", "ironmine", "smelter", "toolmaker"]],
-	["def", "Defence", "shield_icon", ["watchtower"]],
-	["hills", "Highlands", "goldore", ["granitequarry", "goldmine", "mint", "sheepfarm", "weaver"]],
+	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry", "granitequarry", "weaver"]],
+	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "pigfarm", "butcher", "smokehouse", "brewery", "inn", "sheepfarm"]],
+	["metal", "Mining & Metal", "tools", ["coalmine", "ironmine", "goldmine", "smelter", "toolmaker", "mint"]],
+	["land", "Land & Trade", "flag0", ["watchtower", "storehouse", "marketplace"]],
 ]
 const UI_DARK = Color("2a1d1a")
 const UI_WOOD = Color("5b3a22")

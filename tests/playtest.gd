@@ -986,12 +986,22 @@ func check_highlands(hq: Dictionary) -> void:
 	# The highland tab of the build menu lists the five.
 	await tap_at(game.build_btn.get_global_rect().get_center())
 	await process_frame
-	game._choose_tab("hills")
+	# The build menu: All and four groups, each building in exactly one; the gold mine and
+	# mint with the other mines and metal.
+	var grouped = []
+	for tab in game.BUILD_TABS.slice(1):
+		grouped.append_array(tab[3])
+	check(game.BUILD_TABS.size() == 5 and grouped.size() == game.BUILDING_TYPES.size()
+		and game.BUILDING_TYPES.all(func(t): return grouped.count(t) == 1),
+		"the build menu has All and four groups, with every building in exactly one")
+	game._choose_tab("metal")
 	await process_frame
 	await process_frame
-	check(game.build_panel.visible and ["granitequarry", "goldmine", "mint", "sheepfarm", "weaver"].all(func(t): return game.build_buttons[t].is_visible_in_tree()),
-		"the build menu's Highlands tab lists the granite pit, gold mine, mint, sheep farm and weaver")
-	await shot("06e_hills_tab")
+	check(game.build_panel.visible and ["goldmine", "mint"].all(func(t): return game.build_buttons[t].is_visible_in_tree())
+		and not game.build_buttons.sheepfarm.is_visible_in_tree(),
+		"the gold mine and mint are under Mining & Metal")
+	await shot("06e_metal_tab")
+	game._choose_tab("all")
 	await tap_button("road")
 
 
