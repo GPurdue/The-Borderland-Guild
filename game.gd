@@ -4981,7 +4981,7 @@ func _draw_merchant() -> void:
 	_spr("merchant%d" % (int(m.t * 4.0) % 2 if walking else 2), foot, left)
 	if not walking:   # a speech bubble with a coin bobs over his head
 		var bob = 2.0 * (int(anim_t * 2.0) % 2)
-		_spr("trade_bubble", foot + Vector2(-14.0 if left else 14.0, -36.0 - bob))
+		_spr("trade_bubble", foot + Vector2(-14.0 if left else 14.0, -28.0 - bob))
 
 
 # Whether a tap at world point `wp` lands on the merchant while he waits at the market

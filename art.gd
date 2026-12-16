@@ -2174,24 +2174,21 @@ const MULE_LEGS = [
 	[".....mo...mo.......", ".....mo...mo.......", ".....qq...qq......."],
 	["....mo.....mo......", "....mo.....mo......", "....qq.....qq......"],
 ]
-const MERCHANT_BODY = [
-	"...aaa....",
-	"..abbba...",
-	".aaaaaaa..",
-	"...ccec...",
-	"...cccd...",
-	"..lfffd...",
-	"..lhgjgg..",
-	".lhhgggi..",
-	".lcggggi..",
-	".lhggggi..",
-	".lhjjjgi..",
-	".lhggggi..",
+const MERCHANT_BODY = [   # a worker's size, with his broad hat on top
+	"...aaa...",
+	"..abbba..",
+	".aaaaaaa.",
+	"...ccec..",
+	".l.cccd..",
+	".l.fffd..",
+	".lhgjgg..",
+	".lcggggi.",
+	".lhjjjgi.",
 ]
 const MERCHANT_LEGS = [
-	[".l.gi.gi..", ".l.k...k..", ".l........"],
-	[".l..ggi...", ".l..kk....", ".l........"],
-	[".l..gi.i..", ".l..k..k..", ".l........"],
+	[".l.gi.gi.", ".l.k...k."],
+	[".l..ggi..", ".l..kk..."],
+	[".l..gi.i.", ".l..k..k."],
 ]
 
 
@@ -2206,11 +2203,11 @@ func _merchant(frame: int) -> Image:
 				if ch != ".":
 					img.set_pixel(ox + x + 1, oy + y + 1, MERCHANT_PAL[ch])
 	put.call(mule, 0, 1)
-	put.call(man, 20, 1)
+	put.call(man, 20, 18 - 3 - man.size())   # his feet level with the mule's hooves
 	soft_outline(img)
 	# The lead rope from his hand back to the mule's halter.
-	img.set_pixel(20, 8, MERCHANT_PAL["v"])
-	img.set_pixel(21, 9, MERCHANT_PAL["v"])
+	for q in [Vector2i(20, 8), Vector2i(20, 9), Vector2i(21, 10), Vector2i(21, 11), Vector2i(22, 12)]:
+		img.set_pixel(q.x, q.y, MERCHANT_PAL["v"])
 	return img
 
 
