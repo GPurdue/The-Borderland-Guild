@@ -34,7 +34,7 @@ highlands sheep graze for the weaver, granite is cut and gold ore is struck into
    The star button opens a demo town with every building up and working (tap it twice). Nothing
    there is saved; tap the star again to go back to your own game.
 11. The board at the top left shows your current goal. Reach it and its reward is added to the HQ;
-   28 goals take you through every production chain.
+   29 goals take you through every production chain, ending with the Guild Hall.
 12. Build a **Market** and a merchant with a pack mule calls every few minutes, walking in from the
    edge of the map. Tap him (or the market) for his card, with his portrait and two or three deals: goods you have plenty of for
    goods you are short of. The price comes out of your stores (the HQ first), what you buy goes into
@@ -68,6 +68,9 @@ highlands sheep graze for the weaver, granite is cut and gold ore is struck into
   harder stone for the mint
 - Coins: gold mine on the hills by the gold-veined boulders (fed) → mint (gold ore and coal, two coins)
 - Cloth: sheep farm on open hills (its flock grazes the free hill tiles around it) → weaver (two wool, one cloth)
+- **Guild Hall** (granite, coins and cloth, one per map): finishing it founds the guild and wins
+  the game, with a screen showing how long it took, how many buildings are at work and how many
+  goods were made. Tap Keep building to play on.
 
 Goods go straight to the building that needs them. A building that has none comes first, so
 no kind of building is starved. When several kinds want the same good (logs, planks, wheat,
@@ -86,17 +89,12 @@ that has one. The bar at the top shows the total in all stores.
 ## Future updates
 
 ### End game
-- **The Guild Hall is the win.** It needs every production chain running (see below). Finishing
-  it ends the map with a big celebration from the King.
+- **The Guild Hall is the win** (added): see Production chains.
 - **A kingdom of maps.** Each new map is a region of the kingdom that adds one of the new biomes
   below, so every map brings something new to build. Finished regions are marked on a kingdom
   map.
 - **Sandbox afterwards.** You can keep playing a finished map, with a stats screen (goods made
   over time, idle or short buildings) and achievements to chase, such as "never ran out of bread".
-
-### New production chains
-- **Guild Hall**: a grand final building that needs stone (or granite), planks, iron, cloth and
-  coins. It ties the chains together as the end goal, and the King celebrates it.
 
 ### New biomes
 Each map gets distinct regions to expand into with watchtowers, each with resources found
@@ -106,7 +104,7 @@ nowhere else. They sit in different corners and edges from the rocky wastes.
   - Peat cutter: peat burns like coal in the smelter.
   - Eels: a second source of fish.
 - **Highlands** (added): see the How to play and Production chains sections. Still to come:
-  silver veins, and granite for grander buildings like a Guild Hall.
+  silver veins.
 - **Clay riverbank**: a river runs across the map.
   - Clay pit → brickworks: bricks, fired with coal.
   - Sand → glassworks: glass for windows in a later building tier.

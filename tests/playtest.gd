@@ -638,6 +638,7 @@ func _run() -> void:
 				"a coal mine digs on past %d coal for the coal goal, then rests (%s, %s)" % [game.MINE_STOCK, on_goal, after_goal])
 	await check_inn(hq)
 	await check_highlands(hq)
+	await check_guildhall(hq)
 	var mine = building("coalmine")
 	if not mine.is_empty():
 		game.cam.position = game._node_pos(mine.pos)
@@ -1003,6 +1004,49 @@ func check_highlands(hq: Dictionary) -> void:
 	await shot("06e_metal_tab")
 	game._choose_tab("all")
 	await tap_button("road")
+
+
+# The Guild Hall: the last goal, only one allowed, and finishing it shows the win screen,
+# which is saved. The hall is taken down again afterwards.
+func check_guildhall(hq: Dictionary) -> void:
+	check(game.GOALS[-1][0] == "build" and game.GOALS[-1][1] == "guildhall" and game.KING_GOALS.size() == game.GOALS.size(),
+		"founding the Guild Hall is the last goal")
+	var site = Vector2i(-1, -1)
+	for q in game.owned:
+		if not game.hills.has(q) and game._build_problem(q, "guildhall") == "":
+			site = q
+			break
+	check(site.x >= 0, "found a Guild Hall site")
+	if site.x < 0:
+		return
+	var b = game._add_building("guildhall", site, false)
+	for g in game.COSTS.guildhall:
+		b.have[g] = game.COSTS.guildhall[g]
+	b.constructing = true
+	b.timer = 0.01
+	game._update_buildings(0.02)
+	await process_frame
+	await process_frame
+	var other = Vector2i(-1, -1)
+	for q in game.owned:
+		if q != site and not game.hills.has(q) and game._build_problem(q, "woodcutter") == "":
+			other = q
+			break
+	check(b.built and game.won and game.win_panel.visible and game.win_text.text.contains("Founded after")
+		and game._build_problem(other, "guildhall") == "The guild has its hall already",
+		"a finished Guild Hall wins the game, and there can be only one (%s)" % game._build_problem(other, "guildhall"))
+	var d = bytes_to_var(var_to_bytes(game._save_data()))
+	check(d.get("won", false) and d.get("play_time", 0.0) > 0.0, "the win and the time played are saved")
+	await shot("06f_guild_hall")
+	await tap_at(game.win_panel.get_global_rect().get_center() + Vector2(0, game.win_panel.size.y / 2.0 - 40.0))
+	await process_frame
+	check(not game.win_panel.visible, "Keep building closes the win screen")
+	game.win_panel.visible = false
+	game._remove_building(b, false)
+	if game.flags.has(b.flag) and game.flags[b.flag].roads.is_empty():
+		game._remove_flag(b.flag)
+	game.won = false
+	await process_frame
 
 
 # Builds a market by the HQ, makes a merchant call, opens his deals by tapping him, takes the

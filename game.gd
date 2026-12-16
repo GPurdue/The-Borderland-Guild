@@ -48,7 +48,7 @@ const BAR_GROUPS = ["log", "wheat", "coal", "granite"]
 # comes after the bakery and pig farm, so they are served wheat and water first.
 const BUILDING_TYPES = ["woodcutter", "sawmill", "forester", "farm", "well", "mill", "bakery", "fisher", "hunter",
 		"pigfarm", "butcher", "smokehouse", "brewery", "inn", "quarry", "watchtower", "storehouse", "coalmine", "ironmine", "smelter", "toolmaker", "marketplace",
-		"granitequarry", "goldmine", "mint", "sheepfarm", "weaver"]
+		"granitequarry", "goldmine", "mint", "sheepfarm", "weaver", "guildhall"]
 # What each building takes in and gives out, shown as icons on its build button.
 const CHAINS = {
 	"woodcutter": [["tree_round"], ["log"]], "sawmill": [["log"], ["plank"]],
@@ -71,6 +71,7 @@ const CHAINS = {
 	"mint": [["goldore", "coal"], ["coins", "coins"]],
 	"sheepfarm": [["sheep_graze"], ["wool"]],
 	"weaver": [["wool", "wool"], ["cloth"]],
+	"guildhall": [["coins", "cloth"], ["flag_icon"]],
 }
 const COSTS = {
 	"woodcutter": {"plank": 2},
@@ -100,6 +101,7 @@ const COSTS = {
 	"mint": {"plank": 2, "granite": 2},
 	"sheepfarm": {"plank": 3, "stone": 1},
 	"weaver": {"plank": 2, "stone": 1},
+	"guildhall": {"granite": 8, "coins": 9, "cloth": 6},   # the last goal: building it wins
 }
 const TITLES = {
 	"woodcutter": "Woodcutter", "forester": "Forester", "sawmill": "Sawmill", "quarry": "Quarry",
@@ -109,7 +111,7 @@ const TITLES = {
 	"coalmine": "Coal mine", "ironmine": "Iron mine", "smelter": "Smelter", "toolmaker": "Toolmaker",
 	"watchtower": "Watchtower", "storehouse": "Storehouse", "marketplace": "Market",
 	"granitequarry": "Granite pit", "goldmine": "Gold mine", "mint": "Mint",
-	"sheepfarm": "Sheep farm", "weaver": "Weaver",
+	"sheepfarm": "Sheep farm", "weaver": "Weaver", "guildhall": "Guild Hall",
 }
 # Buildings that work the land around them: how far they reach (in tiles) and what they do there.
 const AREAS = {
@@ -143,6 +145,7 @@ const BLURBS = {
 	"granitequarry": "on the hills by granite, eats bread", "goldmine": "on the hills by gold, eats bread",
 	"mint": "gold ore and coal into coins", "sheepfarm": "on open hills: sheep give wool",
 	"weaver": "two wool into cloth",
+	"guildhall": "the guild's crowning work: raise it to found the guild",
 }
 # Workshops: goods used for each one made, and seconds to make it.
 const RECIPES = {
@@ -180,7 +183,7 @@ const DIST_DEFAULT = {
 # Large buildings also take the tiles either side and the one behind (their yard), so
 # nothing else can be built, planted or routed there.
 const LARGE = ["hq", "sawmill", "farm", "mill", "bakery", "pigfarm", "smokehouse", "smelter", "toolmaker", "storehouse", "brewery", "inn",
-		"sheepfarm", "mint"]
+		"sheepfarm", "mint", "guildhall"]
 const YARD = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]
 const NO_ROOM = "Not enough room for a large building"
 const MINE_RADIUS = 2
@@ -196,7 +199,7 @@ const MINE_STOCK = 8       # a mine rests while the HQ holds this many of what i
 # 12 (was 10): the goals need 9 workers before the toolmaker, so this leaves room for a few
 # extras (a fisher, a second farm) without the bakery or quarry going without.
 const START_TOOLS = 12
-const OWN_TOOLS = ["coalmine", "ironmine", "smelter", "toolmaker", "watchtower", "storehouse", "marketplace", "inn"]
+const OWN_TOOLS = ["coalmine", "ironmine", "smelter", "toolmaker", "watchtower", "storehouse", "marketplace", "inn", "guildhall"]
 # When tools are short, these workers get them first, in this order: without planks, stone and
 # bread nobody can reach the wastes to make more, so a fisher or pig farm built early can't
 # take the quarry's tool and leave the guild stuck. Everyone else follows in the order built.
@@ -248,7 +251,7 @@ const INN_ROUND = 30.0
 const INN_SERVES = ["bread", "beer"]
 const INN_KEEP = 2
 const CHEER_RATE = 1.25
-const NOT_CHEERED = ["watchtower", "storehouse", "marketplace", "inn"]   # nothing there to speed up
+const NOT_CHEERED = ["watchtower", "storehouse", "marketplace", "inn", "guildhall"]   # nothing there to speed up
 const CHEER_EVERY = 5.0    # seconds between the notes over a cheered building
 const CHEER_RISE = 1.6     # how long each note takes to drift up and fade
 # Shown on cards and build buttons in place of the plain sprite: the mill with its sails, the
@@ -277,7 +280,7 @@ const BUILD_TABS = [   # All, then four groups; every building is in exactly one
 	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry", "granitequarry", "weaver"]],
 	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "pigfarm", "butcher", "smokehouse", "brewery", "inn", "sheepfarm"]],
 	["metal", "Mining & Metal", "tools", ["coalmine", "ironmine", "goldmine", "smelter", "toolmaker", "mint"]],
-	["land", "Land & Trade", "flag0", ["watchtower", "storehouse", "marketplace"]],
+	["land", "Land & Trade", "flag0", ["watchtower", "storehouse", "marketplace", "guildhall"]],
 ]
 const UI_DARK = Color("2a1d1a")
 const UI_WOOD = Color("5b3a22")
@@ -430,8 +433,13 @@ const GOALS = [
 	["make", "cloth", 5, "Weave 5 cloth", {"plank": 6, "stone": 4}, "A sheep farm on open hills,\nthen a weaver for its wool"],
 	["make", "goldore", 10, "Mine 10 gold ore", {"bread": 6, "rations": 2}, "A gold mine by the gold-veined\nboulders on the hills"],
 	["make", "coins", 20, "Strike 20 coins", {"granite": 4, "tools": 2}, "A mint turns gold ore and\ncoal into coins"],
+	["build", "guildhall", 1, "Found the Guild Hall", {}, "Granite, coins and cloth:\nraise it to found the guild"],
 ]
 var goal_idx = 0
+var play_time = 0.0   # real seconds played on this map (kept with the save)
+var won = false       # the Guild Hall is up
+var win_panel: PanelContainer
+var win_text: Label
 # What the King says as each goal starts, in the same order as GOALS.
 const KING_GOALS = [
 	"Welcome, my lord! Our people need wood. Build a woodcutter near the trees, then join its flag to the castle with a road.",
@@ -462,6 +470,7 @@ const KING_GOALS = [
 	"Sheep thrive on the hills. A sheep farm with open slopes around it, then a weaver to make cloth of the wool.",
 	"There is gold in those hills! A gold mine beside the gold-veined boulders, my lord.",
 	"Gold ore is no use to anyone as it is. A mint strikes it into coins, with coal for its furnace.",
+	"One task remains, my lord: the Guild Hall! Granite, coins and cloth, and the guild is founded for all time.",
 ]
 # What the King says as he hands over a goal's reward, in turn.
 const KING_PRAISE = [
@@ -900,6 +909,7 @@ func _build_ui() -> void:
 		build_buttons[t] = btn
 	_choose_tab(build_tab)
 	_build_dist(ui)
+	_build_win(ui)
 
 
 # A button for the bar along the bottom: a wooden board with its picture and its name
@@ -1403,6 +1413,8 @@ func _update_info() -> void:
 		bad = true
 	elif b.type == "inn":
 		state = "Cheering %d buildings" % _inn_reach(b).size()
+	elif b.type == "guildhall":
+		state = "The guild is founded"
 	if state == "Working" and _cheered(b):
 		state = "Working %d%% faster" % roundi((CHEER_RATE - 1.0) * 100.0)
 	info_state.text = state
@@ -1452,8 +1464,8 @@ func _update_info() -> void:
 			_info_good(g, "%d/%d" % [b.stock.get(g, 0), INN_KEEP])
 		_info_arrow()
 		_info_good("cheer_note", "+%d%%" % roundi((CHEER_RATE - 1.0) * 100.0))
-	elif b.type == "marketplace":
-		pass   # the deals, when a merchant is here
+	elif b.type == "marketplace" or b.type == "guildhall":
+		pass   # the deals, when a merchant is here; the hall just stands
 	elif _is_store(b):   # the goods it holds most of
 		var held = b.stock.keys().filter(func(g): return b.stock[g] > 0)
 		held.sort_custom(func(x, y): return b.stock[x] > b.stock[y])
@@ -1476,6 +1488,8 @@ func _update_info() -> void:
 		info_pic.texture = art.scaled(pic, 2 if trader else maxi(1, int(84.0 / big)))   # as large as fits its square
 		var what: String = "holds the guild's goods and sends them out along the roads" if b.hq \
 				else AREA_TEXT.get(b.type, BLURBS[b.type])
+		if b.type == "guildhall" and b.has("founded"):
+			what = "the seat of the Borderland Guild, founded after %s of play" % _play_text(b.get("founded", play_time))
 		info_text.text = what.left(1).to_upper() + what.substr(1) + "."
 	if b.type == "marketplace":
 		info_text.text = "\"Goods from far and wide! Pick one deal: you pay from your stores, then I'm on my way.\"" if trader \
@@ -1767,8 +1781,8 @@ func _build_button(t: String, pic_h: int) -> Button:
 	var pic = TextureRect.new()
 	pic.texture = art.scaled(t, 2)
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	if PICS.has(t):   # too tall at 2x: with its sails or drinkers, shrunk to fit
-		pic.texture = art.scaled(PICS[t], 2)
+	if PICS.has(t) or art.imgs[t].get_height() * 2 > pic_h:   # too tall at 2x (the mill's sails, the inn's drinkers, the Guild Hall's spire): shrunk to fit
+		pic.texture = art.scaled(PICS.get(t, t), 2)
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.custom_minimum_size = Vector2(0, pic_h)   # same height for all, so the rows line up
@@ -1803,8 +1817,11 @@ func _build_button(t: String, pic_h: int) -> Button:
 	var cost = HBoxContainer.new()
 	cost.alignment = BoxContainer.ALIGNMENT_CENTER
 	cost.add_theme_constant_override("separation", 2)
+	var tight = COSTS[t].size() > 2   # three goods only just fit
+	if tight:
+		cost.add_theme_constant_override("separation", 0)
 	for g in COSTS[t]:
-		cost.add_child(_small_label(" %d" % COSTS[t][g], 16, UI_TEXT))
+		cost.add_child(_small_label(("%d" if tight else " %d") % COSTS[t][g], 16, UI_TEXT))
 		cost.add_child(_chain_icon(g))
 	strip.add_child(cost)
 	for row in [box, chain, cost]:
@@ -1816,7 +1833,7 @@ func _build_button(t: String, pic_h: int) -> Button:
 # Goods icons are drawn at 2x; big scenery (trees, rocks) at 1x so they fit beside them.
 func _chain_icon(n: String) -> TextureRect:
 	var tr = TextureRect.new()
-	tr.texture = art.scaled(n, 1 if n in ["tree_round", "tree_pine", "rock_small", "ore_coal", "ore_iron"] else 2)
+	tr.texture = art.scaled(n, 1 if n in ["tree_round", "tree_pine", "rock_small", "ore_coal", "ore_iron", "flag_icon"] else 2)
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return tr
@@ -3111,6 +3128,8 @@ func _build_problem(p: Vector2i, type := "") -> String:
 		return "Nothing can be built on a mountain"
 	if occ.has(p):
 		return "That spot is taken"
+	if type == "guildhall" and buildings.values().any(func(o): return o.type == "guildhall"):
+		return "The guild has its hall already"
 	if not owned.has(p) or not owned.has(f):
 		return "Outside your land: build a watchtower"
 	var waste_mine = MINES.has(type) and type not in HILL_ONLY
@@ -3240,6 +3259,8 @@ func _process(delta: float) -> void:
 	msg_time -= delta
 	anim_t += delta
 	new_map_pending -= _real(delta)
+	if not demo:
+		play_time += _real(delta)
 	demo_pending -= _real(delta)
 	if fixed_seed == -1:
 		save_timer -= _real(delta)
@@ -3308,6 +3329,8 @@ func _update_buildings(dt: float) -> void:
 					if b.type == "watchtower":
 						_update_territory()
 						_toast("The watchtower claims the land around it")
+					elif b.type == "guildhall":
+						_found_guild()
 			continue
 		if WORK_SOUNDS.has(b.type) and b.status == WORK_SOUNDS[b.type][0]:
 			_work_sound(b, WORK_SOUNDS[b.type][1], WORK_SOUNDS[b.type][2], dt)
@@ -3344,6 +3367,8 @@ func _update_buildings(dt: float) -> void:
 				b.status = "guarding"
 			"storehouse":
 				b.status = "storing"
+			"guildhall":
+				b.status = "founded"
 			"inn":
 				_tick_inn(b, dt)
 			"fisher":
@@ -5317,12 +5342,95 @@ func _complete_goal(g: Array) -> void:
 	goal_idx += 1
 	goal_text.text = ""
 	_sfx("built")
-	_toast(("Every goal done! +" if goal_idx >= GOALS.size() else "Goal done! +") + ", ".join(parts))
+	if parts.is_empty():
+		_toast("Every goal done!" if goal_idx >= GOALS.size() else "Goal done!")
+	else:
+		_toast(("Every goal done! +" if goal_idx >= GOALS.size() else "Goal done! +") + ", ".join(parts))
 	if goal_idx >= GOALS.size():
-		_king_tell("Every task is done, my lord. The borderland is yours!", false, g[4])
+		if not won:   # the Guild Hall's own screen says it all
+			_king_tell("Every task is done, my lord. The borderland is yours!", false, g[4])
 	else:
 		_king_tell(KING_PRAISE[(goal_idx - 1) % KING_PRAISE.size()], false, g[4])
 	save_game()
+
+
+# The Guild Hall stands: the game is won. A card in the middle of the screen says so, with
+# how long it took and how big the guild has grown; the player can keep building after.
+func _build_win(ui: Control) -> void:
+	win_panel = PanelContainer.new()
+	var look = _tex_box("ui_card", 10, 0)
+	look.content_margin_left = 22
+	look.content_margin_right = 22
+	look.content_margin_top = 16
+	look.content_margin_bottom = 16
+	win_panel.add_theme_stylebox_override("panel", look)
+	for side in ["anchor_left", "anchor_right", "anchor_top", "anchor_bottom"]:
+		win_panel.set(side, 0.5)
+	win_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	win_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	win_panel.visible = false
+	ui.add_child(win_panel)
+	var col = VBoxContainer.new()
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 10)
+	win_panel.add_child(col)
+	var title = _small_label("The Guild is founded!", 24, UI_GOLD)
+	_shadowed(title)
+	col.add_child(title)
+	var pic = TextureRect.new()
+	pic.texture = art.scaled("guildhall", 3)
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	col.add_child(pic)
+	win_text = _small_label("", 16, UI_TEXT)
+	win_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shadowed(win_text)
+	col.add_child(win_text)
+	var keep = _wood_button("Keep building", "build_icon")
+	keep.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	keep.custom_minimum_size.y = 48
+	keep.pressed.connect(func(): win_panel.visible = false)
+	col.add_child(keep)
+
+
+func _found_guild() -> void:
+	if demo or won:
+		return
+	won = true
+	for id in buildings:
+		if buildings[id].type == "guildhall":
+			buildings[id].founded = play_time
+	var n = 0
+	for id in buildings:
+		if buildings[id].built and not buildings[id].hq:
+			n += 1
+	var made = 0
+	for g in produced:
+		if g in GOODS:
+			made += produced[g]
+	win_text.text = "Your Guild Hall stands, my lord, and the borderland is yours!\n\nFounded after %s of play, with %d buildings at work and %d goods made." % [_play_text(play_time), n, made]
+	var vs = _view_size()
+	win_panel.custom_minimum_size.x = minf(vs.x - 32.0, 420.0)
+	win_text.custom_minimum_size.x = win_panel.custom_minimum_size.x - 44.0
+	win_panel.visible = true
+	win_panel.reset_size.call_deferred()
+	sel_building = -1
+	_sfx("built")
+	save_game()
+
+
+# "1 hour 5 minutes", "42 minutes", "under a minute".
+func _play_text(t: float) -> String:
+	var m = int(t / 60.0)
+	if m < 1:
+		return "under a minute"
+	var h = m / 60
+	m = m % 60
+	var parts = []
+	if h > 0:
+		parts.append("%d hour%s" % [h, "" if h == 1 else "s"])
+	if m > 0:
+		parts.append("%d minute%s" % [m, "" if m == 1 else "s"])
+	return " ".join(parts)
 
 
 # ---------------------------------------------------------------- saving
@@ -5335,6 +5443,7 @@ func _save_data() -> Dictionary:
 		"ores": ores, "fields": fields, "produced": produced, "saplings": saplings,
 		"flags": flags, "roads": roads, "buildings": buildings, "next_id": next_id,
 		"hq_id": hq_id, "cam": cam.position, "zoom": cam.zoom, "goal": goal_idx, "dist": dist_order,
+		"play_time": play_time, "won": won,
 		"merchant": merchant, "trades": trades, "hills": hills, "mountains": mountains, "seen": seen,
 	}
 
@@ -5380,6 +5489,8 @@ func _apply_save(d: Dictionary) -> void:
 	next_id = d.next_id
 	hq_id = d.hq_id
 	goal_idx = d.get("goal", 0)
+	play_time = d.get("play_time", 0.0)
+	won = d.get("won", false)
 	_dist_setup(d.get("dist", {}))   # saves from before distribution get the defaults
 	_dist_refresh()
 	merchant = d.get("merchant", _merchant_new())

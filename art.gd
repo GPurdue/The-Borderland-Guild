@@ -568,6 +568,7 @@ func build() -> void:
 	_add("granitequarry", _granitequarry())
 	_add("goldmine", _goldmine())
 	_add("mint", _mint())
+	_add("guildhall", _guildhall())
 	_add("sheepfarm", _sheepfarm())
 	_add("weaver", _weaver())
 	_add("brewery", _brewery())
@@ -5083,6 +5084,146 @@ func _ashlar(img: Image, x0: int, y0: int, x1: int, y1: int, base: Color) -> voi
 # The mint: a strong house of dressed stone under a blue slate roof, an iron-bound door, a
 # barred window glowing from the melting pot inside, a tall chimney, and a gold coin hung
 # out on a bracket for a sign. A chest of coins waits by the door.
+# The Guild Hall, the guild's crowning work: a long hall of dressed pink granite under a red
+# roof, with a tall entrance tower in the middle crowned by a spire and a gold finial, the
+# guild's gold crest above the great door, and purple banners hung either side.
+func _guildhall() -> Image:
+	var W = 46
+	var img = Image.create(W, 43, false, Image.FORMAT_RGBA8)
+	var Q = HL_PAL["Q"]
+	var V = HL_PAL["V"]
+	var X = HL_PAL["X"]
+	var deep = _shade(X)
+	var rect = func(x0: int, y0: int, x1: int, y1: int, c: Color) -> void:
+		for y in range(y0, y1 + 1):
+			for x in range(x0, x1 + 1):
+				img.set_pixel(x, y, c)
+	# Ashlar: rows of blocks three pixels high, the joints staggered, lit left to shaded right.
+	var ashlar = func(x0: int, y0: int, x1: int, y1: int, shade_from: int) -> void:
+		for y in range(y0, y1 + 1):
+			var row = (y - y0) / 3
+			for x in range(x0, x1 + 1):
+				var c = Q if (x * 7 + row * 5) % 11 < 6 else V
+				if (y - y0) % 3 == 2 or (x + row * 3) % 6 == 0:
+					c = V.lerp(X, 0.5)
+				if x >= shade_from:
+					c = _shade(c).lerp(c, 0.45)
+				img.set_pixel(x, y, c)
+	ashlar.call(3, 21, 42, 38, 36)
+	# The plinth, a course of darker granite along the ground.
+	for x in range(2, 44):
+		img.set_pixel(x, 39, V if x % 4 else V.lerp(X, 0.5))
+		img.set_pixel(x, 40, X.lerp(V, 0.4))
+	# The long red roof over both wings, row on row of tiles, gold trim along the eaves.
+	for y in range(12, 21):
+		var x0 = 9 - (y - 12)
+		var x1 = W - 1 - x0
+		for x in range(x0, x1 + 1):
+			var ch = "r"
+			if y == 12:
+				ch = "R"
+			elif y % 2 == 0:
+				ch = "q" if (x + y) % 4 == 0 else "r"
+			elif (x * 3 + y) % 7 == 0:
+				ch = "R"
+			var c = PAL[ch]
+			if x <= x0 + 1:
+				c = c.lerp(PAL["R"], 0.5)
+			elif x >= x1 - 1:
+				c = _shade(c).lerp(c, 0.5)
+			img.set_pixel(x, y, c)
+	for x in range(1, W - 1):
+		img.set_pixel(x, 20, PAL["y"] if x % 2 == 0 else HL_PAL["%"])
+	for x in range(3, 43):   # the eave shades the top of the wall
+		img.set_pixel(x, 21, _shade(img.get_pixel(x, 21)))
+	# Tall arched windows along both wings, lit within.
+	for wx in [6, 36]:
+		rect.call(wx, 24, wx + 3, 33, deep)
+		rect.call(wx + 1, 23, wx + 2, 23, deep)
+		fill(img, wx + 1, 25, wx + 2, 32, "o")
+		px(img, wx + 1, 24, "o")
+		px(img, wx + 2, 24, "o")
+		fill(img, wx + 1, 28, wx + 2, 28, "N")   # the transom
+		px(img, wx + 1, 25, "Z")
+		fill(img, wx, 34, wx + 3, 34, "S")     # the sill
+	# The entrance tower, standing proud of the hall.
+	ashlar.call(16, 9, 29, 38, 27)
+	for y in range(9, 39):   # its corners, quoins of the lighter stone
+		img.set_pixel(16, y, Q if (y / 2) % 2 == 0 else V)
+		img.set_pixel(29, y, _shade(V) if (y / 2) % 2 == 0 else _shade(Q).lerp(Q, 0.4))
+	# Its spire, red tiles to a point, and a gold finial on top.
+	for y in range(1, 9):
+		var half = (y * 8) / 8 + 0
+		var cx = 22.5
+		for x in range(int(cx - half - 0.5), int(cx + half + 0.5) + 1):
+			if x < 15 or x > 30:
+				continue
+			var ch = "r" if (x + y) % 3 else "q"
+			var c = PAL[ch]
+			if x < 22:
+				c = c.lerp(PAL["R"], 0.45)
+			else:
+				c = _shade(c).lerp(c, 0.55)
+			img.set_pixel(x, y + 1, c)
+	for x in range(15, 31):
+		img.set_pixel(x, 9, PAL["y"] if x % 2 == 0 else HL_PAL["%"])
+	px(img, 22, 0, "y")
+	px(img, 23, 0, "y")
+	px(img, 22, 1, "y")
+	px(img, 23, 1, "Y")
+	# The guild's crest: a gold coin ringed in deep gold, high on the tower.
+	for y in range(11, 19):
+		for x in range(18, 28):
+			var d = Vector2(x - 22.5, y - 14.5).length()
+			if d <= 4.2:
+				var c = HL_PAL["%"] if d > 3.1 else (PAL["y"] if x < 23 else PAL["Y"])
+				img.set_pixel(x, y, c)
+	px(img, 21, 13, "o")
+	px(img, 20, 14, "o")
+	fill(img, 22, 13, 23, 16, "N")   # the guild's cross struck into it
+	fill(img, 21, 14, 24, 15, "N")
+	# The great door: arched, in dark oak with iron bands, up two granite steps.
+	rect.call(18, 27, 27, 38, deep)
+	rect.call(19, 25, 26, 26, deep)
+	rect.call(20, 24, 25, 24, deep)
+	fill(img, 19, 27, 26, 38, "w")
+	fill(img, 20, 26, 25, 26, "w")
+	for x in [21, 24]:
+		fill(img, x, 26, x, 38, "b")
+	for y in [29, 34]:
+		fill(img, 19, y, 26, y, "M")
+	px(img, 22, 32, "y")
+	px(img, 23, 32, "y")
+	fill(img, 17, 39, 28, 39, "S")
+	fill(img, 16, 40, 29, 40, "S")
+	# Purple banners on gold rods either side of the tower, each with a gold coin and a
+	# pointed tail.
+	for bx in [11, 30]:
+		fill(img, bx - 1, 22, bx + 5, 22, "y")
+		for y in range(23, 33):
+			for x in range(bx, bx + 5):
+				var ch = "<"
+				if x == bx:
+					ch = ">"
+				elif x == bx + 4:
+					ch = "!"
+				var tail = y - 30
+				if tail > 0 and (x - bx < tail or bx + 4 - x < tail):
+					continue
+				img.set_pixel(x, y, HL_PAL[ch])
+		fill(img, bx + 1, 26, bx + 3, 28, "y")
+		px(img, bx + 3, 28, "Y")
+		px(img, bx + 2, 27, "Y")
+	soft_outline(img)
+	# Grass along its foot instead of a dark edge, with tufts growing up over the plinth, so
+	# it sits in the meadow like the other buildings.
+	for x in W:
+		if img.get_pixel(x, 41).a > 0.0:
+			px(img, x, 41, "G" if (x * 5) % 7 < 4 else "g")
+	_tufts(img, 41, [[2, true], [7, false], [12, true], [15, false], [31, false], [34, true], [39, false], [43, true]])
+	return img
+
+
 func _mint() -> Image:
 	var img = Image.create(36, 32, false, Image.FORMAT_RGBA8)
 	var stone = Color("c9c1b2")
