@@ -277,9 +277,9 @@ const STATUS_SHOWN = ["store full", "no trees", "no room", "no rocks", "needs fo
 # The build menu's tabs: id, name, icon, and the buildings in each.
 const BUILD_TABS = [   # All, then four groups; every building is in exactly one
 	["all", "All", "", []],
-	["res", "Resources", "log", ["woodcutter", "forester", "sawmill", "quarry", "granitequarry", "weaver"]],
+	["industry", "Industry", "plank", ["woodcutter", "forester", "sawmill", "smelter", "toolmaker", "mint", "weaver"]],
 	["food", "Food & Farm", "wheat", ["farm", "well", "mill", "bakery", "fisher", "hunter", "pigfarm", "butcher", "smokehouse", "brewery", "inn", "sheepfarm"]],
-	["metal", "Mining & Metal", "tools", ["coalmine", "ironmine", "goldmine", "smelter", "toolmaker", "mint"]],
+	["mining", "Mining", "tools", ["quarry", "granitequarry", "coalmine", "ironmine", "goldmine"]],
 	["land", "Land & Trade", "flag0", ["watchtower", "storehouse", "marketplace", "guildhall"]],
 ]
 const UI_DARK = Color("2a1d1a")

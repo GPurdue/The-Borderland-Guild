@@ -987,21 +987,28 @@ func check_highlands(hq: Dictionary) -> void:
 	# The highland tab of the build menu lists the five.
 	await tap_at(game.build_btn.get_global_rect().get_center())
 	await process_frame
-	# The build menu: All and four groups, each building in exactly one; the gold mine and
-	# mint with the other mines and metal.
+	# The build menu: All and four groups, each building in exactly one; everything that digs or
+	# cuts boulders under Mining, the workshops that turn goods into goods under Industry.
 	var grouped = []
 	for tab in game.BUILD_TABS.slice(1):
 		grouped.append_array(tab[3])
 	check(game.BUILD_TABS.size() == 5 and grouped.size() == game.BUILDING_TYPES.size()
 		and game.BUILDING_TYPES.all(func(t): return grouped.count(t) == 1),
 		"the build menu has All and four groups, with every building in exactly one")
-	game._choose_tab("metal")
+	game._choose_tab("mining")
 	await process_frame
 	await process_frame
-	check(game.build_panel.visible and ["goldmine", "mint"].all(func(t): return game.build_buttons[t].is_visible_in_tree())
-		and not game.build_buttons.sheepfarm.is_visible_in_tree(),
-		"the gold mine and mint are under Mining & Metal")
-	await shot("06e_metal_tab")
+	check(game.build_panel.visible and ["quarry", "granitequarry", "goldmine"].all(func(t): return game.build_buttons[t].is_visible_in_tree())
+		and not game.build_buttons.mint.is_visible_in_tree(),
+		"the quarry, granite pit and mines are under Mining, not the mint")
+	await shot("06e_mining_tab")
+	game._choose_tab("industry")
+	await process_frame
+	await process_frame
+	check(["sawmill", "smelter", "toolmaker", "mint"].all(func(t): return game.build_buttons[t].is_visible_in_tree())
+		and not game.build_buttons.quarry.is_visible_in_tree(),
+		"the sawmill, smelter, toolmaker and mint are under Industry")
+	await shot("06e_industry_tab")
 	game._choose_tab("all")
 	await tap_button("road")
 
