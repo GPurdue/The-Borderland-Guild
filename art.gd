@@ -2156,23 +2156,20 @@ const MERCHANT_PAL = {
 	"u": Color("2f7d73"),                         # teal stripe
 	"v": Color("8a5c35"),                         # rope and tack
 }
-const MULE_BODY = [
-	"..............o.o..",
-	"..............M.M..",
-	".......rrs....MoM..",
-	"....rrrrrsrr..MMm..",
-	"...rrrrrrsssvMMqmo.",
-	"...vrrsrrssvmmMmmpq",
-	"..tTTTTTTTtmmmmmmpp",
-	".qtuuuuuuutmmmmo...",
-	".qtTTTTTTTtmmmo....",
-	"..qmmmmmmmmmmmo....",
-	"...ompppppppmo.....",
+const MULE_BODY = [   # about a worker's height at the ears
+	"...........o.o..",
+	"....rrs....MoM..",
+	"..rrrrsrr..MMqm.",
+	"..vrrsrssvmMmmpq",
+	".tTTTTTTtmmmo...",
+	"qtuuuuuutmmo....",
+	".qmmmmmmmmmo....",
+	"..oppppppmo.....",
 ]
 const MULE_LEGS = [
-	["....mo.....mo......", "...mo.....o.m......", "...q.......q.q....."],
-	[".....mo...mo.......", ".....mo...mo.......", ".....qq...qq......."],
-	["....mo.....mo......", "....mo.....mo......", "....qq.....qq......"],
+	["..mo....mo......", ".q..q..q..q....."],
+	["...mo..mo.......", "...qq..qq......."],
+	["..mo....mo......", "..qq....qq......"],
 ]
 const MERCHANT_BODY = [   # a worker's size, with his broad hat on top
 	"...aaa...",
@@ -2202,11 +2199,11 @@ func _merchant(frame: int) -> Image:
 				var ch = rows[y][x]
 				if ch != ".":
 					img.set_pixel(ox + x + 1, oy + y + 1, MERCHANT_PAL[ch])
-	put.call(mule, 0, 1)
-	put.call(man, 20, 18 - 3 - man.size())   # his feet level with the mule's hooves
+	put.call(man, 21, 18 - 3 - man.size())
+	put.call(mule, 4, 18 - 3 - mule.size())   # its hooves level with his feet
 	soft_outline(img)
 	# The lead rope from his hand back to the mule's halter.
-	for q in [Vector2i(20, 8), Vector2i(20, 9), Vector2i(21, 10), Vector2i(21, 11), Vector2i(22, 12)]:
+	for q in [Vector2i(20, 9), Vector2i(21, 10), Vector2i(22, 11), Vector2i(23, 12)]:
 		img.set_pixel(q.x, q.y, MERCHANT_PAL["v"])
 	return img
 
