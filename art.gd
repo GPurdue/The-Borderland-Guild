@@ -591,6 +591,7 @@ func build() -> void:
 		if n.begins_with("rock_") or n.begins_with("ore_"):
 			_meadow_tufts(imgs[n])
 			tex[n] = ImageTexture.create_from_image(imgs[n])
+	build_river()
 	var inn_icon: Image = imgs["inn"].duplicate()   # the inn with its drinkers, for its build button
 	blit(inn_icon, imgs["inn_drinkers0"], 0, 0)
 	_add("inn_icon", inn_icon)
@@ -4222,6 +4223,81 @@ func paint_hills(img: Image, tiles: Dictionary, rocky := {}) -> void:
 			img.set_pixel(p.x + 1, p.y + 1, SCREE[3])
 
 
+# Paints the river's banks into the ground image: clay on the near side, sand on the far.
+# Each covers its tiles with a frayed, dithered edge like the wastes', and only over meadow
+# (the water and its muddy rim stay). The clay is a mottled red-brown, streaked darker where
+# it is wet and dotted with pebbles; the sand is pale, rippled by the wind, with a few shells.
+const CLAY_C = [Color("a5674a"), Color("8e553c"), Color("b97a59"), Color("74432f")]   # base, dark, light, wet
+const SAND_C = [Color("dcc792"), Color("c9b27c"), Color("ebdcae"), Color("b39b68")]   # base, dark, light, ripple
+
+func paint_banks(img: Image, clay: Dictionary, sand: Dictionary) -> void:
+	var w = img.get_width()
+	var h = img.get_height()
+	var meadow = [GRASS, GRASS_DARK, GRASS_LIGHT, GRASS_DEEP, Color("e08a3c"), Color("b8433a"), Color("f4efe0"), Color("f2c94c")]
+	for kind in [clay, sand]:
+		if kind.is_empty():
+			continue
+		var is_clay = kind == clay
+		var f_img = _tile_field(kind, w / TILE, h / TILE, 1)
+		var area = {}
+		for t in kind:
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					area[t + Vector2i(dx, dy)] = true
+		var pal = CLAY_C if is_clay else SAND_C
+		var painted = {}
+		for t in area:
+			if t.x < 0 or t.y < 0 or t.x * TILE >= w or t.y * TILE >= h:
+				continue
+			for ly in TILE:
+				for lx in TILE:
+					var x = t.x * TILE + lx
+					var y = t.y * TILE + ly
+					var old = img.get_pixel(x, y)
+					if not old in meadow:
+						continue
+					var r = (_hash(x * 7 + 5, y * 3 + 2) % 1000) / 1000.0
+					var wob = 0.08 * sin(x * 0.29 + y * 0.12) * sin(y * 0.31 - x * 0.08)
+					var f = f_img.get_pixel(x, y).r + wob
+					if f < 0.4 + 0.3 * (r - 0.5):
+						continue
+					var c: Color
+					if is_clay:
+						var n = _smooth_noise(x / 7.0, y / 4.0)
+						c = pal[1] if n < 0.35 else (pal[2] if n > 0.75 else pal[0])
+						if _smooth_noise(x / 3.0 + 11.0, y / 9.0) > 0.82:
+							c = pal[3]   # a wet streak
+						var k = _hash(x, y) % 41
+						if k == 0:
+							c = pal[2]
+						elif k == 1:
+							c = pal[3]
+					else:
+						c = pal[0]
+						# Ripples: wavy lines blown across the sand, a light crest over a dark trough.
+						var wave = fmod(y + 3.0 * sin(x * 0.21) + 1.5 * sin(x * 0.07 + y * 0.05), 6.0)
+						if wave < 1.0:
+							c = pal[3] if _hash(x, y * 3) % 4 else pal[1]
+						elif wave < 2.0:
+							c = pal[2]
+						var k = _hash(x * 3, y) % 53
+						if k == 0:
+							c = pal[1]
+						elif k == 1:
+							c = Color("f4ecd8")   # a shell
+					if old == GRASS_DEEP and f < 0.62:
+						c = GRASS_DEEP   # tufts at the edge stay, so the gusts still bend them
+					img.set_pixel(x, y, c)
+					painted[Vector2i(x, y)] = true
+		if is_clay:   # pebbles: a light top over a dark base
+			for p in painted:
+				if _hash(p.x * 5, p.y * 11) % 97 == 0 and painted.has(p + Vector2i(1, 1)):
+					img.set_pixel(p.x, p.y, Color("c9b9a4"))
+					img.set_pixel(p.x + 1, p.y, Color("a8988a"))
+					img.set_pixel(p.x, p.y + 1, Color("6f5a4a"))
+					img.set_pixel(p.x + 1, p.y + 1, Color("5b4638"))
+
+
 # A smooth 0..1 field over the whole map at pixel scale: 1 on the given tiles, blurred
 # `passes` times at tile scale (each pass spreads it about half a tile), then scaled up.
 func _tile_field(tiles: Dictionary, gw: int, gh: int, passes: int) -> Image:
@@ -5498,4 +5574,538 @@ func _weaver() -> Image:
 		px(img, x + 1, 27, "G")
 		if t[1]:
 			px(img, x, 26, "l")
+	return img
+
+
+# ---------------------------------------------------------------- the river
+
+# The river's own colours, for text grids alongside PAL (see _rv_grid).
+const RV_PAL = {
+	"(": Color("c4876a"), ")": Color("a5674a"), "[": Color("84503a"), "]": Color("5e3424"),   # clay: lit, mid, shade, dark
+	"{": Color("d6785a"), "}": Color("b4553d"), "=": Color("7e3527"), ":": Color("dccbb0"),   # brick: lit, mid, dark, mortar
+	"$": Color("efe1b6"), "_": Color("dcc792"), "`": Color("bba46f"), "'": Color("94794b"),   # sand: lit, mid, shade, dark
+	"|": Color("6f7783"), ";": Color("a9dbe8"), "?": Color("f2fbfd"), ",": Color("79b5c9"),   # glass: lead, pane, glint, shade
+}
+
+
+func _rv_grid(rows: Array) -> Image:
+	var w: int = rows[0].length()
+	var img = Image.create(w, rows.size(), false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in w:
+			var ch = rows[y][x]
+			if ch != ".":
+				img.set_pixel(x, y, RV_PAL[ch] if RV_PAL.has(ch) else PAL[ch])
+	return img
+
+
+# Goods of the river, 10 wide like the others.
+const CLAY = [   # a lump of wet clay, a thumb's dent in its top
+	"..........",
+	"....((....",
+	"..(()()...",
+	".()))[))).",
+	".)))[[))[.",
+	"..[[[[[]..",
+	"..........",
+]
+const BRICK = [   # three fired bricks, one laid on two
+	"..........",
+	"...{{{{...",
+	"...}}}}=..",
+	".{{{:{{{=.",
+	".}}}=}}}=.",
+	".========.",
+	"..........",
+]
+const SAND = [   # a little heap of sand
+	"..........",
+	"....$$....",
+	"...$$__...",
+	"..$$___`..",
+	".$__$__``.",
+	".``````''.",
+	"..........",
+]
+const GLASS = [   # a leaded window pane, catching the light
+	"..........",
+	"..||||||..",
+	"..|?;;;|..",
+	"..|;?;,|..",
+	"..||||||..",
+	"..|;;?,|..",
+	"..|,,,,|..",
+	"..||||||..",
+]
+
+
+func build_river() -> void:
+	for name in ["clay", "brick", "sand", "glass"]:
+		var g = _rv_grid({"clay": CLAY, "brick": BRICK, "sand": SAND, "glass": GLASS}[name])
+		_add(name + "_c", _carried(g))
+		outline(g)
+		_add(name, g)
+	_add("clay_bank", _bank_icon(true))
+	_add("sand_bank", _bank_icon(false))
+	_add("bridge_h", _bridge_deck(true, true))
+	_add("bridge_v", _bridge_deck(false, true))
+	_add("bridge_posts_h", _bridge_deck(true, false))
+	_add("bridge_posts_v", _bridge_deck(false, false))
+	_add("bridge_deck", _bridge_deck_icon())
+	_add("bridge", _bridge_icon())
+	_add("claypit", _claypit())
+	_add("kiln", _kiln())
+	_add("sandpit", _sandpit())
+	_add("glassworks", _glassworks())
+	for n in ["claypit", "kiln", "sandpit", "glassworks"]:
+		_ground_building(imgs[n], true)
+		_meadow_tufts(imgs[n])
+		tex[n] = ImageTexture.create_from_image(imgs[n])
+
+
+# A strip of bank by the water, for the clay and sand pits' build buttons (like the pond's).
+func _bank_icon(is_clay: bool) -> Image:
+	var rows = [
+		"..........",
+		"..l.......",
+		".lGBBB....",
+		".BBBBBBB..",
+		".UuuUuuuU.",
+		".uuuuuuuu.",
+		"..uuuuuu..",
+		"..........",
+	]
+	var img = grid(rows)
+	var top = RV_PAL["("] if is_clay else RV_PAL["$"]
+	var mid = RV_PAL[")"] if is_clay else RV_PAL["_"]
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y) == PAL["B"]:
+				img.set_pixel(x, y, top if y == 2 or (x + y) % 3 == 0 else mid)
+	outline(img)
+	return img
+
+
+# One tile of bridge (16 by 16): planks laid across the way, between two side beams, on posts
+# standing in the water. `across`: the way runs left to right. Without `deck`, just the posts.
+func _bridge_deck(across: bool, deck: bool) -> Image:
+	var img = Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
+	var post_lit = PAL["W"]
+	var post_dark = PAL["w"]
+	var wet = Color("2c4f7c")
+	# Posts: two pairs, at the deck's edges, with a dark ring where they stand in the water.
+	var posts = [Vector2i(3, 13), Vector2i(11, 13)] if across else [Vector2i(1, 4), Vector2i(1, 12), Vector2i(13, 4), Vector2i(13, 12)]
+	if across:
+		posts = [Vector2i(3, 3), Vector2i(11, 3), Vector2i(3, 14), Vector2i(11, 14)]
+	for p in posts:
+		var top = maxi(p.y - (3 if deck else 5), 0)
+		for y in range(top, p.y + 1):
+			img.set_pixel(p.x, y, post_lit)
+			img.set_pixel(p.x + 1, y, post_dark)
+		img.set_pixel(p.x - 1, p.y + 1, wet.lerp(Color("86bde4"), 0.4))
+		img.set_pixel(p.x, p.y + 1, wet)
+		img.set_pixel(p.x + 1, p.y + 1, wet)
+		img.set_pixel(p.x + 2, p.y + 1, wet.lerp(Color("86bde4"), 0.4))
+	if not deck:
+		return img
+	var plank = [PAL["p"], PAL["P"], PAL["p"].lerp(PAL["P"], 0.5)]
+	if across:
+		# The way runs left to right: boards stand top to bottom, side by side.
+		for x in TILE:
+			var c: Color = plank[(x / 2) % 3]
+			for y in range(4, 13):
+				var cc = c
+				if x % 2 == 1:
+					cc = _shade(c).lerp(c, 0.55)   # the gap between boards
+				if y == 12:
+					cc = _shade(c)
+				img.set_pixel(x, y, cc)
+		for x in TILE:   # side beams with a rail along the top one
+			img.set_pixel(x, 3, PAL["w"])
+			img.set_pixel(x, 13, PAL["w"])
+			img.set_pixel(x, 14, _shade(PAL["w"]))
+			img.set_pixel(x, 1, PAL["W"])
+		for x in [3, 11]:   # rail posts
+			img.set_pixel(x, 2, PAL["w"])
+			img.set_pixel(x, 1, PAL["W"])
+		if true:
+			for x in [4, 12]:   # nails
+				img.set_pixel(x, 6, PAL["M"])
+				img.set_pixel(x, 10, PAL["M"])
+	else:
+		# The way runs top to bottom: boards lie left to right, one above the other.
+		for y in TILE:
+			var c: Color = plank[(y / 2) % 3]
+			for x in range(3, 13):
+				var cc = c
+				if y % 2 == 1:
+					cc = _shade(c).lerp(c, 0.55)
+				if x == 12:
+					cc = _shade(c)
+				img.set_pixel(x, y, cc)
+		for y in TILE:   # side beams, the right one in shade
+			img.set_pixel(2, y, PAL["W"])
+			img.set_pixel(13, y, PAL["w"])
+			img.set_pixel(14, y, _shade(PAL["w"]))
+		for y in [3, 11]:
+			img.set_pixel(1, y, PAL["w"])
+			img.set_pixel(14, y, PAL["w"])
+		for y in [4, 12]:
+			img.set_pixel(5, y, PAL["M"])
+			img.set_pixel(10, y, PAL["M"])
+	return img
+
+
+# A small piece of deck, for the bridge's build button.
+func _bridge_deck_icon() -> Image:
+	var img = Image.create(10, 8, false, Image.FORMAT_RGBA8)
+	for x in 10:
+		for y in range(2, 6):
+			img.set_pixel(x, y, PAL["p"] if (x / 2) % 2 == 0 else PAL["P"])
+		img.set_pixel(x, 1, PAL["W"])
+		img.set_pixel(x, 6, PAL["w"])
+	for x in [1, 8]:
+		img.set_pixel(x, 7, PAL["w"])
+		img.set_pixel(x, 0, PAL["w"])
+	outline(img)
+	return img
+
+
+# The bridge's picture for its button and card: a timber bridge on posts over a stretch of
+# river, rails along both sides.
+func _bridge_icon() -> Image:
+	var img = Image.create(34, 20, false, Image.FORMAT_RGBA8)
+	var shades = [Color("86bde4"), Color("5f97cd"), Color("4b80ba")]
+	for y in range(9, 20):   # the water, deeper towards the middle
+		for x in range(1, 33):
+			var d = mini(y - 9, 19 - y)
+			var c = shades[mini(d, 2)]
+			if d >= 2 and (x * 7 + y * 3) % 23 == 0:
+				c = Color("7fb2dd")
+			img.set_pixel(x, y, c)
+	for x in [0, 33]:   # the banks at either end
+		for y in range(7, 20):
+			img.set_pixel(x, y, RV_PAL[")"] if x == 0 else RV_PAL["_"])
+	# Posts in the water.
+	for x in [4, 12, 20, 28]:
+		for y in range(12, 18):
+			img.set_pixel(x, y, PAL["W"])
+			img.set_pixel(x + 1, y, PAL["w"])
+		img.set_pixel(x, 18, Color("2c4f7c"))
+		img.set_pixel(x + 1, 18, Color("2c4f7c"))
+	# The deck, seen from the side: its boards' ends, a beam under them.
+	for x in range(1, 33):
+		img.set_pixel(x, 9, PAL["p"] if x % 2 else PAL["P"])
+		img.set_pixel(x, 10, PAL["P"])
+		img.set_pixel(x, 11, PAL["w"])
+	# Rails: posts and a top bar, the near one darker.
+	for x in range(2, 32):
+		img.set_pixel(x, 4, PAL["W"])
+	for x in [2, 9, 16, 23, 30]:
+		for y in range(5, 9):
+			img.set_pixel(x, y, PAL["w"])
+	for x in range(3, 31, 2):   # the far rail's posts peep over the deck
+		img.set_pixel(x, 8, PAL["T"])
+	soft_outline(img)
+	return img
+
+
+# A clay pit: a hole dug into the red bank, wet at the bottom, shored with planks, a heap of
+# dug clay with a spade in it, and a shed with a barrow of clay at its door.
+func _claypit() -> Image:
+	var img = Image.create(34, 24, false, Image.FORMAT_RGBA8)
+	var lit = RV_PAL["("]
+	var mid = RV_PAL[")"]
+	var shade = RV_PAL["["]
+	var dark = RV_PAL["]"]
+	# The pit, seen from above: a lit rim of dug clay, the far wall in shadow, and muddy water
+	# lying in the bottom.
+	var c = Vector2(22.5, 17.0)
+	for y in range(10, 24):
+		for x in range(11, 34):
+			var d = Vector2((x + 0.5 - c.x) / 10.5, (y + 0.5 - c.y) / 5.8)
+			var r = d.length()
+			if r > 1.0:
+				continue
+			var col = mid
+			if r > 0.8:
+				col = lit if d.y < 0.2 else mid   # the rim
+			elif d.y < -0.1:
+				col = dark if r > 0.55 else shade   # the far wall, in shadow
+			else:
+				var w = Vector2(d.x * 1.2, (d.y - 0.35) * 1.8).length()
+				col = Color("5f8fb8") if w < 0.45 else (Color("3f6a8f") if w < 0.62 else shade)
+				if w < 0.45 and (x + y * 3) % 11 == 0:
+					col = Color("9cc7e6")   # a glint on the water
+			img.set_pixel(x, y, col)
+	# Planks shoring the far wall.
+	for x in range(16, 30):
+		img.set_pixel(x, 13, PAL["W"] if x % 3 else PAL["w"])
+	for x in [17, 23, 29]:
+		img.set_pixel(x, 14, PAL["w"])
+	# The shed: posts, plank walls, a shingled roof sloping down to the right.
+	fill(img, 1, 10, 11, 21, "w")
+	for x in range(1, 12):
+		for y in range(10, 22):
+			img.set_pixel(x, y, PAL["W"] if x % 3 == 1 else (PAL["w"] if x % 3 == 0 else PAL["W"].lerp(PAL["w"], 0.5)))
+	fill(img, 4, 14, 8, 21, "x")   # open door
+	fill(img, 4, 14, 8, 14, "T")
+	for y in range(3, 10):
+		var x0 = 0
+		var x1 = 13
+		for x in range(x0, x1):
+			var t = PAL["B"] if (x + y) % 3 else PAL["N"]
+			if y == 3:
+				t = PAL["O"]
+			if y == 9:
+				t = PAL["N"]
+			img.set_pixel(x, y, t)
+	fill(img, 0, 3, 12, 3, "O")
+	# The barrow at the door, heaped with clay.
+	for x in range(6, 12):
+		img.set_pixel(x, 19, PAL["w"])
+	for x in range(7, 11):
+		img.set_pixel(x, 18, mid)
+	img.set_pixel(8, 17, lit)
+	img.set_pixel(9, 17, mid)
+	img.set_pixel(11, 20, PAL["M"])
+	img.set_pixel(11, 21, PAL["d"])
+	# Dug clay heaped beside the pit, a spade stood in it.
+	for y in range(5, 12):
+		var half = (y - 5) * 6 / 6
+		for x in range(27 - half, 28 + half):
+			if x < 34:
+				img.set_pixel(x, y, lit if x < 27 else (mid if (x + y) % 4 else shade))
+	for y in range(1, 8):
+		img.set_pixel(29, y, PAL["W"])
+	img.set_pixel(28, 1, PAL["W"])
+	img.set_pixel(30, 1, PAL["W"])
+	fill(img, 28, 8, 30, 9, "M")
+	img.set_pixel(30, 9, PAL["m"])
+	soft_outline(img)
+	return img
+
+
+# A brick kiln: a round, domed kiln of bricks with a glowing fire mouth and a short chimney,
+# green bricks drying in rows under a little roof beside it, and a stack of fired ones.
+func _kiln() -> Image:
+	var img = Image.create(36, 30, false, Image.FORMAT_RGBA8)
+	var lit = RV_PAL["{"]
+	var mid = RV_PAL["}"]
+	var dark = RV_PAL["="]
+	var mortar = RV_PAL[":"].lerp(mid, 0.4)
+	# The dome, lit from the left, in courses of brick.
+	var c = Vector2(13.0, 28.0)
+	for y in range(6, 29):
+		for x in range(0, 27):
+			var d = Vector2((x + 0.5 - c.x) / 12.5, (y + 0.5 - c.y) / 21.0)
+			if d.length() > 1.0:
+				continue
+			var col = mid
+			if d.x < -0.45:
+				col = lit
+			elif d.x > 0.5:
+				col = dark.lerp(mid, 0.4)
+			var course = y % 3
+			if course == 0:
+				col = mortar.lerp(col, 0.5)
+			elif ((x + (y / 3) * 2) % 5) == 0:
+				col = mortar.lerp(col, 0.5)
+			img.set_pixel(x, y, col)
+	# The chimney on its crown, a wisp of smoke above.
+	fill(img, 11, 2, 15, 7, "B")
+	for y in range(2, 8):
+		img.set_pixel(11, y, lit)
+		img.set_pixel(15, y, dark)
+	fill(img, 10, 2, 16, 2, "N")
+	img.set_pixel(13, 0, Color("cfc8bf"))
+	img.set_pixel(14, 1, Color("b9b2aa"))
+	# The fire mouth: an arch, glowing.
+	for y in range(19, 28):
+		for x in range(9, 18):
+			var d = Vector2((x + 0.5 - 13.5) / 4.6, (y + 0.5 - 23.5) / 4.6)
+			if y >= 23 and absf(x + 0.5 - 13.5) < 4.6 or d.length() < 1.0:
+				var glow = PAL["K"] if y > 24 else PAL["x"]
+				if y > 25 and (x + y) % 3 != 0:
+					glow = PAL["y"]
+				img.set_pixel(x, y, glow)
+	for x in range(9, 18):
+		img.set_pixel(x, 18 if absf(x - 13) < 3 else 19, lit)
+	# The drying shed: a small lean-to roof on posts, green bricks in rows beneath.
+	fill(img, 26, 13, 26, 28, "w")
+	fill(img, 34, 15, 34, 28, "w")
+	for y in range(11, 16):
+		for x in range(24, 36):
+			var t = PAL["B"] if (x + y) % 3 else PAL["N"]
+			if y == 11 + (x - 24) / 5:
+				img.set_pixel(x, y, PAL["O"])
+			elif y > 11 + (x - 24) / 5:
+				img.set_pixel(x, y, t)
+	var green = RV_PAL[")"].lerp(RV_PAL["("], 0.3)
+	for row in [19, 23]:
+		for x in range(27, 34):
+			img.set_pixel(x, row, green if x % 3 else RV_PAL["["])
+			img.set_pixel(x, row + 1, RV_PAL["["])
+	for x in range(26, 35):
+		img.set_pixel(x, 21, PAL["W"])
+		img.set_pixel(x, 25, PAL["W"])
+	# Fired bricks stacked in front.
+	for y in range(25, 29):
+		for x in range(20, 27):
+			var col = lit if y % 2 == 1 else mid
+			if (x + (y % 2) * 2) % 4 == 0:
+				col = dark
+			img.set_pixel(x, y, col)
+	soft_outline(img)
+	return img
+
+
+# A sand pit: a heap of sand by a dug face, a sieve on legs with a sifted pile under it, a
+# shovel, and a little thatched shed.
+func _sandpit() -> Image:
+	var img = Image.create(34, 24, false, Image.FORMAT_RGBA8)
+	var lit = RV_PAL["$"]
+	var mid = RV_PAL["_"]
+	var shade = RV_PAL["`"]
+	var dark = RV_PAL["'"]
+	# The dug face behind, in shade, and the big heap before it.
+	for y in range(8, 23):
+		for x in range(12, 34):
+			var d = Vector2((x + 0.5 - 23.0) / 11.0, (y + 0.5 - 22.0) / 13.0)
+			if d.length() > 1.0:
+				continue
+			var col = mid
+			if d.x < -0.35:
+				col = lit
+			elif d.x > 0.45:
+				col = shade
+			var wave = fmod(y + 2.0 * sin(x * 0.6), 4.0)
+			if wave < 1.0:
+				col = shade if col != lit else mid
+			img.set_pixel(x, y, col)
+	for x in range(17, 30):   # the dark foot of the face
+		img.set_pixel(x, 21, dark if x % 3 else shade)
+	# The sieve: a framed mesh leaning on two legs, a sifted cone beneath.
+	for y in range(9, 18):
+		img.set_pixel(14 + (17 - y) / 3, y, PAL["W"])
+	for y in range(9, 18):
+		img.set_pixel(23 + (17 - y) / 3, y, PAL["w"])
+	for x in range(16, 26):
+		img.set_pixel(x, 9, PAL["W"])
+		img.set_pixel(x, 13, PAL["w"])
+	for y in range(10, 13):
+		for x in range(17, 26):
+			img.set_pixel(x, y, PAL["M"] if (x + y) % 2 == 0 else PAL["d"])
+	# The shed: thatched roof, plank walls, a dark doorway.
+	for y in range(12, 22):
+		for x in range(1, 12):
+			img.set_pixel(x, y, PAL["W"] if x % 3 == 1 else PAL["W"].lerp(PAL["w"], 0.5))
+	fill(img, 4, 15, 7, 21, "x")
+	fill(img, 4, 15, 7, 15, "T")
+	for y in range(4, 12):
+		var x0 = 6 - (y - 4) * 6 / 7
+		var x1 = 6 + (y - 4) * 6 / 7
+		for x in range(maxi(x0 - 1, 0), x1 + 2):
+			var col = PAL["z"]
+			if (x + y * 2) % 4 == 0:
+				col = PAL["Y"]
+			elif (x * 3 + y) % 5 == 0:
+				col = PAL["Z"]
+			if y == 11:
+				col = PAL["Y"]
+			img.set_pixel(x, y, col)
+	# A shovel stuck in the heap.
+	for y in range(5, 13):
+		img.set_pixel(31, y, PAL["W"])
+	img.set_pixel(30, 5, PAL["W"])
+	img.set_pixel(32, 5, PAL["W"])
+	fill(img, 30, 13, 32, 14, "M")
+	img.set_pixel(30, 13, PAL["m"])
+	soft_outline(img)
+	return img
+
+
+# A glassworks: a stone workshop under a blue roof with glass windows shining, and the tall
+# brick cone of its furnace, the fire glowing in its mouth.
+func _glassworks() -> Image:
+	var img = Image.create(36, 34, false, Image.FORMAT_RGBA8)
+	var b_lit = RV_PAL["{"]
+	var b_mid = RV_PAL["}"]
+	var b_dark = RV_PAL["="]
+	# The cone: wide at the foot, narrowing to a lip, in courses of brick.
+	for y in range(2, 33):
+		var half = 3.0 + (y - 2) * 0.33
+		for x in range(0, 36):
+			var dx = x + 0.5 - 26.0
+			if absf(dx) > half:
+				continue
+			var col = b_mid
+			if dx < -half * 0.45:
+				col = b_lit
+			elif dx > half * 0.5:
+				col = b_dark.lerp(b_mid, 0.4)
+			if y % 3 == 0 or (x + (y / 3) * 3) % 6 == 0:
+				col = col.lerp(RV_PAL[":"], 0.35)
+			img.set_pixel(x, y, col)
+	fill(img, 22, 1, 30, 2, "N")
+	img.set_pixel(25, 0, Color("cfc8bf"))
+	# Its glowing mouth.
+	for y in range(26, 33):
+		for x in range(23, 30):
+			var d = Vector2((x + 0.5 - 26.5) / 3.6, (y + 0.5 - 29.5) / 3.6)
+			if (y >= 29 and absf(x + 0.5 - 26.5) < 3.6) or d.length() < 1.0:
+				img.set_pixel(x, y, PAL["K"] if y < 31 else PAL["y"])
+	# The workshop: stone walls.
+	for y in range(19, 33):
+		for x in range(1, 20):
+			var col = PAL["s"]
+			var row = (y - 19) / 3
+			if (y - 19) % 3 == 2 or (x + row * 4) % 6 == 0:
+				col = PAL["d"]
+			elif (y - 19) % 3 == 0:
+				col = PAL["S"]
+			if x <= 2:
+				col = col.lerp(PAL["m"], 0.3)
+			elif x >= 18:
+				col = _shade(col).lerp(col, 0.5)
+			img.set_pixel(x, y, col)
+	# Two windows of clear glass, glinting.
+	for wx in [3, 13]:
+		for y in range(22, 27):
+			for x in range(wx, wx + 4):
+				var col = RV_PAL[";"]
+				if x == wx + 1 and y == 23 or x == wx + 2 and y == 24:
+					col = RV_PAL["?"]
+				elif y == 26 or x == wx + 3:
+					col = RV_PAL[","]
+				img.set_pixel(x, y, col)
+		fill(img, wx, 24, wx + 3, 24, "M")
+		img.set_pixel(wx + 1, 24, RV_PAL["?"])
+	# The door.
+	fill(img, 8, 25, 11, 32, "w")
+	for x in [9, 11]:
+		fill(img, x, 25, x, 32, "W")
+	fill(img, 8, 24, 11, 24, "b")
+	img.set_pixel(10, 28, PAL["y"])
+	# Blue slate roof, from a ridge down to the eaves.
+	for y in range(10, 19):
+		var x0 = 9 - (y - 10) * 9 / 8
+		var x1 = 11 + (y - 10) * 9 / 8
+		for x in range(maxi(x0, 0), mini(x1 + 1, 21)):
+			var ch = "u"
+			if y == 10:
+				ch = "U"
+			elif y == 18:
+				ch = "v"
+			elif y % 2 == 1:
+				ch = "v" if (x + y) % 3 == 0 else "u"
+			elif (x + y) % 4 == 1:
+				ch = "U"
+			var col = PAL[ch]
+			if x <= x0:
+				col = col.lerp(PAL["U"], 0.5)
+			elif x >= x1 - 1:
+				col = _shade(col).lerp(col, 0.5)
+			img.set_pixel(x, y, col)
+	soft_outline(img)
 	return img

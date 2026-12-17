@@ -7,7 +7,8 @@ Place buildings, link their flags with roads, and carriers pass goods hand to ha
 network: logs become planks, wheat becomes flour and bread, pigs raised on wheat and water go to
 the butcher for meat, fish and meat become rations, a brewery makes beer that an inn serves
 with bread to cheer the workers around it, the quarry digs stone, and miners in the dry rocky wastes dig coal and iron ore for the smelter and toolmaker, and up in the
-highlands sheep graze for the weaver, granite is cut and gold ore is struck into coins. All the pixel art is drawn in code, and every sound is synthesised by a script.
+highlands sheep graze for the weaver, granite is cut and gold ore is struck into coins, and by the river clay is fired
+into bricks and sand from over a bridge melted into glass. All the pixel art is drawn in code, and every sound is synthesised by a script.
 
 ![The game running on a phone](screenshots/playtest.png)
 
@@ -36,7 +37,7 @@ highlands sheep graze for the weaver, granite is cut and gold ore is struck into
    The star button opens a demo town with every building up and working (tap it twice). Nothing
    there is saved; tap the star again to go back to your own game.
 11. The board at the top left shows your current goal. Reach it and its reward is added to the HQ;
-   29 goals take you through every production chain, ending with the Guild Hall.
+   33 goals take you through every production chain, ending with the Guild Hall.
 12. Build a **Market** and a merchant with a pack mule calls every few minutes, walking in from the
    edge of the map. Tap him (or the market) for his card, with his portrait and two or three deals: goods you have plenty of for
    goods you are short of. The price comes out of your stores (the HQ first), what you buy goes into
@@ -51,10 +52,17 @@ highlands sheep graze for the weaver, granite is cut and gold ore is struck into
    and open pasture: the granite pit, gold mine and sheep farm can only go on the hills.
 15. The stock bar at the top only shows goods you have had in your stores, so it starts small and
    grows (onto a second row) as your economy does. Its boards group the goods by kind: building
-   materials, food and drink, metal and coins, and wool and cloth.
+   materials (with clay, bricks, sand and glass), food and drink, metal and coins, and wool and cloth.
 16. Tap the stock bar for the stores list: every good, with how many your stores hold and how many
    have been made since the start ("23 Stored / 82 Made"). Goods not found yet show as dark shapes. Tap the bar again to
    close it.
+17. A **river** curls round another corner of the map, with red **clay banks** on your side and
+   **sand** on the far side. Reach it with watchtowers: a **clay pit** goes on the clay and a
+   **brick kiln** fires the clay with coal into bricks. Roads can't cross water, so build a
+   **Bridge** (Land & Trade): tap the river where it is narrow and it is laid straight across
+   (up to 5 tiles), with a flag on each bank. Once built it carries a road over and claims a
+   little land round its far end, enough for a watchtower; then a **sand pit** goes on the sand
+   and a **glassworks** melts it with coal into glass. Remove takes a bridge down again.
 
 ## Production chains
 - Wood: woodcutter → sawmill (planks), forester replants
@@ -74,7 +82,10 @@ highlands sheep graze for the weaver, granite is cut and gold ore is struck into
   harder stone for the mint
 - Coins: gold mine on the hills by the gold-veined boulders (fed) → mint (gold ore and coal, two coins)
 - Cloth: sheep farm on open hills (its flock grazes the free hill tiles around it) → weaver (two wool, one cloth)
-- **Guild Hall** (granite, coins and cloth, one per map): finishing it founds the guild and wins
+- Bricks: clay pit (on the clay banks) → brick kiln (clay and coal, two bricks)
+- Glass: sand pit (on the sand over the river) → glassworks (two sand and coal, one glass)
+- Bridge (planks and stone): carries a road over the river
+- **Guild Hall** (granite, coins, cloth, bricks and glass, one per map): finishing it founds the guild and wins
   the game, with a screen showing how long it took, how many buildings are at work and how many
   goods were made. Tap Keep building to play on.
 
@@ -95,10 +106,8 @@ that has one. The bar at the top shows the total in all stores.
 ## Future updates
 
 ### Next up (to decide)
-- **River and bridges** (proposed, not started): a river cuts off one corner of the map. Clay
-  banks sit on the near side (clay pit, then a kiln for bricks); new land beyond the river has
-  sand for glass. Bridges are a new Land & Trade building (planks and stone) that carry a road
-  over the water. The other option is a river right across the map.
+- **River and bridges** (added): a river round one corner, clay banks, sand over the water and
+  bridges. See How to play and Production chains.
 - **Smaller ideas:** pack donkeys on busy roads, pausing a building, graphs in the Stores list,
   and a construction priority.
 
@@ -122,9 +131,8 @@ nowhere else. They sit in different corners and edges from the rocky wastes.
   - Eels: a second source of fish.
 - **Highlands** (added): see the How to play and Production chains sections. Still to come:
   silver veins.
-- **Clay riverbank**: a river runs across the map.
-  - Clay pit → brickworks: bricks, fired with coal.
-  - Sand → glassworks: glass for windows in a later building tier.
+- **Clay riverbank** (added): see River and bridges above. Glass could also go into windows for
+  a later building tier.
 - **Deepwood**: dark, dense old trees.
   - Hardwood: slow to grow, for sturdy buildings and tools.
   - Beekeeper: honey for a mead brewery.
@@ -152,7 +160,8 @@ nowhere else. They sit in different corners and edges from the rocky wastes.
 ## Automated playtest
 Builds every production chain on a generated map by tapping the buttons and the map, runs the
 economy, checks that every good gets made, that an inn speeds up the work around it, checks the highlands (mountains, hill-only
-buildings, the stock bar, and the highland goods), trades with a merchant at a market, checks that
+buildings, the stock bar, and the highland goods), checks the river (its banks, a bridge built,
+crossed, saved and removed, and the river's goods), trades with a merchant at a market, checks that
 removals leave roads, flags and goods consistent, and saves screenshots (to `$SHOT_DIR`, or Godot's `user://` folder):
 
 ```

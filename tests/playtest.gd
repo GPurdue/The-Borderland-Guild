@@ -638,6 +638,7 @@ func _run() -> void:
 				"a coal mine digs on past %d coal for the coal goal, then rests (%s, %s)" % [game.MINE_STOCK, on_goal, after_goal])
 	await check_inn(hq)
 	await check_highlands(hq)
+	await check_river(hq)
 	await check_guildhall(hq)
 	await check_stores(hq)
 	var mine = building("coalmine")
@@ -1012,6 +1013,149 @@ func check_highlands(hq: Dictionary) -> void:
 	await shot("06e_industry_tab")
 	game._choose_tab("all")
 	await tap_button("road")
+
+
+# The river: it curls round a corner away from the castle, with clay on the near bank and sand
+# on the far one, which no road can reach without a bridge; the clay and sand pits only go on
+# their own ground; a bridge goes straight across where the water is tapped, is built like any
+# building, then carries a road from bank to bank and claims a foothold on the far side; roads
+# can't be laid on water; the river is saved; removing the bridge lets the river flow again;
+# and the clay pit, sand pit, kiln and glassworks make their goods (on stand-ins).
+func check_river(hq: Dictionary) -> void:
+	var near_hq = game.river.keys().any(func(t): return Vector2(t).distance_to(Vector2(game.HQ_POS)) < 9.0)
+	check(game.river.size() > 30 and game.clay.size() > 15 and game.sand.size() > 15
+		and game.river.keys().all(func(t): return game.water.has(t) and game.occ.get(t, "") in ["water", "bridge", "road", "building"])
+		and not near_hq,
+		"the river: %d water tiles, %d clay and %d sand, away from the castle" % [game.river.size(), game.clay.size(), game.sand.size()])
+	var this_side = game._dry_land_from(game.HQ_POS)
+	check(game.clay.keys().all(func(t): return this_side.has(t)) and game.sand.keys().all(func(t): return not this_side.has(t)),
+		"clay lines the castle's side of the river; the sand is over the water, cut off")
+	check(game.GOALS.any(func(g): return g[0] == "river") and game.COSTS.guildhall.has("brick") and game.COSTS.guildhall.has("glass"),
+		"reaching the river is a goal, and the Guild Hall needs bricks and glass")
+	# Clay and sand pits only on their own ground.
+	var low = Vector2i(-1, -1)
+	for q in game.owned:
+		if not game.clay.has(q) and not game.sand.has(q) and game._build_problem(q, "woodcutter") == "":
+			low = q
+			break
+	check(low.x >= 0 and game._build_problem(low, "claypit").contains("clay banks")
+		and game._build_problem(low, "sandpit").contains("sand"),
+		"the clay pit and sand pit go only on the clay and the sand (%s)" % game._build_problem(low, "claypit"))
+	# A bridge: find a narrow place, with the land round it made yours for the test.
+	var keep_owned = game.owned.duplicate()
+	for t in game.river:
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				if game._in_bounds(t + Vector2i(dx, dy)):
+					game.owned[t + Vector2i(dx, dy)] = true
+	var site = Vector2i(-1, -1)
+	var plan = {}
+	var spots = game.river.keys()
+	spots.sort()
+	for t in spots:
+		var pl = game._bridge_plan(t)
+		if not pl.has("problem") and not game.occ.has(pl.near) and not game.occ.has(pl.far):
+			site = t
+			plan = pl
+			break
+	check(site.x >= 0 and plan.span.size() <= game.BRIDGE_MAX, "found a place to bridge the river (%s)" % [plan.get("span", [])])
+	if site.x < 0:
+		game._update_territory()
+		return
+	check(game._bridge_plan(plan.near).get("problem", "").begins_with("Tap the water"), "a bridge must be put on the water")
+	game.mode = "road"
+	game.sel_flag = null
+	game._try_road(site)
+	check(game.sel_flag == null and game.msg == "Roads cross water only on a bridge", "a road can't be laid on the water")
+	var n_roads = game.roads.size()
+	game._try_building("bridge", site)
+	var br = game._bridge_at(site)
+	check(br != null and br.type == "bridge" and not br.built and game.flags.has(plan.near) and game.flags.has(plan.far)
+		and br.flag == plan.near and br.span == plan.span and br.span.all(func(t): return game.occ.get(t, "") == "building"),
+		"tapping the water lays out a bridge across it, with a flag on each bank")
+	check(game._bridge_plan(site).get("problem", "") == "A bridge crosses here already", "only one bridge at a place")
+	game.cam.position = game._node_pos(site)
+	game._clamp_cam()
+	await shot("06h_bridge_site")
+	for g in game.COSTS.bridge:
+		br.have[g] = game.COSTS.bridge[g]
+	br.req = {}
+	br.constructing = true
+	br.timer = 0.01
+	game._update_buildings(0.02)
+	await process_frame
+	var crossing = null
+	for r in game.roads:
+		if plan.span.all(func(t): return t in r.path):
+			crossing = r
+	check(br.built and crossing != null and crossing.path[0] in [plan.near, plan.far] and crossing.path[-1] in [plan.near, plan.far]
+		and game.roads.size() == n_roads + 1,
+		"a finished bridge carries a road from bank to bank")
+	check(game.owned.has(plan.far) and game.land_src.any(func(src): return src[0] == plan.far),
+		"a finished bridge claims a foothold on the far bank")
+	check(plan.span.all(func(t): return game._merchant_walkable(t)), "the merchant can walk over a bridge")
+	game.flags[plan.near].goods = []
+	await shot("06i_bridge")
+	# Its road can be taken up and laid again over the bridge.
+	for t in plan.span + [plan.near, plan.far]:
+		game.owned[t] = true
+	game._remove_road(crossing)
+	game._after_network_change()
+	var again = game._find_path(plan.near, plan.far)
+	check(plan.span.all(func(t): return game.occ.get(t, "") == "bridge") and again.size() == plan.span.size() + 2,
+		"with its road gone the bridge stays, and a new road can cross it (%d steps)" % again.size())
+	game._add_road(again)
+	game._after_network_change()
+	var d = bytes_to_var(var_to_bytes(game._save_data()))
+	var saved_br = d.buildings.get(br.id, {})
+	check(d.get("river", {}).size() == game.river.size() and d.get("clay", {}).size() == game.clay.size()
+		and d.get("sand", {}).size() == game.sand.size() and saved_br.get("span", []) == plan.span,
+		"the river, its banks and the bridge are saved")
+	# Removing it: the road goes and the river flows free again.
+	game.remove_pending = null
+	game._try_remove(site)
+	game._try_remove(site)
+	check(not game.buildings.has(br.id) and plan.span.all(func(t): return game.occ.get(t, "") == "water")
+		and not game.roads.any(func(r): return plan.span.any(func(t): return t in r.path)),
+		"removing the bridge takes its road and leaves open water")
+	for e in [plan.near, plan.far]:
+		if game.flags.has(e) and game.flags[e].roads.is_empty():
+			game._remove_flag(e)
+	game._after_network_change()
+	game.owned = keep_owned
+	game._update_territory()
+	# The river's buildings make their goods: stand-ins, not on the map.
+	var keep_produced = game.produced.duplicate()
+	var keep_goal = game.goal_idx
+	var keep_stock = hq.stock.duplicate()
+	hq.stock.erase("clay")
+	hq.stock.erase("sand")
+	var made = {}
+	for t in ["claypit", "sandpit", "kiln", "glassworks"]:
+		var b = {"id": -101, "type": t, "pos": Vector2i(-9, -9), "flag": Vector2i(-9, -8), "out": [], "timer": 0.0,
+			"timer2": 0.0, "food": 0, "status": "", "req": {}, "incoming": {}, "stock": {}, "have": {}, "built": true, "hq": false}
+		match t:
+			"claypit", "sandpit":
+				var ground: Dictionary = game.clay if t == "claypit" else game.sand
+				b.pos = ground.keys()[0]
+				var was = game.owned.has(b.pos)
+				game.owned[b.pos] = true
+				game._tick_pit(b, game.PIT_TIME + 0.1, ground, "clay" if t == "claypit" else "sand")
+				if not was:
+					game.owned.erase(b.pos)
+			"kiln":
+				b.stock = {"clay": 1, "coal": 1}
+				game._tick_workshop(b, game.RECIPES.kiln.time + 0.1)
+			"glassworks":
+				b.stock = {"sand": 2, "coal": 1}
+				game._tick_workshop(b, game.RECIPES.glassworks.time + 0.1)
+		made[t] = b.out
+	game.produced = keep_produced
+	game.goal_idx = keep_goal
+	hq.stock = keep_stock
+	check(made.claypit == ["clay"] and made.sandpit == ["sand"] and made.kiln == ["brick", "brick"] and made.glassworks == ["glass"],
+		"the clay pit, sand pit, brick kiln and glassworks make their goods (%s)" % [made])
+	await process_frame
 
 
 # The Guild Hall: the last goal, only one allowed, and finishing it shows the win screen,
