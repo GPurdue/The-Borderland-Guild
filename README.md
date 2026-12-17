@@ -94,6 +94,17 @@ that has one. The bar at the top shows the total in all stores.
 
 ## Future updates
 
+### Next up (to decide)
+- **River and bridges** (proposed, not started): a river cuts off one corner of the map. Clay
+  banks sit on the near side (clay pit, then a kiln for bricks); new land beyond the river has
+  sand for glass. Bridges are a new Land & Trade building (planks and stone) that carry a road
+  over the water. The other option is a river right across the map.
+- **Smaller ideas:** pack donkeys on busy roads, pausing a building, graphs in the Stores list,
+  and a construction priority.
+
+### Not planned
+Tapping a boulder to build its mine, seasons, houses for settlers, and save slots.
+
 ### End game
 - **The Guild Hall is the win** (added): see Production chains.
 - **A kingdom of maps.** Each new map is a region of the kingdom that adds one of the new biomes
@@ -132,7 +143,10 @@ nowhere else. They sit in different corners and edges from the rocky wastes.
 - `tools/make_sounds.py` - synthesises every sound with numpy (run it again after changing a sound; needs ffmpeg)
 - `fonts/` - Silkscreen pixel font (SIL Open Font License, see `fonts/OFL.txt`)
 - `tests/playtest.gd` - plays the game through simulated taps and checks the economy
+- `tests/dev/` - small scripts that save sprite sheets and UI screenshots (usage at the top of `CLAUDE.md`)
 - `web/` - web build script and the page that loads it
+- `tools/artifact_page.py` - makes the claude.ai artifact copy of `web/play.html`
+- `docs/chains.html` - the Production Chains and assets page (every sprite and chain)
 - `screenshots/` - pictures of the game
 
 ## Automated playtest
@@ -151,8 +165,8 @@ On a machine without a screen, wrap it in `xvfb-run -a`.
 `export_presets.cfg` has a Web preset (no threads, so it runs without special server headers).
 `web/build_web.sh` exports it and packs it into `export/site/` for publishing with `web/play.html`.
 The engine is stored gzipped as base64 text, which `play.html` decodes in the browser, because
-the raw 35 MB `.wasm` is too large to host as one file. If the sizes the script prints change,
-update `FILES` and `fileSizes` in `play.html`.
+the raw 35 MB `.wasm` is too large to host as one file. The script writes the new file sizes and
+a fingerprint of the game data into `play.html` itself.
 
 ## Android export
 Editor > Project > Install Android Build Template, set up the Android SDK, then Project > Export > Android.
