@@ -60,7 +60,9 @@ into bricks and sand from over a bridge melted into glass. All the pixel art is 
    **sand** on the far side. Reach it with watchtowers: a **clay pit** goes on the clay and a
    **brick kiln** fires the clay with coal into bricks. Roads can't cross water, so build a
    **Bridge** (Land & Trade): tap the river where it is narrow and it is laid straight across
-   (up to 5 tiles), with a flag on each bank. Once built it carries a road over and claims a
+   (up to 5 tiles), with a flag on each bank. Or just draw a road from a flag on one bank to a
+   flag on the other: if both banks are your land, a bridge is laid at the best crossing, with
+   the road to it on each side. Once built it carries a road over and claims a
    little land round its far end, enough for a watchtower; then a **sand pit** goes on the sand
    and a **glassworks** melts it with coal into glass. Remove takes a bridge down again.
 
@@ -160,7 +162,7 @@ nowhere else. They sit in different corners and edges from the rocky wastes.
 ## Automated playtest
 Builds every production chain on a generated map by tapping the buttons and the map, runs the
 economy, checks that every good gets made, that an inn speeds up the work around it, checks the highlands (mountains, hill-only
-buildings, the stock bar, and the highland goods), checks the river (its banks, a bridge built,
+buildings, the stock bar, and the highland goods), checks the river (its banks, a bridge built, a road drawn across laying out a bridge,
 crossed, saved and removed, and the river's goods), trades with a merchant at a market, checks that
 removals leave roads, flags and goods consistent, and saves screenshots (to `$SHOT_DIR`, or Godot's `user://` folder):
 

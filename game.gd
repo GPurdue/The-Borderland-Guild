@@ -162,7 +162,7 @@ const BLURBS = {
 	"mint": "gold ore and coal into coins", "sheepfarm": "on open hills: sheep give wool",
 	"weaver": "two wool into cloth",
 	"claypit": "on the clay banks by the river", "kiln": "clay and coal into bricks",
-	"bridge": "tap the river: carries a road across", "sandpit": "on the sand over the river",
+	"bridge": "tap the river, or draw a road over it", "sandpit": "on the sand over the river",
 	"glassworks": "two sand and coal into glass",
 	"guildhall": "the guild's crowning work: raise it to found the guild",
 }
@@ -3446,8 +3446,10 @@ func _tap(p: Vector2i) -> void:
 
 func _try_road(p: Vector2i) -> void:
 	if water.has(p):
-		sel_flag = null
-		_toast("Roads cross water only on a bridge")
+		if sel_flag == null:
+			_toast("Roads cross water on a bridge: tap a flag, then a flag over the water")
+		else:
+			_toast("Now tap a flag over the water: a bridge goes across")
 		return
 	if occ.get(p) == "road":
 		_split_road(p)   # tapping a road joins it: a flag goes there first
@@ -3463,15 +3465,91 @@ func _try_road(p: Vector2i) -> void:
 		return
 	var path = _find_path(sel_flag, p)
 	var direct = absi(p.x - sel_flag.x) + absi(p.y - sel_flag.y)
-	if path.is_empty():
+	var too_far = path.size() - 1 > maxi(direct * 2, direct + 4)
+	if (path.is_empty() or too_far) and _road_over_water(sel_flag, p, path.size() if not path.is_empty() else 9999):
+		pass   # a bridge goes across, with the road to it on each bank
+	elif path.is_empty():
 		_toast("No free route between those flags")
-	elif path.size() - 1 > maxi(direct * 2, direct + 4):
+	elif too_far:
 		# Long detours wall things in by accident; make the player choose a closer join.
 		_toast("Too far round. Join a closer flag or road")
 	else:
 		_add_road(path)
 		_sfx("road", _node_pos(p))
 	sel_flag = null
+
+
+# Paths over your free land from a, to every tile it can reach. Busy tiles (flags, roads)
+# end a path but are not walked through.
+func _road_reach(a: Vector2i) -> Dictionary:
+	var prev = {a: a}
+	var queue = [a]
+	var qi = 0
+	while qi < queue.size():
+		var cur: Vector2i = queue[qi]
+		qi += 1
+		if cur != a and occ.has(cur):
+			continue
+		for d in DIRS:
+			var n: Vector2i = cur + d
+			if _in_bounds(n) and not prev.has(n) and owned.has(n) and not water.has(n):
+				prev[n] = cur
+				queue.append(n)
+	return prev
+
+
+func _reach_path(prev: Dictionary, e: Vector2i) -> Array:
+	var path = [e]
+	while path[0] != prev[path[0]]:
+		path.push_front(prev[path[0]])
+	return path
+
+
+# A road from flag a to flag b that has to cross water: places a bridge at the best crossing
+# and the roads to it on each bank. False (with a toast) if there is no crossing.
+func _road_over_water(a: Vector2i, b: Vector2i, plain_len: int) -> bool:
+	var from_a = _road_reach(a)
+	var from_b = _road_reach(b)
+	var direct = absi(b.x - a.x) + absi(b.y - a.y)
+	var best = {}
+	var best_len = mini(plain_len, maxi(direct * 2, direct + 6) + 1)
+	var why = ""
+	var seen = {}
+	for w in water:
+		if occ.get(w, "") != "water":
+			continue
+		var plan = _bridge_plan(w)
+		if plan.has("problem"):
+			if plan.problem.begins_with("Both banks") and absi(w.x - a.x) + absi(w.y - a.y) + absi(w.x - b.x) + absi(w.y - b.y) <= direct + 6:
+				why = plan.problem
+			continue
+		if seen.has(plan.span[0]):
+			continue
+		seen[plan.span[0]] = true
+		for ends in [[plan.near, plan.far], [plan.far, plan.near]]:
+			if not from_a.has(ends[0]) or not from_b.has(ends[1]):
+				continue
+			var pa = _reach_path(from_a, ends[0])
+			var pb = _reach_path(from_b, ends[1])
+			if pa.any(func(t): return t in pb or t == ends[1]) or pb.has(ends[0]):
+				continue
+			var n = pa.size() + pb.size() + plan.span.size()
+			if n < best_len:
+				best_len = n
+				best = {"plan": plan, "pa": pa, "pb": pb}
+	if best.is_empty():
+		if why != "":
+			_toast(why)
+			return true
+		return false
+	_try_bridge(best.plan.span[0], best.plan)
+	for path in [best.pa, best.pb]:
+		if path.size() > 1:
+			path.reverse()   # from the bank to the flag
+			_add_road(path)
+	_after_network_change()
+	_toast("A bridge goes across the river")
+	return true
 
 
 # Why a building can't go at p (its door flag goes below it), or "" if it can.
@@ -4880,8 +4958,9 @@ func _bridge_plan(p: Vector2i) -> Dictionary:
 	return best
 
 
-func _try_bridge(p: Vector2i) -> void:
-	var plan = _bridge_plan(p)
+func _try_bridge(p: Vector2i, plan := {}) -> void:
+	if plan.is_empty():
+		plan = _bridge_plan(p)
 	if plan.has("problem"):
 		_toast(plan.problem)
 		return

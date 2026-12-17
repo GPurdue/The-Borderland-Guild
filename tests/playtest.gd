@@ -1066,7 +1066,7 @@ func check_river(hq: Dictionary) -> void:
 	game.mode = "road"
 	game.sel_flag = null
 	game._try_road(site)
-	check(game.sel_flag == null and game.msg == "Roads cross water only on a bridge", "a road can't be laid on the water")
+	check(game.sel_flag == null and game.msg.begins_with("Roads cross water on a bridge"), "a road can't be laid on the water")
 	var n_roads = game.roads.size()
 	game._try_building("bridge", site)
 	var br = game._bridge_at(site)
@@ -1122,6 +1122,58 @@ func check_river(hq: Dictionary) -> void:
 		if game.flags.has(e) and game.flags[e].roads.is_empty():
 			game._remove_flag(e)
 	game._after_network_change()
+	# A road drawn between flags on the two banks lays out the bridge itself.
+	for t in game.river:   # the finished bridge reset the land: make the banks yours again
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				if game._in_bounds(t + Vector2i(dx, dy)):
+					game.owned[t + Vector2i(dx, dy)] = true
+	var this_bank = game._dry_land_from(game.HQ_POS)
+	for t in spots:   # a crossing with the two banks cut off from each other
+		var pl = game._bridge_plan(t)
+		if not pl.has("problem") and not game.occ.has(pl.near) and not game.occ.has(pl.far) and this_bank.has(pl.near) != this_bank.has(pl.far):
+			plan = pl
+			break
+	var ax: Vector2i = plan.far - plan.span[-1]
+	var fa: Vector2i = plan.near - ax * 2
+	var fb: Vector2i = plan.far + ax * 2
+	for e in [fa, fb, fa + ax, fb - ax]:
+		if not game._in_bounds(e) or game.occ.has(e) or game.water.has(e):
+			fa = plan.near
+			fb = plan.far
+	game._add_flag(fa)
+	game._add_flag(fb)
+	n_roads = game.roads.size()
+	var keep_mode = game.mode
+	game.mode = "road"
+	game.sel_flag = null
+	game._try_road(fa)
+	game._try_road(fb)
+	var auto_br = null
+	for id in game.buildings:
+		if game.buildings[id].type == "bridge":
+			auto_br = game.buildings[id]
+	var linked = auto_br != null and (game.flags[fa].roads.size() > 0 or fa == auto_br.flag) and (game.flags[fb].roads.size() > 0 or fb == auto_br.far)
+	check(linked and not auto_br.built and game.msg.begins_with("A bridge goes across"),
+		"a road drawn across the river lays out a bridge, with the road to it on each bank (%s)" % game.msg)
+	if auto_br != null:
+		game.cam.position = game._node_pos(auto_br.span[0])
+		game._clamp_cam()
+		await shot("06j_road_bridge")
+		game.remove_pending = null
+		game._try_remove(auto_br.span[0])
+		game._try_remove(auto_br.span[0])
+		for r in game.roads.duplicate():
+			if r.a in [fa, fb] or r.b in [fa, fb] or r.a in [auto_br.flag, auto_br.far] or r.b in [auto_br.flag, auto_br.far]:
+				game._remove_road(r)
+		game._after_network_change()
+		for e in [fa, fb, auto_br.flag, auto_br.far]:
+			if game.flags.has(e) and game.flags[e].roads.is_empty():
+				game._remove_flag(e)
+		game._after_network_change()
+	check(game.roads.size() == n_roads and not game.buildings.values().any(func(b): return b.type == "bridge"),
+		"and it can all be taken up again")
+	game.mode = keep_mode
 	game.owned = keep_owned
 	game._update_territory()
 	# The river's buildings make their goods: stand-ins, not on the map.
