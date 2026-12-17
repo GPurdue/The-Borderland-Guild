@@ -1,5 +1,7 @@
 # The Borderland Guild
 
+**Play it in your browser: https://gpurdue.github.io/The-Borderland-Guild/**
+
 An original Settlers-style economy game made in Godot 4.3, for phones, desktop and the web.
 Place buildings, link their flags with roads, and carriers pass goods hand to hand along the
 network: logs become planks, wheat becomes flour and bread, pigs raised on wheat and water go to
