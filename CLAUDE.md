@@ -16,7 +16,8 @@ itself, the production chains and the plan ("Future updates").
 - When looking at how other games do something, always consider: **Foundation, Manor Lords,
   Age of Empires, Settlers, Pioneers of Pagonia and Fabledom.**
 - Rejected ideas, don't suggest again: tapping a boulder to build its mine, seasons, houses for
-  settlers (workers just appear, as in Settlers), save slots.
+  settlers (workers just appear, as in Settlers), save slots, a kingdom of separate maps
+  (new biomes go on the one map as regions you unlock).
 - Art: original pixel art drawn in code in `art.gd`. No harsh dark outlines; frame things in a
   darker shade of their own colour. Buildings sit on the grass with tufts at their base.
   Never recreate art, names or characters from an existing game.

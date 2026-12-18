@@ -114,18 +114,19 @@ that has one. The bar at the top shows the total in all stores.
   and a construction priority.
 
 ### Not planned
-Tapping a boulder to build its mine, seasons, houses for settlers, and save slots.
+Tapping a boulder to build its mine, seasons, houses for settlers, save slots, and a kingdom
+of separate maps.
 
 ### End game
 - **The Guild Hall is the win** (added): see Production chains.
-- **A kingdom of maps.** Each new map is a region of the kingdom that adds one of the new biomes
-  below, so every map brings something new to build. Finished regions are marked on a kingdom
-  map.
+- **One map that keeps growing.** The new biomes below are added to the same map as regions you
+  unlock as you expand, like the river corner. The map may grow a little to fit them, about one
+  extra ring of land per biome.
 - **Sandbox afterwards.** You can keep playing a finished map, with a stats screen (goods made
   over time, idle or short buildings) and achievements to chase, such as "never ran out of bread".
 
 ### New biomes
-Each map gets distinct regions to expand into with watchtowers, each with resources found
+The map gets distinct regions to expand into with watchtowers, each with resources found
 nowhere else. They sit in different corners and edges from the rocky wastes.
 - **Marsh**: shallow green water, reed beds and boardwalk roads.
   - Reed cutter: reeds for thatch, or baskets for rations.
