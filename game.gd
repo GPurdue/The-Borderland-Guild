@@ -5,12 +5,16 @@ extends Node2D
 
 const Art = preload("res://art.gd")
 
-const GW = 40
-const GH = 40
+# The map's size in tiles, and the castle's tile. New maps are 64 x 64; a game saved before
+# the map grew keeps its 40 x 40 map (see _set_map_size).
+const MAP_SIZE = 64
+const OLD_MAP_SIZE = 40
+var GW = MAP_SIZE
+var GH = MAP_SIZE
 const CELL = 32.0
 const ORIGIN = Vector2(16, 16)   # world position of node (0, 0)
 const PIX = 2.0                  # world pixels per art pixel
-const HQ_POS = Vector2i(20, 17)
+var HQ_POS = Vector2i(32, 29)
 const CARRIER_SPEED = 3.0
 const FLAG_CAP = 6
 const HQ_QUEUE = 2     # goods the HQ puts out at its flag for each road
@@ -210,8 +214,8 @@ const NO_ROOM = "Not enough room for a large building"
 const MINE_RADIUS = 2
 const MINE_TIME = 8.0
 const ORE_PER_SEAM = 40   # loads in each ore boulder
-const SEAMS = 6           # clumps of ore boulders in the wastes, coal and iron in turn
-const WASTE_SIZE = 22.0    # how far the corner wastes reach along each edge of the map
+var SEAMS = 10           # clumps of ore boulders in the wastes, coal and iron in turn
+var WASTE_SIZE = 35.0    # how far the corner wastes reach along each edge of the map
 const ORE_PER_MEAL = 4     # miners eat one loaf (or ration) per four loads
 const MINE_STOCK = 8       # a mine rests while the HQ holds this many of what it digs
 # A building's worker needs a tool before starting. The HQ has a few to begin with; the
@@ -233,8 +237,9 @@ const MAKE_STOCK = {"mill": 8, "bakery": 20, "smelter": 8, "toolmaker": 8, "brew
 		"kiln": 12, "glassworks": 8}
 # The highlands: a wedge of green hills in a corner of the map away from the wastes, with
 # impassable mountains, granite and gold seams, and pasture for sheep.
-const HILL_SIZE = 17.0      # how far the hills reach along each edge of their corner
-const HILL_SEAMS = [["gold", 2], ["granite", 3]]   # clumps of each kind of boulder (the gold, pickier, first)
+var HILL_SIZE = 27.0      # how far the hills reach along each edge of their corner
+var MOUNTAINS_WANT = [7, 9]   # how many mountains, at least and at most
+var HILL_SEAMS = [["gold", 3], ["granite", 5]]   # clumps of each kind of boulder (the gold, pickier, first)
 const HILL_ONLY = ["granitequarry", "goldmine", "sheepfarm"]
 # Mountains: [sprite, width, depth] of the footprint in tiles (the sprite is as wide).
 const MOUNTAINS = [["mountain0", 4, 2], ["mountain1", 3, 2], ["mountain2", 4, 2], ["mountain3", 2, 2]]
@@ -245,7 +250,7 @@ const WOOL_TIME = 14.0
 const WOOL_STOCK = 12       # the sheep farm rests while the stores hold this much wool
 # The river: it curls round one corner of the map, away from the wastes and the highlands,
 # with clay banks on the castle's side and sand on the far side. Only a bridge crosses it.
-const RIVER_GAP = 13.0     # tiles from the castle to the middle of the river, towards its corner
+var RIVER_GAP = 21.0     # tiles from the castle to the middle of the river, towards its corner
 const RIVER_HALF = 1.25    # half its width, in tiles (so it is always at least two tiles across)
 const CLAY_BAND = 2.4      # how far the clay reaches back from the near bank
 const SAND_BAND = 3.6      # and the sand from the far bank
@@ -259,6 +264,7 @@ const LAND_HQ = 8.0
 const LAND_TOWER = 6.0
 const LAND_BRIDGE = 3.0   # a finished bridge claims a little land round its far end
 const FOG_FADE = 1.8
+const FOG_LAND_MAX = 128   # castle, towers and bridges the darkness can light (enough to cover the map; phones cap shader arrays)
 const POST_SPACING = 3.5   # tiles between the fence posts along the border
 const WELL_TIME = 8.0
 const QUARRY_RADIUS = 6
@@ -389,6 +395,8 @@ var ground_mat: ShaderMaterial
 var ground_vp: SubViewport   # the ground's shader runs here, once per art pixel, not per screen pixel
 var fog_vp: SubViewport      # the fog is drawn here only when the land changes
 var ground_tick = 0
+var ground_src: TextureRect  # the ground image in ground_vp, moved so the part in view is drawn
+var ground_shown = Rect2i()  # the part of the ground image (in art pixels) last drawn in ground_vp
 var ground_items = []   # RenderingServer canvas items for the map border and ground
 var road_img: Image
 var road_tex: ImageTexture
@@ -641,6 +649,7 @@ func _ready() -> void:
 		map_seed = fixed_seed
 	elif saved != null:
 		map_seed = saved.seed
+		_set_map_size(saved.get("size", OLD_MAP_SIZE))
 	else:
 		randomize()
 		map_seed = randi()
@@ -706,6 +715,20 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- setup
+
+# The map's size and what is tuned to it. A save from before the map grew (it has no size)
+# rebuilds its 40 x 40 map exactly as it was, so everything in it is where it was left.
+func _set_map_size(n: int) -> void:
+	GW = n
+	GH = n
+	if n == OLD_MAP_SIZE:
+		HQ_POS = Vector2i(20, 17)
+		SEAMS = 6
+		WASTE_SIZE = 22.0
+		HILL_SIZE = 17.0
+		MOUNTAINS_WANT = [4, 6]
+		HILL_SEAMS = [["gold", 2], ["granite", 3]]
+		RIVER_GAP = 13.0
 
 func _load_fonts() -> void:
 	font_regular = load("res://fonts/Silkscreen-Regular.ttf")
@@ -2285,7 +2308,7 @@ func _make_highlands() -> void:
 		if uv.x + uv.y < HILL_SIZE * 0.85:
 			spots.append([minf(uv.x, uv.y) + rng.randf() * 5.0, p])
 	spots.sort_custom(func(a, b): return a[0] < b[0])
-	var want = rng.randi_range(4, 6)
+	var want = rng.randi_range(MOUNTAINS_WANT[0], MOUNTAINS_WANT[1])
 	var small = 0
 	for sp in spots:
 		var p: Vector2i = sp[1]
@@ -4647,20 +4670,51 @@ func _make_ground_layer() -> void:
 	ground_mat.shader = Shader.new()
 	ground_mat.shader.code = art.ground_shader_code()
 	# The shader's work depends only on the art pixel, so it is done at the art's own size
-	# off screen and the result is scaled up: far less work on high-resolution phones.
+	# off screen and the result is scaled up: far less work on high-resolution phones. Only
+	# the part of the map in view is done (see _update_ground_view), so a big map costs no more.
 	ground_vp = SubViewport.new()
-	ground_vp.size = ground_tex.get_size()
+	ground_vp.size = Vector2i(64, 64)   # grows to fit the view
 	ground_vp.transparent_bg = true
 	ground_vp.disable_3d = true
-	ground_vp.render_target_update_mode = SubViewport.UPDATE_ONCE   # then every other frame (_update_wind)
-	var src = TextureRect.new()
-	src.texture = ground_tex
-	src.size = ground_vp.size
-	src.material = ground_mat
-	ground_vp.add_child(src)
+	ground_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	ground_src = TextureRect.new()
+	ground_src.texture = ground_tex
+	ground_src.size = ground_tex.get_size()
+	ground_src.material = ground_mat
+	ground_vp.add_child(ground_src)
 	add_child(ground_vp)
-	rs.canvas_item_add_texture_rect(ground, map_rect, ground_vp.get_texture().get_rid())
 	ground_items = [border, ground]
+	ground_shown = Rect2i()
+
+
+# Lays the ground's off-screen view over the part of the map on screen, with a margin, and
+# redraws it: when `wind` asks (every other frame), or at once if the camera has moved past
+# what was last drawn. The whole ground image stays in the shader's hands (its UVs are the
+# map's), it is just moved so that only the pixels in view land in the off-screen view.
+func _update_ground_view(wind: bool) -> void:
+	if ground_vp == null:
+		return
+	var full = Rect2i(Vector2i.ZERO, ground_tex.get_size())
+	var map_pos = ORIGIN - Vector2(CELL, CELL) / 2.0
+	var v = _view_rect()
+	var want = Rect2i(Vector2i(((v.position - map_pos) / PIX).floor()) - Vector2i(2, 2),
+			Vector2i((v.size / PIX).ceil()) + Vector2i(4, 4)).intersection(full)
+	if not wind and (want.size == Vector2i.ZERO or ground_shown.encloses(want)):
+		return
+	var need = want.size + Vector2i(48, 48)   # some room to pan before it must be redrawn
+	if need.x > ground_vp.size.x or need.y > ground_vp.size.y:   # it only grows, so it isn't remade as you pan
+		ground_vp.size = Vector2i(mini(maxi(need.x, ground_vp.size.x) + 63 & ~63, full.size.x),
+				mini(maxi(need.y, ground_vp.size.y) + 63 & ~63, full.size.y))
+	var size = Vector2i(mini(ground_vp.size.x, full.size.x), mini(ground_vp.size.y, full.size.y))
+	var mid = want.get_center()
+	var at = Vector2i(clampi(mid.x - size.x / 2, 0, full.size.x - size.x), clampi(mid.y - size.y / 2, 0, full.size.y - size.y))
+	ground_shown = Rect2i(at, size)
+	ground_src.position = -Vector2(at)
+	var ci = ground_items[1]
+	RenderingServer.canvas_item_clear(ci)
+	RenderingServer.canvas_item_add_texture_rect_region(ci, Rect2(map_pos + Vector2(at) * PIX, Vector2(size) * PIX),
+			ground_vp.get_texture().get_rid(), Rect2(Vector2.ZERO, Vector2(size)))
+	ground_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _draw() -> void:
@@ -5111,8 +5165,7 @@ func _lean(p: Vector2i) -> int:
 
 func _update_wind(dt: float) -> void:
 	ground_tick += 1
-	if ground_tick % 2 == 0 and ground_vp != null:   # the wind moves slowly: half the frames is plenty
-		ground_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_update_ground_view(ground_tick % 2 == 0)   # the wind moves slowly: half the frames is plenty
 	wind_t += dt
 	if ground_mat != null:
 		ground_mat.set_shader_parameter("wind_t", wind_t)
@@ -5398,7 +5451,7 @@ func _update_territory() -> void:
 			posts.append(ORIGIN + t * CELL + Vector2(0, 6))
 	if fog_mat != null:
 		var arr = []
-		for src in land_src:
+		for src in land_src.slice(0, FOG_LAND_MAX):
 			arr.append(Vector4(src[0].x, src[0].y, src[1], 0.0))
 		fog_mat.set_shader_parameter("count", arr.size())
 		fog_mat.set_shader_parameter("land", arr)
@@ -5428,7 +5481,7 @@ func _make_fog() -> void:
 	fog_mat.shader = Shader.new()
 	fog_mat.shader.code = """
 shader_type canvas_item;
-uniform vec4 land[64];
+uniform vec4 land[%d];
 uniform int count = 0;
 uniform vec2 art_px = vec2(%d.0, %d.0);
 uniform float fade = %f;
@@ -5451,7 +5504,7 @@ void fragment() {
 		COLOR = vec4(0.0, 0.0, 0.0, 0.35 * f);
 	}
 }
-""" % [GW * Art.TILE, GH * Art.TILE, FOG_FADE]
+""" % [FOG_LAND_MAX, GW * Art.TILE, GH * Art.TILE, FOG_FADE]
 	src.material = fog_mat
 	add_child(fog)
 
@@ -6055,7 +6108,7 @@ func _play_text(t: float) -> String:
 # The whole game: the map's seed and land, and everything built, grown, dug and carried.
 func _save_data() -> Dictionary:
 	return {
-		"version": SAVE_VERSION, "seed": map_seed,
+		"version": SAVE_VERSION, "seed": map_seed, "size": GW,
 		"water": water, "wastes": wastes, "occ": occ, "trees": trees, "rocks": rocks,
 		"ores": ores, "fields": fields, "produced": produced, "saplings": saplings,
 		"flags": flags, "roads": roads, "buildings": buildings, "next_id": next_id,

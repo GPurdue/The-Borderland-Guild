@@ -126,7 +126,7 @@ func free_site(near: Vector2i, need_trees: bool, reach_from = null, type := "") 
 					continue
 				var p = near + Vector2i(dx, dy)
 				var f = p + Vector2i(0, 1)
-				if not game._in_bounds(p) or not game._in_bounds(f) or not on_screen(f):
+				if not game._in_bounds(p) or not game._in_bounds(f) or not on_screen(f) or not on_screen(p):
 					continue
 				if game.occ.has(f) or game._build_problem(p, type) != "":
 					continue
@@ -364,6 +364,14 @@ func _run() -> void:
 	await shot("01_start")
 	var hq = game.buildings[game.hq_id]
 	var hq_flag: Vector2i = hq.flag
+	# The map is 64 x 64 with the castle near the middle, and a save says how big its map is;
+	# a save from before (no size) rebuilds the old 40 x 40 map round the old castle tile.
+	check(game.GW == 64 and game.GH == 64 and hq.pos == game.HQ_POS and absi(hq.pos.x - 32) <= 2, "the map is 64 x 64, the castle in the middle")
+	check(game._save_data().get("size", 0) == 64, "a save records the map's size")
+	var old_map = load("res://game.gd").new()
+	old_map._set_map_size(old_map.OLD_MAP_SIZE)
+	check(old_map.GW == 40 and old_map.GH == 40 and old_map.HQ_POS == Vector2i(20, 17) and old_map.SEAMS == 6, "an old save keeps its 40 x 40 map")
+	old_map.free()
 
 	# 1. Woodcutter in the nearest forest, with a road from the HQ.
 	await tap_button("woodcutter")
@@ -448,7 +456,7 @@ func _run() -> void:
 	var chain = [
 		["quarry", hq_tile + Vector2i(0, -5), 4, func(q): return game._nearest(game.rocks.keys(), q, game.QUARRY_RADIUS - 1) != null],
 		["well", hq_tile + Vector2i(4, 0), 4, func(_q): return true],
-		["farm", hq_tile + farm_off, 5, func(q): return farm_room(q) >= 8],
+		["farm", hq_tile + farm_off, 5, func(q): return farm_room(q) >= 12],   # room to spare: roads come later
 		["mill", hq_tile + Vector2i(-4, -2), 5, func(q): return clear_of_farm(q)],
 		["bakery", hq_tile + Vector2i(4, 3), 5, func(q): return clear_of_farm(q)],
 		# The metal chain: smelter and toolmaker by the HQ (the mines come once watchtowers
@@ -582,6 +590,7 @@ func _run() -> void:
 	# 6. Let the economy run: saplings get planted and grow, the woodcutter keeps chopping.
 	await wait_game(300.0)
 	print("t=345s ", status())
+	print("note: the farm has %d fields" % game.fields.keys().filter(func(f): return game._dist(f, building("farm").pos) <= game.FARM_RADIUS).size())
 	var grown_near = 0
 	for t in game.trees:
 		if game._dist(t, building("forester").pos) <= game.FOREST_RADIUS:

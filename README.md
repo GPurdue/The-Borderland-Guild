@@ -34,6 +34,7 @@ into bricks and sand from over a bridge melted into glass. All the pixel art is 
 9. The note and speaker buttons under the zoom turn the music and the sound effects on or off.
 10. The game saves itself every 15 seconds and when you leave, and picks up where you left off.
    The map button under the speaker starts a new map (tap it twice; the old one is lost).
+   New maps are 64 x 64 tiles; a game saved on the older 40 x 40 map keeps it until you start a new one.
    The star button opens a demo town with every building up and working (tap it twice). Nothing
    there is saved; tap the star again to go back to your own game.
 11. The board at the top left shows your current goal. Reach it and its reward is added to the HQ;

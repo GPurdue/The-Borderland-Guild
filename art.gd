@@ -3933,6 +3933,12 @@ func paint_water(img: Image, tiles: Dictionary) -> void:
 				area[t + Vector2i(dx, dy)] = true
 	var wet = {}
 	for t in area:
+		var near = []   # the centres of the water tiles round this one, looked up once per tile
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				var n = t + Vector2i(dx, dy)
+				if tiles.has(n):
+					near.append(Vector2(n.x * TILE + TILE / 2.0, n.y * TILE + TILE / 2.0))
 		for ly in TILE:
 			for lx in TILE:
 				var x = t.x * TILE + lx
@@ -3940,13 +3946,8 @@ func paint_water(img: Image, tiles: Dictionary) -> void:
 				if x < 0 or y < 0 or x >= w or y >= h:
 					continue
 				var f = 0.0
-				for dy in range(-2, 3):
-					for dx in range(-2, 3):
-						var n = t + Vector2i(dx, dy)
-						if tiles.has(n):
-							var cx = n.x * TILE + TILE / 2.0
-							var cy = n.y * TILE + TILE / 2.0
-							f += exp(-((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / sigma2)
+				for c in near:
+					f += exp(-((x + 0.5 - c.x) ** 2 + (y + 0.5 - c.y) ** 2) / sigma2)
 				f += 0.12 * sin(x * 0.31 + y * 0.07) * sin(y * 0.27 - x * 0.05)
 				if f > 0.75:
 					wet[Vector2i(x, y)] = true
@@ -4148,8 +4149,6 @@ func paint_hills(img: Image, tiles: Dictionary, rocky := {}) -> void:
 			for dx in range(-2, 3):
 				area[t + Vector2i(dx, dy)] = true
 	var meadow = [GRASS, GRASS_DARK, GRASS_LIGHT, GRASS_DEEP, Color("e08a3c"), Color("b8433a"), Color("f4efe0"), Color("f2c94c")]
-	var swell = func(x: float, y: float) -> float:
-		return _smooth_noise(x / 30.0, y / 20.0) * 0.7 + _smooth_noise(x / 13.0 + 7.0, y / 9.0) * 0.3
 	var scree = {}
 	for t in area:
 		if t.x < 0 or t.y < 0 or t.x * TILE >= w or t.y * TILE >= h:
@@ -4158,19 +4157,28 @@ func paint_hills(img: Image, tiles: Dictionary, rocky := {}) -> void:
 			for lx in TILE:
 				var x = t.x * TILE + lx
 				var y = t.y * TILE + ly
+				var wob = 0.08 * sin(x * 0.23 + y * 0.13) * sin(y * 0.29 - x * 0.09)
+				var f = hill_f.get_pixel(x, y).r + wob
+				if f < 0.28:
+					continue   # still meadow, whatever the dither (the quick test first)
 				var old = img.get_pixel(x, y)
 				if not old in meadow:
 					continue   # ponds and their banks stay as they are
 				var r = (_hash(x * 5 + 2, y * 3 + 9) % 1000) / 1000.0
-				var wob = 0.08 * sin(x * 0.23 + y * 0.13) * sin(y * 0.29 - x * 0.09)
-				var f = hill_f.get_pixel(x, y).r + wob
 				if f < 0.28 + 0.36 * r:
 					continue   # still meadow
 				if rock_f != null and rock_f.get_pixel(x, y).r + wob > 0.62 + 0.3 * (r - 0.5):
 					scree[Vector2i(x, y)] = true
 					continue
 				# Which way the ground slopes here: lit where it rises away from the light.
-				var s = (swell.call(x + 2.0, y + 3.0) - swell.call(x - 2.0, y - 3.0)) * 9.0 + (r - 0.5) * 0.35
+				# (The swells written out in place: this runs for every pixel of the hills.)
+				var x1 = x + 2.0
+				var y1 = y + 3.0
+				var x0 = x - 2.0
+				var y0 = y - 3.0
+				var s1 = _smooth_noise(x1 / 30.0, y1 / 20.0) * 0.7 + _smooth_noise(x1 / 13.0 + 7.0, y1 / 9.0) * 0.3
+				var s0 = _smooth_noise(x0 / 30.0, y0 / 20.0) * 0.7 + _smooth_noise(x0 / 13.0 + 7.0, y0 / 9.0) * 0.3
+				var s = (s1 - s0) * 9.0 + (r - 0.5) * 0.35
 				var tone = clampi(int(round(s * 2.0)) + 2, 0, 4)
 				var c = HILL[tone]
 				if old == GRASS_DARK:
@@ -4340,10 +4348,24 @@ func _smooth_noise(x: float, y: float) -> float:
 	var fy = y - iy
 	var u = fx * fx * (3.0 - 2.0 * fx)
 	var v = fy * fy * (3.0 - 2.0 * fy)
-	var h00 = (_hash(ix, iy) % 1000) / 1000.0
-	var h10 = (_hash(ix + 1, iy) % 1000) / 1000.0
-	var h01 = (_hash(ix, iy + 1) % 1000) / 1000.0
-	var h11 = (_hash(ix + 1, iy + 1) % 1000) / 1000.0
+	# _hash() of the four corners, written out in place: the ground painters call this for
+	# a great many pixels.
+	var ax = ix * 374761393
+	var bx = (ix + 1) * 374761393
+	var ay = iy * 668265263
+	var by = (iy + 1) * 668265263
+	var h = ax + ay
+	h = (h ^ (h >> 13)) * 1274126177
+	var h00 = (absi(h ^ (h >> 16)) % 1000) / 1000.0
+	h = bx + ay
+	h = (h ^ (h >> 13)) * 1274126177
+	var h10 = (absi(h ^ (h >> 16)) % 1000) / 1000.0
+	h = ax + by
+	h = (h ^ (h >> 13)) * 1274126177
+	var h01 = (absi(h ^ (h >> 16)) % 1000) / 1000.0
+	h = bx + by
+	h = (h ^ (h >> 13)) * 1274126177
+	var h11 = (absi(h ^ (h >> 16)) % 1000) / 1000.0
 	return lerpf(lerpf(h00, h10, u), lerpf(h01, h11, u), v)
 
 
