@@ -17,7 +17,8 @@ itself, the production chains and the plan ("Future updates").
   Age of Empires, Settlers, Pioneers of Pagonia and Fabledom.**
 - Rejected ideas, don't suggest again: tapping a boulder to build its mine, seasons, houses for
   settlers (workers just appear, as in Settlers), save slots, a kingdom of separate maps
-  (new biomes go on the one map as regions you unlock).
+  (new biomes go on the one map as regions you unlock), pack donkeys (x6 speed covers busy
+  roads), pausing a building, graphs in the Stores list, construction priority.
 - Art: original pixel art drawn in code in `art.gd`. No harsh dark outlines; frame things in a
   darker shade of their own colour. Buildings sit on the grass with tufts at their base.
   Never recreate art, names or characters from an existing game.

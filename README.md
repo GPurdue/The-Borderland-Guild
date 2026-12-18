@@ -110,12 +110,11 @@ that has one. The bar at the top shows the total in all stores.
 ### Next up (to decide)
 - **River and bridges** (added): a river round one corner, clay banks, sand over the water and
   bridges. See How to play and Production chains.
-- **Smaller ideas:** pack donkeys on busy roads, pausing a building, graphs in the Stores list,
-  and a construction priority.
 
 ### Not planned
-Tapping a boulder to build its mine, seasons, houses for settlers, save slots, and a kingdom
-of separate maps.
+Tapping a boulder to build its mine, seasons, houses for settlers, save slots, a kingdom of
+separate maps, pack donkeys, pausing a building, graphs in the Stores list, and a construction
+priority.
 
 ### End game
 - **The Guild Hall is the win** (added): see Production chains.
